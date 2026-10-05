@@ -45,6 +45,20 @@ Put each command in its own fenced block: three consecutive commands are
 three fenced blocks, never one block holding all three. Commit messages
 must be one line only.
 
+## Development platform: Windows with Git Bash
+
+Mentes is developed on native Windows, not WSL. The shell is **Git Bash**,
+never PowerShell or cmd: every command in a fenced block uses Bash syntax,
+and the `./gradlew` commands below work unchanged.
+
+- Android tools (Android Studio, SDK, emulator) are the Windows-native ones.
+- Line endings are governed by `.gitattributes` (`gradlew` LF, `*.bat` CRLF).
+- Git Bash rewrites arguments that look like Unix paths when calling native
+  Windows programs (e.g. `adb shell ls /sdcard`); prefix the command with
+  `MSYS_NO_PATHCONV=1` when that bites.
+- Code that launches processes cannot rely on Bash: from Java,
+  `ProcessBuilder` needs the real executable name, such as `npx.cmd`.
+
 ## Build and run through the Gradle wrapper
 
 When giving the developers a command that builds, runs, or tests Mentes,

@@ -6,8 +6,9 @@ not move AI earlier.
 
 ## Now: Windows move and Android
 
-- First session on Windows: run `.\gradlew :composeApp:jvmTest` to confirm
-  the build; CLAUDE.md wrapper commands need a Windows note (`.\gradlew`).
+- First session on Windows: in Git Bash, run `./gradlew :composeApp:jvmTest`
+  to confirm the build. Set `git config --global core.longpaths true`; keep
+  the clone near the drive root.
 - Settle the five open decisions in mentes-design-summary.md section 11
   (Android from the start), then plan the module restructure.
 
