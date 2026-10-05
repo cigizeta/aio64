@@ -157,7 +157,45 @@ Layered architecture:
 - Check the licenses of the Agent SDK, any JVM ports, the ACP Kotlin SDK, and the Codex App Server before release.
 - Keep agents optional so users aren't tied to a proprietary tool.
 
-## 11. Open Questions / Next Steps
+## 11. Android from the Start (decided October 5, 2026)
+
+Android is a first-class target from the start, alongside desktop. Every
+feature gets a **Desktop screen** design and a **Smartphone screen** design.
+Build order is unchanged: database, Stockfish, Lichess, AI last.
+
+Development moves from WSL2 to native Windows (emulator, USB phone, `.msi`
+packaging, Android Studio on the native filesystem).
+
+Consequences identified, not yet decided:
+
+- **Modules:** likely `shared` + `desktopApp` + `androidApp`. Verify that the
+  current Android Gradle Plugin (9.x) forbids the Android application plugin
+  in a KMP module before relying on it. Cheap now while `composeApp` is a
+  scaffold.
+- **Android SDK:** not provisioned by Foojay; installed by hand.
+- **Platform seams** behind interfaces: file access (Storage Access Framework
+  on Android), app data location, process launching.
+- **Database:** SQLite (SQLDelight or Room KMP) works on both; phone storage
+  constrains the position-search index size.
+- **Stockfish:** must be bundled on Android (per ABI, executed from the
+  native library directory, still UCI). Desktop: bundled or user-installed,
+  undecided. Bundling means shipping its source (GPLv3, compatible).
+- **Lichess:** Ktor in common code; OAuth differs (loopback on desktop,
+  browser + deep link on Android).
+- **AI:** ACP needs Node and Claude Code locally, impossible on a phone.
+  Proposed: desktop-only.
+
+Open decisions:
+
+1. Layout chosen by **window size class** (recommended: one state holder per
+   feature, wide and compact layouts, shared components) or strictly by
+   platform.
+2. Module restructure as the first step.
+3. Stockfish on desktop: bundled or user-installed.
+4. AI on Android: out of scope, desktop-only.
+5. Android minimum version; physical phone or emulator for testing.
+
+## 12. Open Questions / Next Steps
 
 - [ ] Choose for the private phase: direct Claude CLI vs ACP (with adapter) -- in progress, see acp-hello-spike-v1.md
 - [ ] Detail the MCP server tools (inputs, outputs, limits, eval units)

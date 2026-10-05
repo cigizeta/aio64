@@ -1,7 +1,7 @@
 # ACP Hello Spike -- Plan v1
 
 *Status: Step 1 run successfully; usage-page check pending. Continues
-mentes-design-summary.md, section 11, first open question.*
+mentes-design-summary.md, section 12, first open question.*
 
 ## Goal
 
@@ -110,6 +110,10 @@ with no `authenticate` call.
   MCP commands. Mentes will need to control that (system prompt, settings,
   tools) so the agent behaves as a chess assistant, not a general one; an
   open design question for the integration, not for the spike.
+- **Principle for the integration (developer, 2026-10-05):** Mentes must be
+  economical in what it sends. Every request carries the agent's setup
+  overhead against the subscription quota, so minimizing context, tools,
+  model tier, and number of requests is a first-class design goal.
 - Gradle reported deprecated features incompatible with Gradle 10; to check
   with `--warning-mode all` whether they come from our scripts.
 
