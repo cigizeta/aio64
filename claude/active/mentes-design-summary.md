@@ -132,7 +132,7 @@ Mentes draws its own chat panel; the CLI runs headless. Integration ideas:
 ACP (created by Zed) is a standard JSON-RPC-over-stdio protocol between applications and AI agents -- essentially **UCI for agents**.
 
 - **Claude Code:** no native support, but an official Apache 2.0 adapter, `@agentclientprotocol/claude-agent-acp`, built on the TypeScript Agent SDK (requires Node). Verify whether it picks up subscription login; its README example uses an API key.
-- **Kotlin:** an official ACP Kotlin SDK (JVM, client and agent sides, full ACP v1) exists. Still early-stage (docs show `0.1.0-SNAPSHOT`). JetBrains' Koog framework uses it.
+- **Kotlin:** an official ACP Kotlin SDK (JVM, client and agent sides, full ACP v1) exists. Released on Maven Central (`com.agentclientprotocol:acp` 0.30.1 as of October 2026, MIT). JetBrains' Koog framework uses it.
 
 Resulting stack:
 
@@ -159,7 +159,7 @@ Layered architecture:
 
 ## 11. Open Questions / Next Steps
 
-- [ ] Choose for the private phase: direct Claude CLI vs ACP (with adapter)
+- [ ] Choose for the private phase: direct Claude CLI vs ACP (with adapter) -- in progress, see acp-hello-spike-v1.md
 - [ ] Detail the MCP server tools (inputs, outputs, limits, eval units)
 - [ ] Decide chat panel layout (fixed, dockable, slide-in)
 - [ ] Define the scope of the analysis layer
