@@ -10,8 +10,8 @@ Its chapter structure is defined in `companion/_quarto.yml`.
 ## No autonomous writes allowed
 
 The development of this project assumes that access to NotebookEdit, Bash,
-and Monitor are fully denied to Claude.  As a consequence, Git is also
-fully denied.
+PowerShell, and Monitor is fully denied to Claude.  As a consequence, Git
+is also fully denied.
 
 ## claude/ organization
 
