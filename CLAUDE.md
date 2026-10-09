@@ -4,9 +4,6 @@
 
 **Mentes** is a chess database application written in Kotlin Compose Multiplatform.
 
-A companion book lives in `companion/`, published with Quarto.
-Its chapter structure is defined in `companion/_quarto.yml`.
-
 ## No autonomous writes allowed
 
 The development of this project assumes that access to NotebookEdit, Bash,
