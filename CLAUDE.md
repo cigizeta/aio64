@@ -100,6 +100,8 @@ the Gradle version the project is tested with.
 - Package for the current OS: `./gradlew :desktopApp:packageDistributionForCurrentOS`
 - Build the Android APK: `./gradlew :androidApp:assembleDebug`
 - Install on a running emulator or connected phone: `./gradlew :androidApp:installDebug`
+- Start the Android emulator and wait for boot, without Android Studio:
+  `bin/emulate.sh`
 
 The JDK is never the one installed on the machine. The Gradle daemon runs on
 the JDK pinned in `gradle/gradle-daemon-jvm.properties` (25), the build
