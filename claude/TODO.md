@@ -23,6 +23,12 @@ not move AI earlier.
   weekly cap of 10-100% of the user's allowance. Docs:
   developers.openai.com/siwc. Build order unchanged; when AI comes up,
   consider a "Sign in with ChatGPT" hello spike alongside ACP.
+- Android is never blocked by AI (developer, 2026-10-10). SIWC documents
+  only an HTTP loopback redirect on 127.0.0.1 (no mobile, custom scheme or
+  app links), so on Android it needs an emulator spike. AI goes behind a
+  provider interface in shared code; desktop implementations come first.
+  Fallback on Android: call an LLM endpoint with a key, served by a model
+  running on one of the developer's PCs.
 - On Windows, the ACP spike needs re-verifying: `npx` is `npx.cmd` there
   (fix `ProcessBuilder` in the spike), Node via Volta for Windows, a fresh
   `claude auth login`.
