@@ -14,6 +14,14 @@ not move AI earlier.
 
 ## AI (last)
 
+- No longer a blocker (2026-10-10): besides the ACP route on claude.ai
+  Pro, OpenAI's "Sign in with ChatGPT" (expanded at DevDay, 2026-09-29)
+  lets Plus/Pro users spend their plan allowance in third-party apps via
+  OAuth 2.0 + PKCE, no API key. Open-source apps get self-serve access;
+  commercial apps only a limited trial via interest form. Each app gets a
+  weekly cap of 10-100% of the user's allowance. Docs:
+  developers.openai.com/siwc. Build order unchanged; when AI comes up,
+  consider a "Sign in with ChatGPT" hello spike alongside ACP.
 - On Windows, the ACP spike needs re-verifying: `npx` is `npx.cmd` there
   (fix `ProcessBuilder` in the spike), Node via Volta for Windows, a fresh
   `claude auth login`.
