@@ -77,8 +77,8 @@ kotlinJvm -- pick the one the current JetBrains template uses; depends on
   targetSdk }`, Java/Kotlin target 17
 - depends on `:shared` and `androidx-activity-compose`
 
-compileSdk/targetSdk: the highest stable API that both AGP 9.4 and the
-installed SDK support (36 or 37), decided when the SDK is installed.
+compileSdk/targetSdk: 37 (decided 2026-10-10: Android 17.0, API 37.0, is
+the platform the Android Studio wizard installed, and AGP 9.4's maximum).
 
 ## 4. Source files
 
