@@ -6,9 +6,10 @@ not move AI earlier.
 
 ## Now: Windows move and Android
 
-- First session on Windows: in Git Bash, run `./gradlew :composeApp:jvmTest`
-  to confirm the build. Set `git config --global core.longpaths true`; keep
-  the clone near the drive root.
+- Windows build confirmed (2026-10-10): `./gradlew :composeApp:jvmTest`
+  passes in Git Bash, launcher started by Temurin 21 from winget. Still
+  set `git config --global core.longpaths true`; keep the clone near the
+  drive root.
 - Settle the five open decisions in mentes-design-summary.md section 11
   (Android from the start), then plan the module restructure.
 
