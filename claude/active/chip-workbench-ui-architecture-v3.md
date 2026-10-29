@@ -62,7 +62,7 @@ Area.
 For example:
 
 ``` text
-Games | Kasparov–Karpov | Analysis Board | Player
+Games | Kasparov-Karpov | Analysis Board | Player
 ```
 
 This establishes an important rule:

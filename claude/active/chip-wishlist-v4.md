@@ -102,12 +102,12 @@ A simple early product proposition is:
 
 Later, CHIP intelligence strengthens that proposition:
 
-> **Your chess databases, available everywhere — and understood by CHIP.**
+> **Your chess databases, available everywhere -- and understood by CHIP.**
 
 
 # Roadmap Wishlist
 
-## CHIP 0.1 — Light Chess Database
+## CHIP 0.1 -- Light Chess Database
 
 The first milestone should be a small, modern SCID-like application available from the start on **Desktop/Windows, Android, and Web**.
 
@@ -136,7 +136,7 @@ The goal is:
 
 > **CHIP can replace a basic PGN viewer/database for personal use.**
 
-## CHIP 0.2 — Serious Database Usability
+## CHIP 0.2 -- Serious Database Usability
 
 Improve the classical chess-database experience.
 
@@ -156,7 +156,7 @@ Wishlist:
 
 Still no intelligence layer.
 
-## CHIP 0.3 — Engine Workstation
+## CHIP 0.3 -- Engine Workstation
 
 Add conventional chess-engine functionality.
 
@@ -174,7 +174,7 @@ Wishlist:
 
 This remains classical chess software rather than CHIP's distinguishing intelligence layer.
 
-## CHIP 0.4 — Personal Chess Database
+## CHIP 0.4 -- Personal Chess Database
 
 Start deriving useful information from collections without introducing AI-heavy features.
 
@@ -190,7 +190,7 @@ Wishlist:
 - frequently played openings and structures;
 - basic historical comparisons.
 
-## CHIP 1.0 — First Structured Intelligence
+## CHIP 1.0 -- First Structured Intelligence
 
 This is where the name Chess Intelligence Platform begins to matter.
 
@@ -211,7 +211,7 @@ The important conceptual jump is:
 
 > **A game becomes more than PGN plus engine evaluations: it acquires structured derived chess knowledge.**
 
-## CHIP 1.x — Collection Intelligence
+## CHIP 1.x -- Collection Intelligence
 
 Apply structured intelligence across many games.
 
@@ -233,7 +233,7 @@ Examples of future queries:
 - show recurring mistakes after leaving my repertoire;
 - compare my handling of opposite-side castling positions across different periods.
 
-## CHIP 2.0 — Chess Knowledge Assistant
+## CHIP 2.0 -- Chess Knowledge Assistant
 
 Only after the database, analysis, and structured-intelligence layers are mature.
 
@@ -385,4 +385,4 @@ Its short-term product identity is much simpler:
 
 A useful product metaphor is:
 
-> **OneDrive/Google Drive for chess databases — as inspiration for the experience, not as storage integrations.**
+> **OneDrive/Google Drive for chess databases -- as inspiration for the experience, not as storage integrations.**
