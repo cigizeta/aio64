@@ -1,25 +1,18 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 
 plugins {
-    alias(libs.plugins.kotlinMultiplatform)
+    alias(libs.plugins.kotlinJvm)
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeCompiler)
 }
 
 kotlin {
     jvmToolchain(25)
+}
 
-    jvm()
-
-    sourceSets {
-        jvmMain.dependencies {
-            implementation(compose.desktop.currentOs)
-            implementation(compose.material3)
-        }
-        jvmTest.dependencies {
-            implementation(kotlin("test"))
-        }
-    }
+dependencies {
+    implementation(project(":shared"))
+    implementation(compose.desktop.currentOs)
 }
 
 compose.desktop {

@@ -22,5 +22,6 @@ dependencyResolutionManagement {
     }
 }
 
-include(":composeApp")
-include(":acpSpike")
+include(":shared")
+include(":desktopApp")
+include(":androidApp")

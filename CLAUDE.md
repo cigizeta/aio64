@@ -93,9 +93,11 @@ always use the Gradle wrapper (`./gradlew ...`) from the repository root,
 never a system-wide `gradle` or a bare path into `build/`. The wrapper pins
 the Gradle version the project is tested with.
 
-- Run the app: `./gradlew :composeApp:run`
-- Run the tests: `./gradlew :composeApp:jvmTest`
-- Package for the current OS: `./gradlew :composeApp:packageDistributionForCurrentOS`
+- Run the desktop app: `./gradlew :desktopApp:run`
+- Run the tests: `./gradlew :shared:jvmTest`
+- Package for the current OS: `./gradlew :desktopApp:packageDistributionForCurrentOS`
+- Build the Android APK: `./gradlew :androidApp:assembleDebug`
+- Install on a running emulator or connected phone: `./gradlew :androidApp:installDebug`
 
 The JDK is never the one installed on the machine. The Gradle daemon runs on
 the JDK pinned in `gradle/gradle-daemon-jvm.properties` (25), the build

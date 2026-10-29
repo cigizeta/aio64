@@ -6,14 +6,14 @@ lichess-client-design-v1.md. AI is dropped.
 
 ## Now
 
-- Implement android-setup-v1.md (module restructure, hello screen on
-  desktop and the Android emulator); it now also removes `acpSpike/`.
+- android-setup-v1.md implemented and building (2026-10-29). Run it on
+  the emulator, then on a physical phone; then move the doc to `done/`.
 - Then: implementation plan for lichess-client-design-v1.md.
 
 ## Windows build
 
-- Windows build confirmed (2026-10-10): `./gradlew :composeApp:jvmTest`
-  passes in Git Bash. Still set `git config --global core.longpaths true`;
+- Windows build confirmed (2026-10-29, new module layout): `./gradlew
+  :shared:jvmTest` passes in Git Bash. Still set `git config --global core.longpaths true`;
   keep the clone near the drive root.
 
 ## Build

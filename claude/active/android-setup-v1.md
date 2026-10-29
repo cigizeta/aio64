@@ -1,6 +1,8 @@
 # Android setup -- v1
 
-Status: plan, awaiting approval (2026-10-05).
+Status: implemented (2026-10-29). `:shared:jvmTest`, `:desktopApp:run`
+and `:androidApp:assembleDebug` pass. Pending: run on the emulator, then
+on a physical phone.
 
 Goal: a "Hello Mentes" screen, rendered by one shared `App()` composable,
 running on desktop, on an Android emulator, and on a physical Android phone
@@ -18,9 +20,15 @@ together).
   `com.android.kotlin.multiplatform.library`.
   Source: kotlinlang.org "Updating multiplatform projects with Android apps
   to use AGP 9"; JetBrains blog, January 2026.
-- Latest stable AGP: 9.4.0 (September 2026), max API level 37.
-- Gradle wrapper: 9.8.0. To check during implementation: AGP 9.4's minimum
+- Latest stable AGP: 9.5.0 (rechecked 2026-10-29 on Google's Maven;
+  9.4.0 when first written).
+- Gradle wrapper: 9.8.0. To check on the first build: AGP 9.5's minimum
   Gradle version (expected to be satisfied).
+- Latest stable `androidx.activity:activity-compose`: 1.13.0 (2026-10-29).
+- Compose Multiplatform 1.12.1 kept (1.12.2 exists; upgrade separately).
+- In the shared module the Android target is configured with
+  `kotlin { androidLibrary { ... } }`, with `minSdk` inside it (kotlinlang
+  "Recommended project structure", 2026-10-29).
 - AGP 9 has built-in Kotlin: the app module does not apply
   `org.jetbrains.kotlin.android`.
 
@@ -45,7 +53,7 @@ as its namespace, since namespaces must be unique).
 ## 3. Gradle changes
 
 `gradle/libs.versions.toml`:
-- `agp = "9.4.0"`
+- `agp = "9.5.0"`
 - plugins `androidApplication` (`com.android.application`) and
   `androidKmpLibrary` (`com.android.kotlin.multiplatform.library`)
 - library `androidx-activity-compose` (latest stable, checked at
@@ -61,7 +69,7 @@ drop `:composeApp`. `google()` is already in both repository blocks.
   composeCompiler
 - `jvmToolchain(25)` kept
 - `jvm()`
-- `android { namespace; compileSdk; minSdk = 26 }` with
+- `kotlin { androidLibrary { namespace; compileSdk; minSdk = 26 } }` with
   `compilerOptions.jvmTarget = JVM_17`: D8 and Android runtimes do not
   accept Java 25 class files
 - `commonMain`: compose runtime, foundation, material3
