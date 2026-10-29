@@ -6,10 +6,6 @@ lichess-client-design-v1.md. AI is dropped.
 
 ## Now
 
-- Move the superseded docs to `claude/archived/` (each carries a
-  "superseded" note): mentes-design-summary.md, chip-wishlist-v4.md,
-  chip-workbench-ui-architecture-v3.md, acp-hello-spike-v1.md,
-  bip-artifact-library-v1.md.
 - Implement android-setup-v1.md (module restructure, hello screen on
   desktop and the Android emulator); it now also removes `acpSpike/`.
 - Then: implementation plan for lichess-client-design-v1.md.
