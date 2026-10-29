@@ -108,6 +108,9 @@ NO, programmatic moves YES. The lock is enforced in code, not by policy:
 - An ongoing game's position cannot be copied into analysis (no "analyze
   this position" from the game screen, no FEN/PGN export of ongoing games
   inside the app).
+- **No position input of any kind** (developer, 2026-10-29): no pasting
+  or importing FEN or PGN, no position editor. The free analysis board
+  only ever starts from the standard initial position.
 
 ## Engine per platform
 
