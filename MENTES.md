@@ -18,8 +18,8 @@ of **finished** games with a local native Stockfish. Hobby project, AGPLv3.
   move first. Tap-only move input on Android, click or drag on Windows;
   every move needs confirmation. Material balance is never shown.
 - **New seeks**: correspondence seeks with days per turn, standard chess.
-- **Book**: the Lichess Opening Explorer, moves and W/D/L only during
-  ongoing games.
+- **Book**: the Lichess Opening Explorer, Masters database only, in the
+  analysis of finished games. Never queried for an ongoing game.
 - **Archive**: finished games synced from Lichess, sorted by when they
   ended.
 - **Analysis**: native Stockfish on finished games only. An installed UCI

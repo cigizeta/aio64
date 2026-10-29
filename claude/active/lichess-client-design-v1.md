@@ -49,14 +49,18 @@ lives in `commonMain`.
 
 ### Book
 
-The Lichess Opening Explorer (`explorer.lichess.org`): masters, Lichess
-and player databases. Online only. Any valid token works, no scope.
+The Lichess Opening Explorer (`explorer.lichess.org`), **Masters database
+only**. The Lichess and player databases may come later, not now. No local
+Polyglot book. Online only. `GET /masters` takes any valid token, no
+scope (spec: `OAuth2: []`). Parameters used: `fen`, `moves`, `topGames`.
 
-Shown on the game screen during ongoing games, since Lichess fair play
-allows the explorer and opening books in Board API correspondence games.
-While a game is ongoing the book shows **moves and W/D/L only**: no
-engine evaluations and no links into individual games (which may carry
-computer annotations), matching what Lichess's own in-game explorer does.
+**First version: the book is never queried for an ongoing game**, and the
+game screen has no book. It appears only in the analysis of finished
+games. Lichess fair play would allow the explorer during Board API
+correspondence games, but that needs an analysis mode for ongoing games
+(exploring moves without playing them), which the first version does not
+have. If added later: moves and W/D/L only, `topGames=0`, no engine
+evaluations, matching Lichess's own in-game explorer.
 
 ### Archive
 
@@ -64,7 +68,17 @@ Finished correspondence games, synced from
 `GET /api/games/user/{username}?perfType=correspondence` as NDJSON, and
 cached in Room.
 
-- **Incremental sync**: `since` = the newest `lastMoveAt` already stored.
+- **Sync**: the export filters and orders by **start** date only (`since`
+  and `until` are creation times), and a long correspondence game can end
+  after many games started later. So `since` cannot track completion.
+  Instead: a full export on the first sync; afterwards, any game that was
+  in the ongoing list last time and is no longer there is fetched by id
+  (`/game/export/{id}`, or `/api/games/export/_ids` for several), plus an
+  export with `since` = the newest `createdAt` stored, for games that
+  started and ended between two refreshes. (Lesson from the developer's
+  MCP server, which hit this ordering problem.)
+- **Statuses**: `created` and `started` are unfinished; `aborted` and
+  `noStart` were never played and are skipped. Variant `standard` only.
 - **Sorted by `lastMoveAt` descending** (completion time for a finished
   game), not by `createdAt`. This is the "ordering" fix.
 - Readable offline.
@@ -105,6 +119,11 @@ stdin/stdout); the launcher is per platform.
 Token scope: **`board:play`** only. Everything else used here (ongoing
 games list, game export, explorer) needs a valid token but no scope.
 
+When a token is entered, `POST /api/token/test` returns its owner and
+scopes. Mentes requires `board:play` and refuses a token with any other
+scope (least privilege); `/api/account` then gives the username as
+written, for display.
+
 - First: a personal access token, pasted once in Settings.
 - Later: OAuth PKCE sign-in, for other users once the app is public.
 
@@ -126,7 +145,7 @@ Ongoing games are not stored: they come live from the API.
 
 1. **Games**: ongoing correspondence games, your-turn first; "New seek"
    button.
-2. **Game**: board, moves, chat, actions, book.
+2. **Game**: board, moves, chat, actions. No book, no engine.
 3. **Archive**: finished games by completion time.
 4. **Analysis**: finished game, engine, variations, book.
 5. **Settings**: token, username, engine (Windows), about/licenses.
@@ -137,7 +156,7 @@ Layout adapts between phone and desktop window sizes.
 
 - The Board API cannot cancel a seek; that is done on the website.
 - No notifications: you see whose turn it is when you open the app.
-- The book needs a network connection.
+- The book needs a network connection, and covers master games only.
 
 ## Open questions
 
