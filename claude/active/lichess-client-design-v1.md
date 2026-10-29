@@ -85,8 +85,15 @@ cached in Room.
 
 ### Analysis
 
-Native Stockfish over UCI on **finished games only**: full-game evaluation
-and free exploration of variations from any position.
+Native Stockfish over UCI on **finished games**, plus a **free analysis
+board** starting from the standard initial position (developer,
+2026-10-29): full-game evaluation and free exploration of variations. The
+free board is also where promotion and other rare inputs get tested.
+
+The free board could in principle receive an ongoing game's moves typed
+in by hand. Accepted, as on the Lichess website's own analysis board:
+replaying a game move by move is tedious enough, and Mentes never helps
+with it (see the fair-play lock).
 
 ## Fair-play lock
 
@@ -95,8 +102,8 @@ explorer YES, opening book YES, **endgame tablebase NO**, outside advice
 NO, programmatic moves YES. The lock is enforced in code, not by policy:
 
 - The engine and any tablebase are reachable only through the analysis
-  screen, and the analysis screen opens only for a game whose status in
-  the Room cache says finished.
+  screen, which opens either for a game whose status in the Room cache
+  says finished, or empty, at the standard initial position.
 - The game screen has no code path to the engine at all.
 - An ongoing game's position cannot be copied into analysis (no "analyze
   this position" from the game screen, no FEN/PGN export of ongoing games
@@ -147,7 +154,8 @@ Ongoing games are not stored: they come live from the API.
    button.
 2. **Game**: board, moves, chat, actions. No book, no engine.
 3. **Archive**: finished games by completion time.
-4. **Analysis**: finished game, engine, variations, book.
+4. **Analysis**: a finished game, or a free board from the initial
+   position; engine, variations, book.
 5. **Settings**: token, username, engine (Windows), about/licenses.
 
 Layout adapts between phone and desktop window sizes.

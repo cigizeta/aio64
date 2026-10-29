@@ -2,7 +2,7 @@
 
 Status: done on Windows (2026-10-29), at a fixed wide window. Not yet
 seen in a real game: the promotion picker (the rules side is covered by
-tests); recheck it when a game reaches a promotion. Narrow widths and
+tests); it gets checked on the free analysis board in M6. Narrow widths and
 resizing: see TODO.md.
 
 Second milestone of lichess-client-plan-v1.md: tapping a game in the list

@@ -116,12 +116,13 @@ that started long ago and just ended appears at the top after a refresh.
 - Android: Stockfish built for each ABI and packaged as `libstockfish.so`
   under `jniLibs`, run from the app's native library directory. Its exact
   source version recorded for the AGPL/GPL source offer.
-- Analysis screen, reachable **only from the Archive** (finished games):
-  move list, free variations, live engine lines, whole-game evaluation
-  saved in `GameAnalysis`.
+- Analysis screen, reachable from the Archive (finished games) and as a
+  free board from the initial position: move list, free variations, live
+  engine lines, whole-game evaluation saved in `GameAnalysis` (finished
+  games only). Test the promotion picker here.
 - **Fair-play lock tests**: no code path from the Games or Game screens to
   the engine; the analysis screen refuses a game whose stored status is
-  not finished.
+  not finished; the free board always starts at the initial position.
 
 Verify: analysis runs on both platforms on a finished game; the lock
 tests pass.
