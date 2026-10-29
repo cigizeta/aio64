@@ -6,9 +6,8 @@ lichess-client-design-v1.md. AI is dropped.
 
 ## Now
 
-- lichess-client-plan-v1.md drafted. M1 design: m1-token-and-games-v1.md
-  (awaiting approval). Decisions 2 and 3 (chess rules, piece images) are
-  settled in M2's note.
+- M1 and M2 done on Windows. M3 design: m3-playing-v1.md (awaiting
+  approval).
 
 ## Later
 
