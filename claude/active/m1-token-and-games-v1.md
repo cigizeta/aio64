@@ -1,7 +1,8 @@
 # M1 -- Token and ongoing games -- v1
 
 Status: implemented (2026-10-29); tests, desktop run and Android install
-pass. Pending: the manual checks under "Verify" with a real token.
+pass. Windows verified (2026-10-29). Phone checks deferred (see
+lichess-client-plan-v1.md).
 
 First milestone of lichess-client-plan-v1.md: paste a Lichess token, see
 your ongoing correspondence games, your-turn first. Read-only: nothing is
@@ -62,7 +63,9 @@ sent to Lichess except reads and the token test.
   - any other scope set (missing `board:play`, or anything extra):
     refused, with the scopes listed and "Create a token with only
     board:play at lichess.org/account/oauth/token".
-- A Sign out button clears the stored token.
+- A Replace token button shows the token field again (with Cancel); the
+  old token stays in use until a new one passes the check. No sign out:
+  the app is meant for whoever holds the device (developer, 2026-10-29).
 - The token is never logged or shown again once saved.
 
 **Games**
@@ -98,7 +101,8 @@ sent to Lichess except reads and the token test.
   shows your username; your real ongoing correspondence games appear,
   your-turn first.
 - A token with an extra scope is refused on both.
-- Sign out, restart: the Games screen points to Settings.
+- Replace token: a refused new token leaves the old one working; an
+  accepted one replaces it, also after a restart.
 
 ## Out of scope
 

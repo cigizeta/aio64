@@ -10,6 +10,11 @@ lichess-client-design-v1.md. AI is dropped.
   (awaiting approval). Decisions 2 and 3 (chess rules, piece images) are
   settled in M2's note.
 
+## Later
+
+- Game screen: narrow widths and window resizing need a better design
+  (developer, 2026-10-29). Tested for now at a fixed wide window only.
+
 ## Windows build
 
 - Windows build confirmed (2026-10-29, new module layout): `./gradlew

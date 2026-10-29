@@ -18,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import io.github.cigizeta.mentes.lichess.PlayingGame
 import io.github.cigizeta.mentes.settings.TokenStore
 import io.github.cigizeta.mentes.ui.GamesScreen
 import io.github.cigizeta.mentes.ui.SettingsScreen
@@ -31,6 +32,10 @@ private enum class Destination(val label: String, val glyph: String) {
 fun App(tokenStore: TokenStore) {
     var token by remember { mutableStateOf(tokenStore.load()) }
     var destination by remember { mutableStateOf(if (token == null) Destination.Settings else Destination.Games) }
+    // An open game takes the whole window, as in the official app; its own
+    // back arrow returns to the list and brings the navigation back.
+    var opened by remember { mutableStateOf<PlayingGame?>(null) }
+    val inGame = opened != null
 
     MaterialTheme {
         Surface(modifier = Modifier.fillMaxSize()) {
@@ -42,6 +47,8 @@ fun App(tokenStore: TokenStore) {
                         Destination.Games -> GamesScreen(
                             token = token,
                             onOpenSettings = { destination = Destination.Settings },
+                            opened = opened,
+                            onOpen = { opened = it },
                             modifier = modifier,
                         )
                         Destination.Settings -> SettingsScreen(
@@ -50,15 +57,13 @@ fun App(tokenStore: TokenStore) {
                                 tokenStore.save(it)
                                 token = it
                             },
-                            onSignOut = {
-                                tokenStore.clear()
-                                token = null
-                            },
                             modifier = modifier,
                         )
                     }
                 }
-                if (maxWidth < 600.dp) {
+                if (inGame && destination == Destination.Games) {
+                    content(Modifier.fillMaxSize())
+                } else if (maxWidth < 600.dp) {
                     Column {
                         content(Modifier.weight(1f))
                         NavigationBar {

@@ -6,8 +6,11 @@ import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.get
 import io.ktor.client.request.post
+import io.ktor.client.request.prepareGet
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsChannel
+import io.ktor.utils.io.readUTF8Line
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
@@ -49,6 +52,24 @@ class LichessClient(private val token: String) {
         val response = http.get("$LICHESS/api/account/playing") { bearerAuth(token) }
         response.check()
         response.body()
+    }
+
+    /**
+     * The game as it stands: only the stream's first line (`gameFull`) is
+     * read, then the connection is closed. Keeping the stream open for live
+     * updates comes with playing moves.
+     */
+    suspend fun gameFull(gameId: String): GameFull = call {
+        var result: GameFull? = null
+        http.prepareGet("$LICHESS/api/board/game/stream/$gameId") { bearerAuth(token) }.execute { response ->
+            response.check()
+            val channel = response.bodyAsChannel()
+            while (result == null) {
+                val line = channel.readUTF8Line() ?: break
+                if (line.isNotBlank()) result = LichessJson.decodeFromString<GameFull>(line)
+            }
+        }
+        result ?: throw LichessException("Lichess sent no game data.")
     }
 
     fun close() = http.close()

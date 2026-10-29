@@ -1,5 +1,6 @@
 package io.github.cigizeta.mentes.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import io.github.cigizeta.mentes.chess.Color
 import io.github.cigizeta.mentes.lichess.LichessClient
 import io.github.cigizeta.mentes.lichess.LichessException
 import io.github.cigizeta.mentes.lichess.PlayingGame
@@ -38,6 +40,9 @@ private sealed interface GamesState {
 fun GamesScreen(
     token: String?,
     onOpenSettings: () -> Unit,
+    /** The open game, held by the caller: opening one changes the app's layout. */
+    opened: PlayingGame?,
+    onOpen: (PlayingGame?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (token == null) {
@@ -50,6 +55,16 @@ fun GamesScreen(
 
     var refresh by remember { mutableIntStateOf(0) }
     var state by remember { mutableStateOf<GamesState>(GamesState.Loading) }
+    opened?.let { game ->
+        GameScreen(
+            token = token,
+            gameId = game.gameId,
+            myColor = if (game.color == "black") Color.BLACK else Color.WHITE,
+            onBack = { onOpen(null) },
+            modifier = modifier,
+        )
+        return
+    }
 
     LaunchedEffect(token, refresh) {
         state = GamesState.Loading
@@ -83,7 +98,7 @@ fun GamesScreen(
                 } else {
                     LazyColumn {
                         items(s.games, key = { it.gameId }) { game ->
-                            GameRow(game)
+                            GameRow(game, onClick = { onOpen(game) })
                             HorizontalDivider()
                         }
                     }
@@ -93,11 +108,11 @@ fun GamesScreen(
 }
 
 @Composable
-private fun GameRow(game: PlayingGame) {
+private fun GameRow(game: PlayingGame, onClick: () -> Unit) {
     val opponent = game.opponent
     val name = opponent.ai?.let { "Stockfish level $it" } ?: opponent.username.ifEmpty { "Anonymous" }
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

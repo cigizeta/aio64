@@ -25,6 +25,22 @@ class LichessTest {
     }
 
     @Test
+    fun parsesGameFull() {
+        val json = """
+            {"type":"gameFull","id":"aaaaaaaa","variant":{"key":"standard","name":"Standard"},
+             "speed":"correspondence","initialFen":"startpos",
+             "white":{"id":"p1","name":"P1","title":"FM","rating":2200},
+             "black":{"aiLevel":3},
+             "state":{"type":"gameState","moves":"e2e4 c7c5 g1f3","status":"started"}}
+        """.trimIndent()
+        val game = LichessJson.decodeFromString<GameFull>(json)
+        assertEquals("FM P1", game.white.displayName)
+        assertEquals("Stockfish level 3", game.black.displayName)
+        assertEquals(listOf("e2e4", "c7c5", "g1f3"), game.state.uciMoves)
+        assertEquals(emptyList<String>(), GameState(moves = "").uciMoves)
+    }
+
+    @Test
     fun acceptsOnlyBoardPlay() {
         assertEquals(ScopeCheck.Accepted, checkScopes("board:play"))
         assertIs<ScopeCheck.Refused>(checkScopes(""))

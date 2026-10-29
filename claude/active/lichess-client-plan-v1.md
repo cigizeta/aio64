@@ -6,9 +6,19 @@ Implements lichess-client-design-v1.md. Builds on the module layout of
 android-setup-v1.md: `shared/` (all code and UI), `desktopApp/`,
 `androidApp/`.
 
-Every milestone ends runnable on **both** Windows and the phone, and is
-committed before the next one starts. Each milestone gets its own short
+Every milestone is verified **on Windows** and committed before the next
+one starts. Android code is written alongside and must keep building
+(`:androidApp:assembleDebug`), but is only tested on the phone once the
+whole flow works on Windows (developer, 2026-10-29). Each milestone gets its own short
 design note in `claude/active/` before its code, when it has choices left.
+
+**Two layouts per screen, chosen by window width** (developer,
+2026-10-29): compact (below 600 dp, the phone) and expanded (wide
+windows). State and building blocks (board, move list, rows) are shared;
+only the arrangement differs. Every screen's code has both layouts from
+the start. A narrow Windows window is the proxy for the phone until the
+phone is tested. Input is the only thing chosen by platform: tap only on
+Android, click or drag on Windows.
 
 ## Decisions to settle before M1
 

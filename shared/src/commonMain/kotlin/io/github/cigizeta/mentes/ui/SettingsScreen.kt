@@ -30,10 +30,11 @@ import kotlinx.coroutines.launch
 fun SettingsScreen(
     token: String?,
     onTokenSaved: (String) -> Unit,
-    onSignOut: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
+    // The old token stays in use until a new one passes the check.
+    var replacing by remember { mutableStateOf(false) }
     var input by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -60,10 +61,12 @@ fun SettingsScreen(
 
         if (token != null) {
             Text(username?.let { "Signed in as $it" } ?: "Signed in")
+        }
+        if (token != null && !replacing) {
             OutlinedButton(onClick = {
                 message = null
-                onSignOut()
-            }) { Text("Sign out") }
+                replacing = true
+            }) { Text("Replace token") }
         } else {
             Text("Paste a Lichess token created with only the $REQUIRED_SCOPE scope.")
             OutlinedTextField(
@@ -89,6 +92,7 @@ fun SettingsScreen(
                                 else -> when (val check = checkScopes(info.scopes)) {
                                     ScopeCheck.Accepted -> {
                                         input = ""
+                                        replacing = false
                                         onTokenSaved(candidate)
                                         null
                                     }
@@ -107,8 +111,19 @@ fun SettingsScreen(
                     }
                 },
             ) { Text(if (busy) "Checking..." else "Save") }
+            if (replacing) {
+                OutlinedButton(enabled = !busy, onClick = {
+                    input = ""
+                    message = null
+                    replacing = false
+                }) { Text("Cancel") }
+            }
         }
 
         message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+
+        Text("About", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 16.dp))
+        Text("Mentes is free software under the GNU Affero General Public License, version 3.")
+        Text("Chess pieces: \"cburnett\" set by Colin M.L. Burnett, GPLv2 or later, as distributed by Lichess.")
     }
 }
