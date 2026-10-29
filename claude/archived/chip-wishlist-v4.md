@@ -1,5 +1,7 @@
 # CHIP Wishlist
 
+*Superseded, see lichess-client-design-v1.md.*
+
 ## Purpose
 
 `chip` is the working repository name for a **Chess Intelligence Platform**.

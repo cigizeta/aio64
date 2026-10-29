@@ -1,5 +1,7 @@
 # CHIP Workbench UI Architecture --- v3
 
+*Superseded, see lichess-client-design-v1.md.*
+
 ## Purpose
 
 This document revises the CHIP workbench design to incorporate the later

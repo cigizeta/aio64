@@ -1,5 +1,7 @@
 # BIP Artifact Library
 
+*Superseded, see lichess-client-design-v1.md.*
+
 ## Architecture and Product Design
 
 | File | Description | Status |

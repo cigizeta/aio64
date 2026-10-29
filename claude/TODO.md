@@ -1,45 +1,24 @@
 # TODO
 
-Build order (developer, 2026-10-05): database, then Stockfish, then
-Lichess, then AI last. The ACP spike only proved AI is feasible; it does
-not move AI earlier.
+Direction (developer, 2026-10-29): Mentes is a Lichess correspondence
+client with analysis of finished games, Android and Windows together. See
+lichess-client-design-v1.md. AI is dropped.
 
-## Now: Windows move and Android
+## Now
+
+- Move the superseded docs to `claude/archived/` (each carries a
+  "superseded" note): mentes-design-summary.md, chip-wishlist-v4.md,
+  chip-workbench-ui-architecture-v3.md, acp-hello-spike-v1.md,
+  bip-artifact-library-v1.md.
+- Implement android-setup-v1.md (module restructure, hello screen on
+  desktop and the Android emulator); it now also removes `acpSpike/`.
+- Then: implementation plan for lichess-client-design-v1.md.
+
+## Windows build
 
 - Windows build confirmed (2026-10-10): `./gradlew :composeApp:jvmTest`
-  passes in Git Bash, launcher started by Temurin 21 from winget. Still
-  set `git config --global core.longpaths true`; keep the clone near the
-  drive root.
-- Settle the five open decisions in mentes-design-summary.md section 11
-  (Android from the start), then plan the module restructure.
-
-## AI (last)
-
-- No longer a blocker (2026-10-10): besides the ACP route on claude.ai
-  Pro, OpenAI's "Sign in with ChatGPT" (expanded at DevDay, 2026-09-29)
-  lets Plus/Pro users spend their plan allowance in third-party apps via
-  OAuth 2.0 + PKCE, no API key. Open-source apps get self-serve access;
-  commercial apps only a limited trial via interest form. Each app gets a
-  weekly cap of 10-100% of the user's allowance. Docs:
-  developers.openai.com/siwc. Build order unchanged; when AI comes up,
-  consider a "Sign in with ChatGPT" hello spike alongside ACP.
-- Android is never blocked by AI (developer, 2026-10-10). SIWC documents
-  only an HTTP loopback redirect on 127.0.0.1 (no mobile, custom scheme or
-  app links), so on Android it needs an emulator spike. AI goes behind a
-  provider interface in shared code; desktop implementations come first.
-  Fallback on Android: call an LLM endpoint with a key, served by a model
-  running on one of the developer's PCs.
-- On Windows, the ACP spike needs re-verifying: `npx` is `npx.cmd` there
-  (fix `ProcessBuilder` in the spike), Node via Volta for Windows, a fresh
-  `claude auth login`.
-
-- Confirm on the claude.ai usage page that the ACP hello counted against
-  the Pro subscription (acp-hello-spike-v1.md), then move that doc to
-  `done/`.
-- Spike: what a client can control through claude-agent-acp -- system
-  prompt, skills, MCP servers, model choice (SDK `setModel`, session config
-  options). Goal: the leanest possible request, per the economy principle in
-  acp-hello-spike-v1.md.
+  passes in Git Bash. Still set `git config --global core.longpaths true`;
+  keep the clone near the drive root.
 
 ## Build
 

@@ -1,5 +1,7 @@
 # ACP Hello Spike -- Plan v1
 
+*Superseded, see lichess-client-design-v1.md (AI dropped from Mentes).*
+
 *Status: Step 1 run successfully; usage-page check pending. Continues
 mentes-design-summary.md, section 12, first open question.*
 

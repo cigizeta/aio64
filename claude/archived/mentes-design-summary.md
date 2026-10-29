@@ -1,5 +1,7 @@
 # Mentes -- Design Summary
 
+*Superseded, see lichess-client-design-v1.md.*
+
 *Design-phase notes (no code). Conversation date: October 5, 2026.*
 
 ## 1. Project Overview

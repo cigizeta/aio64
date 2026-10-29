@@ -1,0 +1,153 @@
+# Lichess correspondence client -- design v1
+
+Supersedes the direction in mentes-design-summary.md, chip-wishlist-v4.md,
+chip-workbench-ui-architecture-v3.md, acp-hello-spike-v1.md and
+bip-artifact-library-v1.md.
+
+## Goal
+
+Mentes is a client for playing **Lichess correspondence games**, fixing the
+annoyances of the official mobile app without forking its code, plus
+analysis of **finished** games with a local native Stockfish. AGPLv3.
+
+Standard chess only: seeks are created as standard, and the game list
+and archive skip other variants.
+
+Out of scope: chess variants, AI chat, MCP, LLM backends, the CHIP roadmap, a bundled
+master-games book, position search, PGN import pipelines, notifications,
+real-time games.
+
+## Platforms
+
+Android and Windows, built together from one Compose Multiplatform
+codebase. Everything except the engine launcher and the token storage
+lives in `commonMain`.
+
+## Features
+
+### Play
+
+- **Game list** from `GET /api/account/playing`, filtered to
+  correspondence. Games where `isMyTurn` is true come first and stand out
+  visually; `nbMyTurn` is shown as a count. This is the "turn overview"
+  fix.
+- **Game screen**: board, move list, chat, draw / takeback / resign /
+  abort. Game state streams from `GET /api/board/game/stream/{gameId}`;
+  moves go to `POST /api/board/game/{gameId}/move/{move}`.
+- **Move input**: on Android, tap only (tap the piece, then the target
+  square); on Windows, both click-click and drag. Every move **always
+  needs confirmation** before it is sent, on both platforms; no setting.
+- **Material balance is never shown**: no captured pieces, no +N. A
+  setting is not needed.
+- **New seek**: `POST /api/board/seek` with `days` (1, 2, 3, 5, 7, 10,
+  14), `rated`, optional `ratingRange`. The call returns the seek ID at
+  once and the seek stays on the server until someone joins; the new game
+  appears in the list on the next refresh. No color choice (the API
+  allows it only for real-time seeks).
+- **Refresh** on app open and on demand. No notifications, no background
+  work.
+
+### Book
+
+The Lichess Opening Explorer (`explorer.lichess.org`): masters, Lichess
+and player databases. Online only. Any valid token works, no scope.
+
+Shown on the game screen during ongoing games, since Lichess fair play
+allows the explorer and opening books in Board API correspondence games.
+While a game is ongoing the book shows **moves and W/D/L only**: no
+engine evaluations and no links into individual games (which may carry
+computer annotations), matching what Lichess's own in-game explorer does.
+
+### Archive
+
+Finished correspondence games, synced from
+`GET /api/games/user/{username}?perfType=correspondence` as NDJSON, and
+cached in Room.
+
+- **Incremental sync**: `since` = the newest `lastMoveAt` already stored.
+- **Sorted by `lastMoveAt` descending** (completion time for a finished
+  game), not by `createdAt`. This is the "ordering" fix.
+- Readable offline.
+
+### Analysis
+
+Native Stockfish over UCI on **finished games only**: full-game evaluation
+and free exploration of variations from any position.
+
+## Fair-play lock
+
+Lichess fair play for Board API correspondence games: engine NO, opening
+explorer YES, opening book YES, **endgame tablebase NO**, outside advice
+NO, programmatic moves YES. The lock is enforced in code, not by policy:
+
+- The engine and any tablebase are reachable only through the analysis
+  screen, and the analysis screen opens only for a game whose status in
+  the Room cache says finished.
+- The game screen has no code path to the engine at all.
+- An ongoing game's position cannot be copied into analysis (no "analyze
+  this position" from the game screen, no FEN/PGN export of ongoing games
+  inside the app).
+
+## Engine per platform
+
+A common `Engine` interface in `commonMain` (UCI over a process's
+stdin/stdout); the launcher is per platform.
+
+- **Windows**: the user points Settings at an installed UCI engine. Mentes
+  validates it by sending `uci` and waiting for `uciok`.
+- **Android**: Stockfish ships in the APK, packaged as `libstockfish.so`
+  per ABI so that Android allows executing it. Bundling GPLv3 Stockfish in
+  an AGPLv3 app is compatible; the release must also provide Stockfish's
+  source for the exact version shipped.
+
+## Authentication
+
+Token scope: **`board:play`** only. Everything else used here (ongoing
+games list, game export, explorer) needs a valid token but no scope.
+
+- First: a personal access token, pasted once in Settings.
+- Later: OAuth PKCE sign-in, for other users once the app is public.
+
+The token is stored only on the device: Android encrypted storage, or a
+gitignored local settings file on Windows. Never in the repo.
+
+## Data model (Room)
+
+- `ArchivedGame`: Lichess game id, players and ratings, result, status,
+  `createdAt`, `lastMoveAt`, `daysPerTurn`, rated, opening, PGN.
+- `GameAnalysis`: per-ply evaluation of an archived game, so analysis
+  runs once.
+- `Settings` (or platform preferences): username, engine path (Windows),
+  engine options.
+
+Ongoing games are not stored: they come live from the API.
+
+## Screens
+
+1. **Games**: ongoing correspondence games, your-turn first; "New seek"
+   button.
+2. **Game**: board, moves, chat, actions, book.
+3. **Archive**: finished games by completion time.
+4. **Analysis**: finished game, engine, variations, book.
+5. **Settings**: token, username, engine (Windows), about/licenses.
+
+Layout adapts between phone and desktop window sizes.
+
+## Known limitations
+
+- The Board API cannot cancel a seek; that is done on the website.
+- No notifications: you see whose turn it is when you open the app.
+- The book needs a network connection.
+
+## Open questions
+
+- Units of `createdAt` / `lastMoveAt` (expected epoch milliseconds, like
+  `since`); confirm on the first real response.
+
+## References
+
+The developer's existing Lichess MCP server is a source of ideas for the
+Lichess client and the analysis flow; no code is shared.
+
+- Lichess fair play: https://lichess.org/page/fair-play
+- Lichess API spec: https://github.com/lichess-org/api (doc/specs)

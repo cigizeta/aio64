@@ -3,11 +3,12 @@
 Status: plan, awaiting approval (2026-10-05).
 
 Goal: a "Hello Mentes" screen, rendered by one shared `App()` composable,
-running on desktop, on an Android emulator, and on the developer's Samsung
-Galaxy A16 over USB. No features, no platform seams yet.
+running on desktop, on an Android emulator, and on a physical Android phone
+over USB. No features, no platform seams yet.
 
-Settles decisions 2 and 5 of mentes-design-summary.md section 11:
-restructure modules first; minSdk 26; emulator first, A16 later.
+Decided: restructure modules first; minSdk 26; emulator first, physical
+phone later. Fits lichess-client-design-v1.md (Android and Windows
+together).
 
 ## 1. Facts verified (2026-10-05)
 
@@ -30,8 +31,9 @@ mentes/
   shared/       KMP library: jvm() + android; all code and UI (App())
   desktopApp/   JVM app: main(), Window, compose.desktop packaging
   androidApp/   com.android.application: MainActivity, manifest, icons
-  acpSpike/     unchanged, desktop-only
 ```
+
+`acpSpike/`, if still present, is removed: AI is dropped from Mentes.
 
 `composeApp/` is removed: its `Main.kt` splits into `shared`'s `App()` and
 `desktopApp`'s `main()`.
@@ -102,10 +104,10 @@ the platform the Android Studio wizard installed, and AGP 9.4's maximum).
 3. Add `<sdk>/platform-tools` to PATH so `adb` works in Git Bash.
 4. Device Manager: create an AVD (Pixel-sized phone, same API as
    targetSdk).
-5. Later, Galaxy A16 over USB:
-   - Install Samsung's "Android USB Driver for Windows" (not Google's).
-   - Phone: Settings > About phone > Software information > tap Build
-     number 7 times; then Developer options > USB debugging on.
+5. Later, a physical phone over USB:
+   - Install the phone maker's USB driver for Windows, if it needs one.
+   - Phone: tap Build number 7 times in the About phone settings; then
+     Developer options > USB debugging on.
    - Plug in, accept the RSA fingerprint prompt, check `adb devices`.
 
 Gradle keeps using the pinned JDK 25, not Android Studio's bundled JDK.
@@ -118,14 +120,13 @@ In Android Studio, set Gradle JDK to the daemon JVM criteria.
 - `./gradlew :androidApp:assembleDebug` builds an APK.
 - With the emulator running: `./gradlew :androidApp:installDebug`, then
   launch "Mentes" from the app drawer.
-- Later, the same `installDebug` with the A16 connected.
+- Later, the same `installDebug` with the physical phone connected.
 
 ## 7. Follow-ups after implementation
 
 - Update CLAUDE.md "Build and run" commands (`:desktopApp:run`,
   `:shared:jvmTest`, `:desktopApp:packageDistributionForCurrentOS`, plus
   `:androidApp:installDebug`).
-- Update mentes-design-summary.md section 11: decisions 2 and 5 settled.
 - Update TODO.md.
 
 ## Out of scope
