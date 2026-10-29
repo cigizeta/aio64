@@ -1,7 +1,7 @@
 # Mentes — project brief
 
 A ChessBase-lite chess database and analysis app for small(ish) screens. Hobby
-project, GPLv3, no server. **Windows first**, mobile adaptation deferred.
+project, AGPLv3, no server. **Windows first**, mobile adaptation deferred.
 
 ## Stack
 
@@ -17,7 +17,7 @@ project, GPLv3, no server. **Windows first**, mobile adaptation deferred.
 
 ## Licensing
 
-- App is GPLv3 (author is fine with this)
+- App is AGPLv3 (author is fine with this)
 - **No chess engine is bundled or compiled.** Mentes links to *any* UCI
   engine already installed on the user's machine (same model as Scid's
   "manage engines" — point at an executable, no bundling). This means no GPL

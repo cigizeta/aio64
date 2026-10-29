@@ -4,7 +4,7 @@
 
 ## 1. Project Overview
 
-**Mentes** is a ChessBase Lite clone. It is currently a private project and will later be published on GitHub under **GPLv3**.
+**Mentes** is a ChessBase Lite clone. It is currently a private project and will later be published on GitHub under **AGPLv3**.
 
 Core features:
 
@@ -75,7 +75,7 @@ Design concerns: depth/time limits per call, compact structured output with cons
 | No API key | Rules out direct pay-per-use API access |
 | Mentes must be the primary interface | Rules out relying on Claude Desktop as the host |
 | Local models are weak at chess | Strong cloud model preferred; analysis layer essential |
-| Private now, GPLv3 later | Keep proprietary components optional and separate |
+| Private now, AGPLv3 later | Keep proprietary components optional and separate |
 
 ### Decision for the private phase
 **Use Anthropic (Opus) with the user's own Claude subscription**, via the Claude Code CLI / Agent SDK, with Mentes as the primary interface and MCP host.
@@ -146,14 +146,14 @@ Layered architecture:
 - **Protocol layer:** UCI for engines; ACP for agents (custom adapters only where needed)
 - **Mentes core:** board, database, chat panel, MCP servers -- agnostic of which engine or agent is behind them
 
-## 10. GPLv3 Considerations
+## 10. AGPLv3 Considerations
 
 *General guidance, not legal advice. See the FSF GPL FAQ.*
 
-- Stockfish is GPLv3 -- ideal pairing.
+- Stockfish is GPLv3 -- compatible, since section 13 of both licenses allows combining GPLv3 and AGPLv3 works.
 - Communicating with separate programs at arm's length (pipes, stdio, ACP) normally keeps them separate works.
 - **Don't bundle proprietary agents** (e.g., Claude Code); users install them.
-- Included libraries must be GPLv3-compatible (MIT and Apache 2.0 qualify; Apache 2.0 is incompatible with GPLv2 only).
+- Included libraries must be AGPLv3-compatible (MIT and Apache 2.0 qualify; Apache 2.0 is incompatible with GPLv2 only).
 - Check the licenses of the Agent SDK, any JVM ports, the ACP Kotlin SDK, and the Codex App Server before release.
 - Keep agents optional so users aren't tied to a proprietary tool.
 
@@ -202,4 +202,4 @@ Open decisions:
 - [ ] Decide chat panel layout (fixed, dockable, slide-in)
 - [ ] Define the scope of the analysis layer
 - [ ] Build a model benchmark (20-30 positions)
-- [ ] Recheck subscription terms and licenses before GPLv3 release
+- [ ] Recheck subscription terms and licenses before AGPLv3 release

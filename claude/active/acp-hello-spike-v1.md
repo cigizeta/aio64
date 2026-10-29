@@ -175,7 +175,7 @@ deprecated or removed names (`ClientSupport`, `SessionParameters`,
 ## Licensing note
 
 The adapter and Claude Code are installed by the user, never bundled with
-the GPLv3 release.
+the AGPLv3 release.
 
 ## Next actions
 
