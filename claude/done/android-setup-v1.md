@@ -1,8 +1,16 @@
 # Android setup -- v1
 
 Status: implemented (2026-10-29). `:shared:jvmTest`, `:desktopApp:run`
-and `:androidApp:assembleDebug` pass. Pending: run on the emulator, then
-on a physical phone.
+and `:androidApp:assembleDebug` pass; `:androidApp:installDebug` runs the
+hello screen on a physical phone. The emulator step was skipped.
+
+Notes from the first run:
+- The default Gradle heap was too small for the Android build; raised in
+  `gradle.properties` (`org.gradle.jvmargs=-Xmx4g`).
+- A phone security feature may block USB debugging until it is switched
+  off.
+- `INSTALL_FAILED_UPDATE_INCOMPATIBLE` means an older install signed with
+  another debug key; `adb uninstall io.github.cigizeta.mentes` first.
 
 Goal: a "Hello Mentes" screen, rendered by one shared `App()` composable,
 running on desktop, on an Android emulator, and on a physical Android phone

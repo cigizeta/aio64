@@ -6,8 +6,6 @@ lichess-client-design-v1.md. AI is dropped.
 
 ## Now
 
-- android-setup-v1.md implemented and building (2026-10-29). Run it on
-  the emulator, then on a physical phone; then move the doc to `done/`.
 - Then: implementation plan for lichess-client-design-v1.md.
 
 ## Windows build
