@@ -1,6 +1,9 @@
 # M2 -- Chess core and board -- v1
 
-Status: draft (2026-10-29), awaiting approval.
+Status: done on Windows (2026-10-29), at a fixed wide window. Not yet
+seen in a real game: the promotion picker (the rules side is covered by
+tests); recheck it when a game reaches a promotion. Narrow widths and
+resizing: see TODO.md.
 
 Second milestone of lichess-client-plan-v1.md: tapping a game in the list
 opens it on a real board with its move list; move input works locally

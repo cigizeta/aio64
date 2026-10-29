@@ -12,6 +12,8 @@ lichess-client-design-v1.md. AI is dropped.
 
 ## Later
 
+- Promotion picker: check it in the first real game that reaches a
+  promotion.
 - Game screen: narrow widths and window resizing need a better design
   (developer, 2026-10-29). Tested for now at a fixed wide window only.
 
