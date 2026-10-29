@@ -42,6 +42,8 @@ Each repository has its own `claude/` directory (prose, distinct from the
 `.claude/` harness config), holding `TODO.md` plus `active/`, `done/`, and
 `archived/`.
 
+- `TODO.md`: the project's status and next step; start there when asked
+  where the project stands.
 - `active/`: work in progress.
 - `done/`: completed, verified work, moved from `active/` as-is, no rename.
 - `archived/`: superseded/abandoned/stale docs, moved here as-is with
