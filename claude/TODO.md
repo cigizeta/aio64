@@ -17,7 +17,8 @@ roadmap-v1.md to resume.
   the initial position, live engine, moves with variations, an Explain
   button (no chat). No FEN input and no tabs for now. Design in
   analysis-screen-v1.md.
-- **Next: write the v1 implementation plan** (the design is agreed).
+- **Next: review v1-plan.md** (draft, 2026-11-07); implement only after
+  approval, step by step.
 - Before designing the database: try En Croissant hands-on.
 
 ## Housekeeping
