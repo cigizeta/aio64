@@ -10,7 +10,39 @@ Part of roadmap-v1.md ("v1", Windows).
   tabs, no FEN input, no database (so no Explorer or Games tab).
 - **Moves with variations**: playing a different move keeps both lines
   as a tree.
-- **Live engine** on the current position.
+- **Live engine** on the current position: **3 lines, MultiPV 3**,
+  fixed. Evaluations always **from White's point of view** (+ White
+  better, mate as #3 / #-3), in the panel and in the crafted message;
+  UCI reports them from the side to move, so Mentes flips the sign when
+  Black is to move. An **evaluation bar** at the left of the board shows
+  the best line's evaluation (White's share from the bottom, following
+  the board's orientation when flipped). The engine **always runs**: no
+  pause toggle.
+- **Board input** as in M2 (click-click and drag, promotion picker,
+  last-move highlight, flip), plus **legal moves shown** when a piece is
+  selected: dots on target squares, rings on captures.
+- **Full editing of the one game** (developer: "almost everything we can
+  imagine, for one game"):
+  - Variations: delete; promote one level or to main line. Playing a
+    move where a continuation exists always creates a variation (as on
+    Lichess, no dialog).
+  - Delete all moves after a move.
+  - Annotations: text comments after a move; move symbols (!, ?, !!,
+    ??, !?, ?!); position symbols (+=, ±, =, ∞, ...); board arrows and
+    coloured squares.
+  - Undo and redo for all of the above.
+  - Copy the game as PGN (with variations and annotations).
+  - **New game** (top bar, `Ctrl+N`), like the old Notepad's New: it asks
+    "Discard the current game?" (Discard / Cancel) before clearing, since
+    the session file would otherwise overwrite it. **No saving or opening
+    of games in v1**: saving invites opening, and a PGN file can hold
+    many games, which is database territory. Copy as PGN is the way out.
+  - **Moves panel inline, with parentheses**, as PGN:
+    `1. e4 c5 2. Nf3 (2. c3 d5) 2... d6`, comments and symbols in place,
+    wrapping like a paragraph. Clicking a move jumps to it; the current
+    move is highlighted.
+  - Not in v1: deleting the moves before a move, and pasting a PGN, since
+    both would bring a start other than the initial position.
 - **No chat.** An **Explain** button gives the explanation of the current
   position, which is then stored. Not pretending the impossible: a long
   conversation does not fit a local model's context, and is costly on a
@@ -43,6 +75,7 @@ Part of roadmap-v1.md ("v1", Windows).
   under the normal Windows title bar, rather than a custom title bar;
   decided during implementation.
 - Borders between panels draggable.
+- **Light theme only** in v1.
 - The centre column is the same arrangement as the future phone layout
   (roadmap-v1.md, step 2), so the building blocks are shared.
 
@@ -52,16 +85,38 @@ Part of roadmap-v1.md ("v1", Windows).
   analyzing it: Mentes waits until the live analysis reaches **depth 20**
   (immediately, if it already has), then sends **one request**: system
   prompt plus the crafted message below. No conversation history.
-- While waiting for depth 20 and for the answer, the panel says so.
-- **Stored per position, in memory** for the session in v1 (later, in
-  the SQLite database): stepping back to an explained position shows
+- While waiting for depth 20 and for the answer, the panel says so, and
+  **the board is disabled**: board, Moves and navigation (keys
+  included) are dimmed under a light overlay and accept no input, so the
+  position cannot change under the request. A **Stop** button in the
+  panel cancels the request and re-enables everything; nothing is
+  stored.
+- **Timeouts**, so the board is never locked for good: the request fails
+  (shown as a plain message, nothing stored, board re-enabled) if the
+  endpoint does not start answering within 60 seconds, or if the stream
+  then stays silent for 60 seconds. No overall deadline: a long answer
+  that keeps streaming is fine.
+- **Checkmate and stalemate can be explained too**: a good model can still
+  give insights (how the mate came about, what went wrong). There are no
+  engine lines there (Stockfish answers at once with no move, and never
+  reaches depth 20), so Mentes does not wait for the engine and the
+  crafted message says "Checkmate, White wins" or "Stalemate" in place
+  of the engine lines. The engine panel says the same; the evaluation
+  bar is full (mate) or at the middle (stalemate).
+- No limit on waiting for depth 20 (Stockfish is fast); Stop is the way
+  out. If the engine process dies meanwhile, Explain fails with a plain
+  message.
+- **Streamed**: the explanation appears word by word as the model writes
+  it.
+- **Stored per position**, kept with the last session (see "Settings
+  and last session"; later, in the SQLite database): stepping back to an explained position shows
   its explanation again, without a new request. Attached to the node of
   the move tree (the crafted message includes the path to it).
 - Each explanation records the **model** (and endpoint) that wrote it,
   shown with it ("by qwen3:8b").
 - **Explain again only with a different model**: when the selected
   model has not explained this node yet, an "Explain with <model>"
-  action appears; when it has, it does not. **Every model's explanation is kept** (in memory in v1): a node
+  action appears; when it has, it does not. **Every model's explanation is kept**: a node
   holds at most one explanation per model, and the panel lets you switch
   between them ("qwen3:8b | gemini-flash"). A failed or truncated answer
   is never stored, so Explain is simply available again. A position without one
@@ -87,8 +142,31 @@ Engine (<engine name>, depth 20):
 Explain this position.
 ```
 
-The system prompt explains this format and tells the model to rely only
+Explanations, like the whole UI, are in **English only**; no
+internationalization. The system prompt explains this format and tells the model to rely only
 on the engine lines given, never presenting other lines as calculated.
+
+## About dialog
+
+Reached from next to the Settings button: Mentes's version, its license
+(AGPLv3), the attribution the cburnett piece set's license requires
+(exact license checked in the plan), and a note that Stockfish is a
+separate GPL program installed by the user, not bundled.
+
+## Settings and last session
+
+Remembered between runs, in `%APPDATA%\Mentes\` (owner-only):
+
+- **Settings** (`settings.json`): engine path, AI endpoints, selected
+  model.
+- **Last session** (`session.json`): **everything**, so Mentes reopens
+  where it was left: the move tree with variations and annotations, the
+  explanations (with their models), the current move, board flipped or
+  not, window size and position, explanation panel open or closed and
+  its width. Saved on exit and also shortly after each change, so a
+  crash loses almost nothing; written atomically (temporary file, then
+  rename). This is one game in a file, replaced each time, not a
+  database.
 
 ## Settings > AI
 
