@@ -54,7 +54,7 @@ Run on the PC logged in with the personal account:
 Never print `~/.claude/.credentials.json`; `ls -l` is enough to check it
 exists.
 
-**Result (2026-10-05, machine `apollo`):** checks 1-3 pass -- claude.ai
+**Result (2026-10-05):** checks 1-3 pass -- claude.ai
 login, `subscriptionType: pro`, no `ANTHROPIC_*` variables, Node v24.18.0;
 the credentials file exists (mode 600). Check 4: npx resolved `@preview` to
 **0.85.2-preview.19** and installed it; it then waits silently on stdin
@@ -94,7 +94,7 @@ against the subscription, not API usage.
   (`claude -p --output-format stream-json`) is not built now; it is a last
   resort, used only if ACP proves unworkable. Decided.
 
-## Step 1 result (2026-10-05, machine `apollo`)
+## Step 1 result (2026-10-05)
 
 `./gradlew :acpSpike:run` compiled and ran first time. A streamed reply
 arrived ("Hi! What can I help you with today?"), stop reason `END_TURN`,

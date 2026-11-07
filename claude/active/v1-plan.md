@@ -98,7 +98,7 @@ commit by the developer, before the next step starts.
   checked before listing; Browse with the native file dialog filtered to
   `.exe`; the check with its plain messages (zip chosen, crash at start,
   not UCI, no answer).
-- Check: on Apollo, the winget Stockfish is suggested and works; a zip
+- Check: on the development PC, the winget Stockfish is suggested and works; a zip
   and a random `.exe` give their messages.
 
 ## Step 5 -- The AI client and Settings > AI

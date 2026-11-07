@@ -1,9 +1,9 @@
 # Emulate script -- v1
 
-Status: done, verified on Apollo (2026-10-10).
+Status: done, verified on the development PC (2026-10-10).
 
 Goal: `bin/emulate.sh` starts the Android emulator without Android Studio
-(which costs RAM on Apollo, 16 GB; the tight memory seen there was mostly
+(which costs RAM on the development PC, 16 GB; the tight memory seen there was mostly
 the rotor engine running alongside) and returns only once Android
 has finished booting, so it can be chained with Gradle:
 

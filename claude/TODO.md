@@ -35,9 +35,9 @@ awaiting review).
 
 - Promotion picker: check it on the analysis board.
 - Android (step 2): `androidApp` is dormant meanwhile, not built or
-  tested. Hecate setup (android-setup-v1.md section 5, steps 1-4) and
-  `bin/emulate.sh && ./gradlew :androidApp:installDebug` there wait
-  until then.
+  tested. The emulator machine's setup (android-setup-v1.md section 5,
+  steps 1-4) and `bin/emulate.sh && ./gradlew :androidApp:installDebug`
+  there wait until then.
 
 ## Windows build
 

@@ -120,7 +120,7 @@ the platform the Android Studio wizard installed, and AGP 9.4's maximum).
 3. Add `<sdk>/platform-tools` to PATH so `adb` works in Git Bash.
 4. Device Manager: create an AVD (Pixel-sized phone, same API as
    targetSdk).
-5. Galaxy A16 over USB (Apollo only):
+5. Galaxy A16 over USB (the PC the phone is connected to only):
    - Install Samsung's "Android USB Driver for Windows" (not Google's).
    - Phone: turn off Auto Blocker (Settings > Security and privacy), which
      otherwise blocks USB debugging. Keep its 30-minute automatic turn-on
