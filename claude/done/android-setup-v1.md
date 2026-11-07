@@ -120,11 +120,17 @@ the platform the Android Studio wizard installed, and AGP 9.4's maximum).
 3. Add `<sdk>/platform-tools` to PATH so `adb` works in Git Bash.
 4. Device Manager: create an AVD (Pixel-sized phone, same API as
    targetSdk).
-5. Later, a physical phone over USB:
-   - Install the phone maker's USB driver for Windows, if it needs one.
-   - Phone: tap Build number 7 times in the About phone settings; then
-     Developer options > USB debugging on.
-   - Plug in, accept the RSA fingerprint prompt, check `adb devices`.
+5. Galaxy A16 over USB (Apollo only):
+   - Install Samsung's "Android USB Driver for Windows" (not Google's).
+   - Phone: turn off Auto Blocker (Settings > Security and privacy), which
+     otherwise blocks USB debugging. Keep its 30-minute automatic turn-on
+     active (developer, 2026-10-10): phone sessions are short, and the
+     phone leaves home. When it turns back on, USB debugging goes off;
+     re-enable both at the start of each session.
+   - Phone: Settings > About phone > Software information > tap Build
+     number 7 times; then Developer options > USB debugging on.
+   - Plug in, accept the RSA fingerprint prompt ("Always allow"), check
+     `adb devices`.
 
 Gradle keeps using the pinned JDK 25, not Android Studio's bundled JDK.
 In Android Studio, set Gradle JDK to the daemon JVM criteria.
