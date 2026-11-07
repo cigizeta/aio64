@@ -1,32 +1,36 @@
 # TODO
 
-Direction (developer, 2026-10-29): Mentes is a Lichess correspondence
-client with analysis of finished games, Android and Windows together, one
-codebase. AI is dropped. Read these, in order, to resume:
+Direction (developer, 2026-11-07): Mentes is a chess database
+application (in the spirit of ChessBase) with engine analysis and AI
+explanations through any API key. Lichess and Chess.com are import
+sources, by username only. Windows first; the phone later. Read
+roadmap-v1.md to resume.
 
-1. lichess-client-design-v1.md: what Mentes is (features, fair-play lock,
-   no position input of any kind).
-2. lichess-client-plan-v1.md: milestones M1 to M7 and the working rules
-   (verify on Windows first, Android tested later; two layouts per screen
-   by width).
-3. The current milestone's note (below).
+## Status (2026-11-07)
 
-## Status (2026-10-29)
+- Done on Windows, committed, and carried over: module split (shared,
+  desktopApp, androidApp), chess rules with perft tests, cburnett board,
+  game screen with local move input.
+- Superseded: the Lichess correspondence client (token, ongoing games,
+  playing, seeks).
+- **Next: settle the open questions of roadmap-v1.md, then design
+  step 1** (database schema, import, analysis screen).
 
-- Done on Windows, committed: module split (shared, desktopApp,
-  androidApp; runs on a physical phone too), M1 (token, ongoing games
-  list), M2 (own chess rules with perft tests, cburnett board, game screen
-  with local move input; Confirm still disabled).
-- **Next: M3 (playing).** Design note m3-playing-v1.md is written and
-  awaits the developer's review; implement only after approval.
+## Housekeeping
+
+- Move to `claude/done/`: m1-token-and-games-v1.md,
+  m2-chess-core-and-board-v1.md (their code is done; M1 is superseded,
+  so it could go to `archived/` instead).
+- Remove the Lichess token code and the M1 Games screen once the new
+  design replaces them.
 
 ## Later
 
-- Promotion picker: check it on the free analysis board (M6).
-- Game screen: narrow widths and window resizing need a better design
-  (developer, 2026-10-29). Tested for now at a fixed wide window only.
-- Android: tested on the phone only once the whole flow works on Windows;
-  `./gradlew :androidApp:assembleDebug` must keep passing meanwhile.
+- Promotion picker: check it on the analysis board.
+- Android (step 2): `androidApp` is dormant meanwhile, not built or
+  tested. Hecate setup (android-setup-v1.md section 5, steps 1-4) and
+  `bin/emulate.sh && ./gradlew :androidApp:installDebug` there wait
+  until then.
 
 ## Windows build
 

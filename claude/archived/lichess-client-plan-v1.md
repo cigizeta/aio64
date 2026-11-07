@@ -1,5 +1,8 @@
 # Lichess correspondence client -- implementation plan v1
 
+**Archived (2026-11-07): superseded, see roadmap-v1.md.** M1 and M2
+were done; M3 to M7 were never started.
+
 Status: draft (2026-10-29), awaiting approval.
 
 Implements lichess-client-design-v1.md. Builds on the module layout of

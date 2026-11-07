@@ -1,5 +1,8 @@
 # Lichess correspondence client -- design v1
 
+**Archived (2026-11-07): superseded, see roadmap-v1.md.** Mentes is no
+longer a correspondence client.
+
 Supersedes the direction in mentes-design-summary.md, chip-wishlist-v4.md,
 chip-workbench-ui-architecture-v3.md, acp-hello-spike-v1.md and
 bip-artifact-library-v1.md.

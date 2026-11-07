@@ -1,5 +1,8 @@
 # M3 -- Playing -- v1
 
+**Archived (2026-11-07): superseded, see roadmap-v1.md.** Never
+approved or implemented: Mentes no longer plays games.
+
 Status: draft (2026-10-29), awaiting approval.
 
 Third milestone of lichess-client-plan-v1.md: moves are sent, the game
