@@ -33,8 +33,24 @@ explanations. Lichess and Chess.com are import sources, next to PGN files.
   the app package.
 - **Plain HTTP only to localhost or private LAN addresses** (192.168.x,
   10.x, 172.16-31.x); anything else must be HTTPS.
+- **Free does not mean abusable** (developer, 2026-11-07). Lichess and
+  Chess.com are used for importing only, never per move or in the
+  background: no Lichess explorer, no cloud evaluation, no polling. One
+  request at a time; on HTTP 429, wait (Lichess asks for a full minute)
+  before retrying; Refresh fetches only newer games; an honest
+  User-Agent (`Mentes/<version>` plus the repository URL).
 - **Never a paid service operated by others.** "Cloud" means the
   developer's own server.
+
+## v1 -- Windows, analysis only (developer, 2026-11-07)
+
+The first version has **no database and no tabs**: a single analysis
+board starting from the initial position, with live engine, moves with variations, and an
+Explain button that explains the current position and stores the
+explanation; no chat (analysis-screen-v1.md). No import, no
+Explorer, no Games tab, no FEN input (dropped for now).
+
+The rest of step 1 follows after v1.
 
 ## Step 1 -- Windows, the full app
 
@@ -78,10 +94,12 @@ until step 2.
   engine: 1-2 lines, tap to expand
   board (full width)
   navigation bar, always visible
-  tabs: Book | Moves | Explain
+  tabs: Explorer | Moves | Chat
   ```
 
-  Moves is the default tab. Explanations belong to a position, are cached
+  As the desktop (analysis-screen-v1.md), with the chat as a tab instead
+  of a side panel; the Explorer explores the phone's own database. Moves
+  is the default tab. Explanations belong to a position, are cached
   per position, and are shown again when stepping back to it.
 - The AI from the phone: a cloud profile, or the PC's Qwen over the LAN.
 - To decide then: Stockfish bundled per ABI, or engine lines from the PC.
@@ -102,7 +120,9 @@ until step 2.
 1. Scale: are master databases with millions of games a goal?
 2. Editing: own comments, variations and annotation symbols, saved in the
    database? (AI game reviews as PGN comments would rely on it.)
-3. Position search in the first version, or header search only?
+3. Position search: needed in step 1 anyway, since the Explorer explores
+   our own databases only (analysis-screen-v1.md); still to decide
+   whether it is also offered as a search.
 4. `[Result "*"]` games: never, or allowed per import (opening and study
    files)?
 5. Position editor and free board: allowed, given finished games only?

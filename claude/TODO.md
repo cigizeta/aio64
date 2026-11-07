@@ -13,8 +13,12 @@ roadmap-v1.md to resume.
   game screen with local move input.
 - Superseded: the Lichess correspondence client (token, ongoing games,
   playing, seeks).
-- **Next: settle the open questions of roadmap-v1.md, then design
-  step 1** (database schema, import, analysis screen).
+- **v1 is analysis only, no database** (roadmap-v1.md, "v1"): board from
+  the initial position, live engine, moves with variations, an Explain
+  button (no chat). No FEN input and no tabs for now. Design in
+  analysis-screen-v1.md.
+- **Next: write the v1 implementation plan** (the design is agreed).
+- Before designing the database: try En Croissant hands-on.
 
 ## Housekeeping
 
