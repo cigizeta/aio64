@@ -3,8 +3,10 @@
 Direction (developer, 2026-11-07): Mentes is a chess database
 application (in the spirit of ChessBase) with engine analysis and AI
 explanations through any API key. Lichess and Chess.com are import
-sources, by username only. Windows first; the phone later. Read
-roadmap-v1.md to resume.
+sources, by username only. Windows first; the phone later. To resume,
+read in order: this file, roadmap-v1.md (direction and steps),
+analysis-screen-v1.md (the agreed v1 design), v1-plan.md (the v1 plan,
+awaiting review).
 
 ## Status (2026-11-07)
 
@@ -26,8 +28,8 @@ roadmap-v1.md to resume.
 - Move to `claude/done/`: m1-token-and-games-v1.md,
   m2-chess-core-and-board-v1.md (their code is done; M1 is superseded,
   so it could go to `archived/` instead).
-- Remove the Lichess token code and the M1 Games screen once the new
-  design replaces them.
+- Removing the Lichess token code and the M1 Games screen is step 0 of
+  v1-plan.md.
 
 ## Later
 
