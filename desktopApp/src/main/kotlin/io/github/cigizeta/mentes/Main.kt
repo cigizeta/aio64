@@ -19,6 +19,7 @@ import io.github.cigizeta.mentes.engine.EngineException
 import io.github.cigizeta.mentes.engine.EngineProcess
 import io.github.cigizeta.mentes.explain.ChatCompletions
 import io.github.cigizeta.mentes.games.LocalGames
+import io.github.cigizeta.mentes.games.MasterDb
 import io.github.cigizeta.mentes.games.ResourceOpenings
 import io.github.cigizeta.mentes.games.Sync
 import io.github.cigizeta.mentes.settings.CredentialStore
@@ -57,6 +58,7 @@ fun main() {
     var currentSettings = settingsStore.load()
     val localGames = LocalGames(accounts = { currentSettings.accounts })
     state.games = localGames
+    state.master = MasterDb()
     state.openings = ResourceOpenings
 
     // The engine starts in the background so the window opens at once.

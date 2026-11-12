@@ -28,7 +28,7 @@ resume, read this file, then mentes-v1-design.md.
   format change, the developer deletes `data/accounts/` and syncs again
   (no versions, no migration, no stored source records).
 - **Step 9 split:** 9a (build tasks) done and committed. 9b
-  (Explorer's Master source) planned in mentes-v1-plan.md, not started.
+  (Explorer's Master source) done.
   - 9a: MasterBuild.kt; tasks `buildMaster` / `appendMaster`, file
     passed with `--args` (Git Bash `/g/...` paths accepted). Resumable
     phases: load, positions, indexes (one covering index ordered by
@@ -43,9 +43,13 @@ resume, read this file, then mentes-v1-design.md.
     `data/master.sqlite` is 4.9 GB. Load alone measured earlier at
     1,600-2,200 games/s; resume skip works. Per-phase split of the
     other phases not recorded.
-  - **Next:** Claude writes 9b (read-only MasterDb, Explorer Master
-    source, master game rows, tree reference by duplicate key, silence
-    SLF4J warnings).
+  - 9b done (2026-11-12), tests pass and checked in the app: MasterDb
+    (query-only connection, since the file stays in WAL mode), Explorer
+    Master source, master game rows, `openMaster` with tree reference
+    ("master", duplicate key in hex), slf4j-nop at runtime.
+  - Still to check from the plan: appendMaster with the same file
+    skips everything.
+  - **Next:** step 10 (packaging, About dialog) in mentes-v1-plan.md.
 - Explain endpoints without a credit card (hard rule): try Google AI
   Studio's free tier and/or OpenRouter's free models.
 - Maybe: smaller Markdown headings in the Explain pane (the `#` heading

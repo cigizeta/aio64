@@ -34,6 +34,9 @@ kotlin {
             implementation(libs.sqlite.jdbc)
             // Reading .pgn.zst for the master database (BSD-2-Clause).
             implementation(libs.zstd.jni)
+            // sqlite-jdbc and Ktor log through SLF4J, which warns at startup
+            // when no logger is present; this one discards everything (MIT).
+            runtimeOnly(libs.slf4j.nop)
         }
         jvmTest.dependencies {
             implementation(kotlin("test"))

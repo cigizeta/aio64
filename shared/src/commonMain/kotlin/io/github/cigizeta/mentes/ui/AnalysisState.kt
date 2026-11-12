@@ -9,6 +9,8 @@ import androidx.compose.runtime.snapshotFlow
 import io.github.cigizeta.mentes.explain.Explain
 import io.github.cigizeta.mentes.games.GameRecord
 import io.github.cigizeta.mentes.games.GamesService
+import io.github.cigizeta.mentes.games.MasterRecord
+import io.github.cigizeta.mentes.games.MasterService
 import io.github.cigizeta.mentes.games.OpeningBook
 import io.github.cigizeta.mentes.games.key
 import io.github.cigizeta.mentes.games.title
@@ -57,6 +59,9 @@ class AnalysisState(val trees: Trees = Trees()) {
 
     /** The local game databases; set by the app at startup. */
     var games: GamesService? = null
+
+    /** The master database; set by the app at startup. */
+    var master: MasterService? = null
 
     /** Opening names by position; set by the app at startup. */
     var openings: OpeningBook? = null
@@ -326,8 +331,31 @@ class AnalysisState(val trees: Trees = Trees()) {
             put("Result", record.result)
             put("Site", record.site.title)
         }
-        val ref = GameRef(record.site.key, record.siteId)
-        val newTree = GameTree.fromUci(record.initialFen, record.moves, headers, ref) ?: run {
+        openGame(GameTree.fromUci(record.initialFen, record.moves, headers, GameRef(record.site.key, record.siteId)), ply)
+    }
+
+    /**
+     * Opens a master game like [openPlayed]. Its reference is the game's
+     * duplicate key, which a rebuild of the database keeps, so a restored
+     * tree is still recognized as that game.
+     */
+    fun openMaster(record: MasterRecord, ply: Int? = null) {
+        val headers = buildMap {
+            record.event?.let { put("Event", it) }
+            record.site?.let { put("Site", it) }
+            record.date?.let { put("Date", it) }
+            record.round?.let { put("Round", it) }
+            put("White", record.white)
+            put("Black", record.black)
+            record.whiteElo?.let { put("WhiteElo", it.toString()) }
+            record.blackElo?.let { put("BlackElo", it.toString()) }
+            put("Result", record.result)
+        }
+        openGame(GameTree.fromUci(record.initialFen, record.moves, headers, GameRef(MASTER_SITE, record.key)), ply)
+    }
+
+    private fun openGame(newTree: GameTree?, ply: Int?) {
+        if (newTree == null) {
             notice = "This game's moves could not be read."
             return
         }
@@ -347,5 +375,8 @@ class AnalysisState(val trees: Trees = Trees()) {
 
     companion object {
         const val NO_ENGINE = "No engine: choose Stockfish in Settings (⚙)."
+
+        /** The site part of a master game's tree reference. */
+        const val MASTER_SITE = "master"
     }
 }
