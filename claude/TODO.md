@@ -14,8 +14,8 @@ resume, read this file, then mentes-v1-design.md.
   folder, settings, Credential Manager) done. Step 2 (trees, PGN) done.
   Step 3 (board column) done; layout revised to board left, tabs and
   Explain right (mentes-v1-design.md, "Layout"). Step 4 (session
-  restore) done. **Step 5** (engine, Settings dialog with the engine
-  path): code written, the developer's check pending.
+  restore) done. Step 5 (engine, found-engines list in Settings, depth
+  box, Raise, close confirmation) done. **Next: step 6** (Explain).
 
 ## Earlier status (2026-11-07)
 
