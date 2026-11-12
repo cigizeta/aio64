@@ -22,12 +22,6 @@ private fun JsonObject.obj(key: String): JsonObject? = this[key] as? JsonObject
 
 private fun parseObject(text: String): JsonObject? = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull()
 
-/** Re-reads a stored game from its source, for a format change. */
-fun reparse(site: Site, source: String): Parsed = when (site) {
-    Site.Lichess -> Lichess.parse(source)
-    Site.ChessCom -> ChessCom.parse(source)
-}
-
 /** Lichess's game export (one NDJSON line per game). */
 object Lichess {
     private val ONGOING = setOf("created", "started")
@@ -94,7 +88,6 @@ object Lichess {
                 endedAt = endedAt,
                 initialFen = initialFen,
                 moves = replayed.moves,
-                source = line,
             ),
         )
     }
@@ -129,11 +122,11 @@ object ChessCom {
         return value
     }
 
-    fun parse(source: String): Parsed = parseObject(source)?.let { parse(it, source) } ?: Parsed.Rejected("unreadable JSON")
+    fun parse(text: String): Parsed = parseObject(text)?.let { parse(it) } ?: Parsed.Rejected("unreadable JSON")
 
-    fun parse(game: JsonElement): Parsed = (game as? JsonObject)?.let { parse(it, it.toString()) } ?: Parsed.Rejected("not an object")
+    fun parse(game: JsonElement): Parsed = (game as? JsonObject)?.let { parseGame(it) } ?: Parsed.Rejected("not an object")
 
-    private fun parse(game: JsonObject, source: String): Parsed {
+    private fun parseGame(game: JsonObject): Parsed {
         // Live and daily games are numbered separately: the kind is part of the ID.
         val siteId = ID.find(game.str("url").orEmpty())?.let { "${it.groupValues[1]}/${it.groupValues[2]}" }
             ?: game.str("uuid")
@@ -189,7 +182,6 @@ object ChessCom {
                 endedAt = endTime * 1000,
                 initialFen = startFen.takeUnless { isStandardStart(it) },
                 moves = parsed.tree.end.path().map { it.move!!.uci },
-                source = source,
             ),
         )
     }

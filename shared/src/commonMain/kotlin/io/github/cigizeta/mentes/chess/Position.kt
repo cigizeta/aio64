@@ -29,6 +29,26 @@ class Position private constructor(
 ) {
     operator fun get(square: Int): Piece? = board[square]
 
+    /**
+     * A 64-bit Zobrist hash of what makes positions equal: placement, side
+     * to move, castling rights, and the en passant square only when an en
+     * passant capture is actually legal (so transpositions hash alike).
+     * Move clocks are left out.
+     */
+    val zobrist: Long by lazy {
+        var h = 0L
+        for (square in 0..63) {
+            val p = board[square] ?: continue
+            h = h xor Zobrist.piece[(p.color.ordinal * 6 + p.type.ordinal) * 64 + square]
+        }
+        if (sideToMove == Color.BLACK) h = h xor Zobrist.blackToMove
+        h = h xor Zobrist.castling[castling and 15]
+        if (epSquare >= 0 && legalMoves.any { it.to == epSquare && board[it.from]?.type == PieceType.PAWN }) {
+            h = h xor Zobrist.enPassant[Square.file(epSquare)]
+        }
+        h
+    }
+
     val legalMoves: List<Move> by lazy {
         pseudoLegalMoves().filter { !play(it).isKingAttacked(sideToMove) }
     }

@@ -17,9 +17,15 @@ resume, read this file, then mentes-v1-design.md.
   restore) done. Step 5 (engine, found-engines list in Settings, depth
   box, Raise, close confirmation) done. Step 6 (Explain: streaming,
   Markdown, DeepSeek-style thinking block) done, tested with local
-  Ollama qwen3:8b. **Step 7** (account databases,
-  sync, accounts in Settings, All Games tab with counts and Sync): code
-  written, the developer's check pending.
+  Ollama qwen3:8b. Step 7 (account databases,
+  Lichess and Chess.com sync, Settings as an in-window tabbed screen
+  without Save, Explain as the last tab) done. Step 8 split in two.
+  **8a** (positions by Zobrist hash, All Games list and filters, open a
+  game in a tree): code written, the developer's check pending.
+- Database formats: only the current one is known to the code. After a
+  format change, the developer deletes `data/accounts/` and syncs again
+  (no versions, no migration, no stored source records). **8b** next: Explorer over personal
+  games, opening names.
 - Explain endpoints without a credit card (hard rule): try Google AI
   Studio's free tier and/or OpenRouter's free models.
 - Maybe: smaller Markdown headings in the Explain pane (the `#` heading

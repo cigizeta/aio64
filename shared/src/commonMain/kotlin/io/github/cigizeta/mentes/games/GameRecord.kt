@@ -26,9 +26,7 @@ val Account.label: String get() = "${site.title}: $username"
  * Terminations: checkmate, resignation, time, time-insufficient,
  * abandonment, stalemate, agreement, repetition, fifty-move, insufficient,
  * other. Time control: "180+2" (seconds + increment), "3d" (days per
- * move), or "-". Times in epoch milliseconds. Moves in UCI. [source] is
- * the site's own record, kept so the format can change later without
- * downloading again.
+ * move), or "-". Times in epoch milliseconds. Moves in UCI.
  */
 data class GameRecord(
     val site: Site,
@@ -45,7 +43,6 @@ data class GameRecord(
     val endedAt: Long,
     val initialFen: String?,
     val moves: List<String>,
-    val source: String,
 )
 
 /** What one record from a site turned out to be. */
@@ -97,6 +94,29 @@ fun inferDraw(r: Replayed): String = when {
 fun isStandardStart(fen: String): Boolean {
     val p = Position.fromFen(fen) ?: return false
     return p.fen.split(' ').take(4) == START_FEN.split(' ').take(4)
+}
+
+/** "2026-11-12" for epoch milliseconds (UTC). */
+fun isoDate(epochMillis: Long): String {
+    // Howard Hinnant's civil_from_days.
+    val z = epochMillis.floorDiv(86_400_000L) + 719468
+    val era = z.floorDiv(146097L)
+    val doe = z - era * 146097
+    val yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+    val doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+    val mp = (5 * doy + 2) / 153
+    val d = doy - (153 * mp + 2) / 5 + 1
+    val m = if (mp < 10) mp + 3 else mp - 9
+    val y = yoe + era * 400 + if (m <= 2) 1 else 0
+    return "$y-${m.toString().padStart(2, '0')}-${d.toString().padStart(2, '0')}"
+}
+
+/** Epoch milliseconds at the start (UTC) of "2026-11-12", or null. */
+fun parseIsoDate(text: String): Long? {
+    val m = Regex("""^(\d{4})-(\d{1,2})-(\d{1,2})$""").find(text.trim()) ?: return null
+    val (y, mo, d) = m.destructured
+    if (mo.toInt() !in 1..12 || d.toInt() !in 1..31) return null
+    return epochMillisUtc(y.toInt(), mo.toInt(), d.toInt(), 0, 0, 0)
 }
 
 /** Epoch milliseconds for a UTC date and time (proleptic Gregorian). */

@@ -37,6 +37,20 @@ class LocalGames(
         (parts + failures).joinToString("\n")
     }
 
+    override suspend fun games(filter: GameFilter, offset: Int, limit: Int): List<GameSummary> = withContext(Dispatchers.IO) {
+        // Each account's newest offset + limit, merged; enough for any page.
+        accounts()
+            .filter { filter.account == null || it == filter.account }
+            .flatMap { account -> AccountDb(account, dir).use { it.games(filter, offset + limit) } }
+            .sortedByDescending { it.endedAt }
+            .drop(offset)
+            .take(limit)
+    }
+
+    override suspend fun game(account: Account, siteId: String): GameRecord? = withContext(Dispatchers.IO) {
+        AccountDb(account, dir).use { it.game(siteId) }
+    }
+
     /** Deletes an account's database (for the Settings danger zone). */
     fun delete(account: Account) = AccountDb.delete(account, dir)
 }

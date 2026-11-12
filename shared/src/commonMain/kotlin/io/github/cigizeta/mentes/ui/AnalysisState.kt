@@ -7,7 +7,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import io.github.cigizeta.mentes.explain.Explain
+import io.github.cigizeta.mentes.games.GameRecord
 import io.github.cigizeta.mentes.games.GamesService
+import io.github.cigizeta.mentes.games.key
+import io.github.cigizeta.mentes.games.title
+import io.github.cigizeta.mentes.chess.GameRef
 import io.github.cigizeta.mentes.explain.ExplainException
 import io.github.cigizeta.mentes.explain.Explainer
 import kotlinx.coroutines.CancellationException
@@ -290,6 +294,39 @@ class AnalysisState(val trees: Trees = Trees()) {
     fun open(newTree: GameTree) {
         if (trees.open(newTree) == Trees.OpenResult.Full) notice = Trees.FULL_MESSAGE
         changed()
+    }
+
+    /**
+     * Opens a played game in a new tree, at [ply] (null: its final
+     * position); if the game is already open, its tree becomes current
+     * (and moves to [ply] when given).
+     */
+    fun openPlayed(record: GameRecord, ply: Int? = null) {
+        val headers = buildMap {
+            put("White", record.white)
+            put("Black", record.black)
+            record.whiteRating?.let { put("WhiteElo", it.toString()) }
+            record.blackRating?.let { put("BlackElo", it.toString()) }
+            put("Result", record.result)
+            put("Site", record.site.title)
+        }
+        val ref = GameRef(record.site.key, record.siteId)
+        val newTree = GameTree.fromUci(record.initialFen, record.moves, headers, ref) ?: run {
+            notice = "This game's moves could not be read."
+            return
+        }
+        when (val result = trees.open(newTree)) {
+            is Trees.OpenResult.Opened -> moveTo(newTree, ply)
+            is Trees.OpenResult.AlreadyOpen -> if (ply != null) moveTo(trees.list[result.index], ply)
+            Trees.OpenResult.Full -> notice = Trees.FULL_MESSAGE
+        }
+        changed()
+    }
+
+    /** Puts [t] at main-line [ply], or at the end when null. */
+    private fun moveTo(t: GameTree, ply: Int?) {
+        val line = t.root.mainContinuation()
+        t.goTo(if (ply == null) line.last() else line[ply.coerceIn(0, line.lastIndex)])
     }
 
     companion object {

@@ -153,8 +153,12 @@ applies at once; text fields shortly after typing stops.
 - **Manual sync** (the Sync button, with a confirmation), never
   automatic. Incremental: Lichess from the last synced game; Chess.com
   only the monthly archives not yet complete locally.
-- **All Games:** every account's games, newest first, with a column
-  naming the account. Filters, each narrowing the list: account,
+- **All Games:** every account's games, newest first. Each row from the
+  account's side (revised 2026-11-12), in this order: date, site
+  (Lichess or Chess.com), speed, color played (a drawn white or black
+  circle, same size), opponent with rating, the account's score 1, ½
+  or 0 (green, grey, red); the
+  account's own name is not repeated. Filters, each narrowing the list: account,
   opponent (part of a name, ignoring case), color played, result for the
   account, termination, speed (bullet, blitz, rapid, classical, daily,
   from the time control), rated or casual, date range, standard or
