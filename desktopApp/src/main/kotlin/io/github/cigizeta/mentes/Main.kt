@@ -17,7 +17,10 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import io.github.cigizeta.mentes.engine.EngineException
 import io.github.cigizeta.mentes.engine.EngineProcess
+import io.github.cigizeta.mentes.explain.ChatCompletions
+import io.github.cigizeta.mentes.settings.CredentialStore
 import io.github.cigizeta.mentes.settings.SessionStore
+import io.github.cigizeta.mentes.settings.Settings
 import io.github.cigizeta.mentes.settings.SettingsStore
 import io.github.cigizeta.mentes.ui.AnalysisState
 import kotlinx.coroutines.delay
@@ -33,7 +36,18 @@ fun main() {
     val savedWindow = saved?.window?.takeIf { it.isOnScreen() }
 
     val settingsStore = SettingsStore()
+    val secretStore = CredentialStore()
     val startEngine = { path: String -> EngineProcess.start(path, state::onEngineLines) }
+
+    // Explain needs a base URL and a model; the key may be absent (local servers).
+    fun configureExplain(s: Settings) {
+        state.explainer = if (s.explainBaseUrl.isNotBlank() && s.explainModel.isNotBlank()) {
+            ChatCompletions(s.explainBaseUrl, s.explainModel, secretStore.load())
+        } else {
+            null
+        }
+    }
+    configureExplain(settingsStore.load())
 
     // The engine starts in the background so the window opens at once.
     settingsStore.load().enginePath?.let { path ->
@@ -79,12 +93,18 @@ fun main() {
 
         if (state.settingsOpen) {
             SettingsDialog(
-                enginePath = settings.enginePath,
+                settings = settings,
+                hasKey = secretStore.load() != null,
                 startEngine = startEngine,
-                onEngineStarted = { path, engine ->
-                    settings = settings.copy(enginePath = path)
-                    settingsStore.save(settings)
-                    state.attachEngine(engine)
+                testExplain = { url, model, typedKey ->
+                    ChatCompletions(url, model, typedKey ?: secretStore.load()).testConnection()
+                },
+                onSave = { newSettings, newKey, newEngine ->
+                    newKey?.let { secretStore.save(it) }
+                    settings = newSettings
+                    settingsStore.save(newSettings)
+                    configureExplain(newSettings)
+                    newEngine?.let { state.attachEngine(it) }
                 },
                 onClose = { state.settingsOpen = false },
             )

@@ -20,6 +20,9 @@ data class EngineResult(val depth: Int, val lines: List<InfoLine>)
 /** Something that analyzes positions and reports through a callback given
  * at construction. */
 interface Analyzer {
+    /** The name the engine reports, e.g. "Stockfish 17.1". */
+    val name: String
+
     /** Analyzes [fen] until told otherwise; same FEN again is a no-op. */
     fun analyze(fen: String)
     fun stop()

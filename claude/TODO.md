@@ -15,7 +15,9 @@ resume, read this file, then mentes-v1-design.md.
   Step 3 (board column) done; layout revised to board left, tabs and
   Explain right (mentes-v1-design.md, "Layout"). Step 4 (session
   restore) done. Step 5 (engine, found-engines list in Settings, depth
-  box, Raise, close confirmation) done. **Next: step 6** (Explain).
+  box, Raise, close confirmation) done. **Step 6** (Explain): code written,
+  the developer's check pending. The answer is plain text for now
+  (Markdown rendering still to decide).
 
 ## Earlier status (2026-11-07)
 

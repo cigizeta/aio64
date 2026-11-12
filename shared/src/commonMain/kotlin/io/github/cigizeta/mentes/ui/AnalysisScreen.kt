@@ -1,6 +1,9 @@
 package io.github.cigizeta.mentes.ui
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import io.github.cigizeta.mentes.VerticalScrollbarFor
+import com.mikepenz.markdown.m3.Markdown
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
@@ -22,8 +25,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -43,6 +50,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
@@ -74,6 +83,10 @@ private val GAP = 6.dp
 private val LEFT_RESERVED = PADDING * 2 + ROW_HEIGHT * 2 + ENGINE_HEIGHT + GAP * 3
 private val RIGHT_MIN = 320.dp
 private val COMPACT = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+/** Room on the right for a scroll bar. */
+private val SCROLLBAR_GAP = 12.dp
+/** Pixels from the bottom that still count as "at the bottom". */
+private const val FOLLOW_SLACK = 40
 
 /**
  * The analysis screen. Left: tree row, board (as tall as fits), engine
@@ -255,7 +268,6 @@ private fun Controls(state: AnalysisState, modifier: Modifier) {
             // Makes the line through this move the main line.
             Text("Raise", maxLines = 1)
         }
-        TextButton(onClick = {}, enabled = false, contentPadding = COMPACT) { Text("Explain", maxLines = 1) }
     }
 }
 
@@ -297,7 +309,7 @@ private fun RightSide(state: AnalysisState, modifier: Modifier) {
                     .padding(vertical = 3.dp),
                 thickness = 2.dp,
             )
-            ExplainPane(Modifier.fillMaxWidth().weight(1f - split))
+            ExplainPane(state, Modifier.fillMaxWidth().weight(1f - split))
         }
     }
 }
@@ -327,7 +339,18 @@ private fun PgnText(state: AnalysisState, modifier: Modifier) {
     state.revision
     val tree = state.tree
     val tokens = Pgn.tokens(tree)
-    Box(modifier.verticalScroll(rememberScrollState()).padding(PADDING)) {
+    val scroll = rememberScrollState()
+    Box(modifier) {
+        PgnFlow(state, tokens, Modifier.fillMaxSize().padding(end = SCROLLBAR_GAP).verticalScroll(scroll).padding(PADDING))
+        VerticalScrollbarFor(scroll, Modifier.align(Alignment.CenterEnd).fillMaxHeight())
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PgnFlow(state: AnalysisState, tokens: List<Pgn.Token>, modifier: Modifier) {
+    val tree = state.tree
+    Box(modifier) {
         if (tokens.isEmpty()) {
             Text("Play a move on the board.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -352,12 +375,93 @@ private fun PgnText(state: AnalysisState, modifier: Modifier) {
     }
 }
 
+/**
+ * Keeps [scroll] at the bottom as content grows (text being typed), as
+ * long as it was at the bottom before: scrolling up to reread stops the
+ * following, scrolling back down resumes it.
+ */
 @Composable
-private fun ExplainPane(modifier: Modifier) {
+private fun FollowBottom(scroll: ScrollState) {
+    val lastMax = remember { intArrayOf(0) }
+    LaunchedEffect(scroll.maxValue) {
+        val wasAtBottom = scroll.value >= lastMax[0] - FOLLOW_SLACK
+        lastMax[0] = scroll.maxValue
+        if (wasAtBottom) scroll.scrollTo(scroll.maxValue)
+    }
+}
+
+/**
+ * The model's reasoning, as DeepSeek's chat shows it: a clickable header
+ * ("Thinking..." while it runs, then "Thought for N seconds") that folds
+ * the block, and the text in smaller grey type behind a thin line on its
+ * left. It stays above the answer.
+ */
+@Composable
+private fun ThinkingBlock(state: AnalysisState) {
+    var expanded by remember { mutableStateOf(true) }
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val line = MaterialTheme.colorScheme.outlineVariant
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        val seconds = state.thinkingSeconds
+        val header = when {
+            seconds != null -> "Thought for $seconds second${if (seconds == 1) "" else "s"}"
+            state.explaining -> "Thinking..."
+            else -> "Thoughts"
+        }
+        Text(
+            "$header  ${if (expanded) "▴" else "▾"}",
+            Modifier.clickable { expanded = !expanded },
+            style = MaterialTheme.typography.labelMedium,
+            color = muted,
+        )
+        if (expanded) {
+            Text(
+                state.explainThinking,
+                Modifier
+                    .drawBehind {
+                        drawLine(line, Offset(1.dp.toPx(), 0f), Offset(1.dp.toPx(), size.height), strokeWidth = 2.dp.toPx())
+                    }
+                    .padding(start = 12.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = muted,
+            )
+        }
+    }
+}
+
+/** The latest explanation: what it is about, progress or failure, and the
+ * answer as it streams (selectable, to copy). */
+@Composable
+private fun ExplainPane(state: AnalysisState, modifier: Modifier) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Column(modifier.padding(PADDING)) {
-        Text("Explain", style = MaterialTheme.typography.titleMedium)
+        // The pane's own button: Explain starts, Stop cancels while it runs.
+        val scope = rememberCoroutineScope()
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Explain", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            if (state.explaining) {
+                OutlinedButton(onClick = state::stopExplain) { Text("Stop") }
+            } else {
+                Button(onClick = { state.explain(scope) }) { Text("Explain this position") }
+            }
+        }
+        state.explainTitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = muted) }
         HorizontalDivider(Modifier.padding(vertical = 8.dp))
-        Text("Explanations will appear here.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        state.explainStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = muted) }
+        if (state.explainText.isEmpty() && state.explainThinking.isEmpty() && state.explainStatus == null) {
+            Text("Press Explain to have the position explained.", color = muted)
+        }
+        val scroll = rememberScrollState()
+        FollowBottom(scroll)
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            SelectionContainer(Modifier.fillMaxSize().padding(end = SCROLLBAR_GAP).verticalScroll(scroll)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (state.explainThinking.isNotEmpty()) ThinkingBlock(state)
+                    if (state.explainText.isNotEmpty()) Markdown(state.explainText)
+                }
+            }
+            VerticalScrollbarFor(scroll, Modifier.align(Alignment.CenterEnd).fillMaxHeight())
+        }
     }
 }
 

@@ -36,7 +36,7 @@ Left, top to bottom:
 3. **Engine lines:** three lines, every depth shown as it is reached.
 4. **Controls:** flip; first, back, the depth reached (in a small
    square), forward, last; Raise (makes the line through the current
-   move the main line); Explain.
+   move the main line).
 
 Right, split by a draggable divider:
 
@@ -44,7 +44,9 @@ Right, split by a draggable divider:
   - Explorer: source toggle (Master or personal games), and which side
     the personal games are counted from.
   - All Games: filter bar (toggle, clear) and Sync, with a confirmation.
-- **Explain pane** below, showing the latest answer.
+- **Explain pane** below, showing the latest answer. Its header holds
+  the "Explain this position" button (Stop while running); moved there
+  from the controls row, which had no room left (2026-11-12).
 
 ## Trees
 
@@ -83,6 +85,13 @@ Right, split by a draggable divider:
   by base URL, model and key. This covers OpenAI, OpenRouter, local
   servers (Ollama, LM Studio), and other providers' compatible
   endpoints.
+- **No credit card, ever** (developer, hard rule, 2026-11-12): only
+  endpoints usable without one are tested and documented (local Ollama,
+  Google AI Studio's free tier, OpenRouter's free models).
+- **Rendering:** the answer is Markdown, rendered with
+  mikepenz/multiplatform-markdown-renderer (Apache-2.0). The model's
+  reasoning, when sent, shows above the answer in a foldable block
+  ("Thought for N seconds"), as in DeepSeek's chat.
 - **No history:** each click sends one request (system prompt plus one
   user message) and shows the answer in the Explain pane, replacing the
   previous one. Mentes is not an MCP client.

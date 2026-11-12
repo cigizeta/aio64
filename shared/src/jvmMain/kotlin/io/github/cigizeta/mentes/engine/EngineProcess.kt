@@ -30,7 +30,7 @@ class EngineProcess private constructor(
     private var pending: String? = null
     private val current = sortedMapOf<Int, InfoLine>()
 
-    @Volatile var name: String = "engine"
+    @Volatile override var name: String = "engine"
         private set
 
     init {

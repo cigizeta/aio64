@@ -5,6 +5,17 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import io.github.cigizeta.mentes.explain.Explain
+import io.github.cigizeta.mentes.explain.ExplainException
+import io.github.cigizeta.mentes.explain.Explainer
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 import io.github.cigizeta.mentes.engine.Analyzer
 import io.github.cigizeta.mentes.engine.EngineResult
 import io.github.cigizeta.mentes.engine.InfoLine
@@ -69,6 +80,135 @@ class AnalysisState(val trees: Trees = Trees()) {
         val depth = lines.firstOrNull { it.multipv == 1 }?.depth ?: return
         val known = results[fen]
         if (known == null || depth >= known.depth) results[fen] = EngineResult(depth, lines)
+    }
+
+    // --- Explain ---
+
+    /** The configured endpoint, or null when Settings has none. */
+    var explainer: Explainer? = null
+
+    /** The answer so far (reasoning blocks hidden). */
+    var explainText by mutableStateOf("")
+        private set
+
+    /** The model's reasoning, shown above the answer. */
+    var explainThinking by mutableStateOf("")
+        private set
+
+    /** How long the model thought, once its answer started; null while
+     * still thinking or when it did not think. */
+    var thinkingSeconds by mutableStateOf<Int?>(null)
+        private set
+
+    /** What the explanation is about, e.g. "Analysis 1, after 1. e4". */
+    var explainTitle by mutableStateOf<String?>(null)
+        private set
+
+    /** Progress or a failure, shown above the answer; null when done. */
+    var explainStatus by mutableStateOf<String?>(null)
+        private set
+
+    var explaining by mutableStateOf(false)
+        private set
+
+    private var explainJob: Job? = null
+
+    /**
+     * Explains the board's position: waits until the engine reaches
+     * [Explain.MIN_DEPTH] there (or uses a deeper known result), then streams
+     * the answer. Moving away before that depth drops the request, so an
+     * answer is never about another position.
+     */
+    fun explain(scope: CoroutineScope) {
+        if (explaining) return
+        val ex = explainer ?: run {
+            explainStatus = "No AI endpoint: set it in Settings (⚙)."
+            return
+        }
+        val node = tree.current
+        val position = node.position
+        val fen = position.fen
+        val gameOver = position.legalMoves.isEmpty()
+        if (!gameOver && engine == null) {
+            explainStatus = engineStatus ?: NO_ENGINE
+            return
+        }
+        val label = trees.label(trees.currentIndex)
+
+        explainJob = scope.launch {
+            explaining = true
+            try {
+                var result: EngineResult? = null
+                if (!gameOver) {
+                    explainStatus = "Waiting for depth ${Explain.MIN_DEPTH}..."
+                    val (reached, _) = snapshotFlow {
+                        revision
+                        results[fen]?.takeIf { it.depth >= Explain.MIN_DEPTH } to (tree.current.position.fen != fen)
+                    }.first { (reached, moved) -> reached != null || moved }
+                    if (reached == null) {
+                        explainStatus = "Not sent: the board moved before depth ${Explain.MIN_DEPTH}."
+                        return@launch
+                    }
+                    result = reached
+                }
+                val message = Explain.message(label, node, engine?.name ?: "Engine", result)
+                explainTitle = message.lineSequence().first().removePrefix("Explain this position (").removeSuffix(").")
+                explainText = ""
+                explainThinking = ""
+                thinkingSeconds = null
+                explainStatus = "Asking ${ex.model}..."
+                var raw = ""
+                var reasoning = ""
+                var thinkingStart: TimeMark? = null
+                fun thinking() {
+                    if (thinkingStart == null) thinkingStart = TimeSource.Monotonic.markNow()
+                }
+                fun answering() {
+                    val start = thinkingStart
+                    if (start != null && thinkingSeconds == null) {
+                        thinkingSeconds = start.elapsedNow().inWholeSeconds.toInt().coerceAtLeast(1)
+                    }
+                }
+                val finish = ex.stream(
+                    Explain.SYSTEM_PROMPT,
+                    message,
+                    onReasoning = { delta ->
+                        thinking()
+                        reasoning += delta
+                        explainThinking = reasoning
+                        explainStatus = null
+                    },
+                    onDelta = { delta ->
+                        raw += delta
+                        // Some models think inline, in a leading <think> block.
+                        val (inline, answer) = Explain.splitThink(raw)
+                        if (inline.isNotEmpty()) {
+                            thinking()
+                            explainThinking = inline
+                        }
+                        explainText = answer
+                        if (answer.isNotEmpty()) answering()
+                        if (inline.isNotEmpty() || answer.isNotEmpty()) explainStatus = null
+                    },
+                )
+                explainStatus = when {
+                    finish == "length" -> "Truncated: the model reached its length limit."
+                    explainText.isBlank() -> "The model returned no text."
+                    else -> null
+                }
+            } catch (e: ExplainException) {
+                explainStatus = e.message
+            } catch (e: CancellationException) {
+                explainStatus = "Stopped."
+                throw e
+            } finally {
+                explaining = false
+            }
+        }
+    }
+
+    fun stopExplain() {
+        explainJob?.cancel()
     }
 
     private fun analyzeCurrent() {
