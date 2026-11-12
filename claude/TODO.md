@@ -47,8 +47,9 @@ resume, read this file, then mentes-v1-design.md.
     (query-only connection, since the file stays in WAL mode), Explorer
     Master source, master game rows, `openMaster` with tree reference
     ("master", duplicate key in hex), slf4j-nop at runtime.
-  - Still to check from the plan: appendMaster with the same file
-    skips everything.
+  - Checked: appendMaster with the same file skips everything (by file
+    name; a renamed copy would be reloaded, its games skipped as
+    duplicates).
   - **Next:** step 10 (packaging, About dialog) in mentes-v1-plan.md.
 - Explain endpoints without a credit card (hard rule): try Google AI
   Studio's free tier and/or OpenRouter's free models.
