@@ -201,6 +201,14 @@ applies at once; text fields shortly after typing stops.
   `%LOCALAPPDATA%` into the package's private folder: no change needed
   in Mentes.
 
+## Version
+
+CalVer `YY.MM.N` (developer, 2026-11-12): two-digit year, month, and a
+release counter within the month starting at 0 (e.g. 26.11.0, then
+26.11.1). One version everywhere; the two-digit year because Windows
+installers cap the first number at 255. Set by hand in
+gradle.properties at release; the Store form appends `.0`.
+
 ## Out of v1
 
 - Android: removed from the repository (drop-android-v1.md); a phone
