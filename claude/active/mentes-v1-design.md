@@ -39,8 +39,8 @@ Left, top to bottom:
    move the main line).
 
 Right: **tabs at full height** (revised 2026-11-12: Explain was a pane
-below the tabs, which left too little room for either): PGN, Explain,
-Explorer, All Games.
+below the tabs, which left too little room for either): PGN, Explorer,
+All Games, Explain (always last).
 
 - Explain: the latest answer; its header holds the "Explain this
   position" button (Stop while running). An explanation keeps streaming

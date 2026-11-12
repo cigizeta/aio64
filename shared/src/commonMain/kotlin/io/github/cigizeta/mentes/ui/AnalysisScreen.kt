@@ -286,7 +286,8 @@ private fun DepthBox(depth: Int?) {
     }
 }
 
-private enum class AnalysisTab(val title: String) { Pgn("PGN"), Explain("Explain"), AllGames("All Games") }
+/** In display order; Explain stays last as tabs are added. */
+private enum class AnalysisTab(val title: String) { Pgn("PGN"), AllGames("All Games"), Explain("Explain") }
 
 /** The right side: tabs at full height. [scope] belongs to the whole
  * screen, so an explanation keeps streaming while another tab is shown. */
