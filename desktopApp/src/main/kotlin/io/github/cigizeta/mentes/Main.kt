@@ -1,21 +1,77 @@
 package io.github.cigizeta.mentes
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.WindowPosition
+import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import io.github.cigizeta.mentes.settings.SessionStore
+import io.github.cigizeta.mentes.ui.AnalysisState
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import java.awt.GraphicsEnvironment
+import java.awt.Rectangle
 
-fun main() = application {
-    val windowState = rememberWindowState(
-        size = initialWindowSize(),
-        position = WindowPosition(Alignment.Center),
+fun main() {
+    val store = SessionStore()
+    val saved = store.load()
+    val state = AnalysisState(saved?.restoreTrees() ?: freshTrees())
+    val savedWindow = saved?.window?.takeIf { it.isOnScreen() }
+
+    application {
+        val windowState = rememberWindowState(
+            placement = if (savedWindow?.maximized == true) WindowPlacement.Maximized else WindowPlacement.Floating,
+            size = savedWindow?.let { DpSize(it.width.dp, it.height.dp) } ?: initialWindowSize(),
+            position = savedWindow?.let { WindowPosition(it.x.dp, it.y.dp) } ?: WindowPosition(Alignment.Center),
+        )
+
+        fun snapshot() = Session(state.trees.toSaved(), state.trees.currentIndex, windowState.toSaved())
+
+        // Saved one second after the last change (trees or window), and on exit.
+        LaunchedEffect(Unit) {
+            snapshotFlow { Triple(state.revision, windowState.position, windowState.size) to windowState.placement }
+                .collectLatest {
+                    delay(1000)
+                    store.save(snapshot())
+                }
+        }
+
+        Window(
+            onCloseRequest = {
+                store.save(snapshot())
+                exitApplication()
+            },
+            state = windowState,
+            title = "Mentes",
+        ) {
+            App(state)
+        }
+    }
+}
+
+/** The floating bounds; when maximized, the last known ones are kept. */
+private fun WindowState.toSaved(): SavedWindow? {
+    val pos = position as? WindowPosition.Absolute ?: return null
+    return SavedWindow(
+        pos.x.value, pos.y.value, size.width.value, size.height.value,
+        maximized = placement == WindowPlacement.Maximized,
     )
-    Window(onCloseRequest = ::exitApplication, state = windowState, title = "Mentes") {
-        App()
+}
+
+/** False when the saved window would land off every screen (e.g. a
+ * monitor since removed). AWT bounds are in scaled units, like dp. */
+private fun SavedWindow.isOnScreen(): Boolean {
+    val window = Rectangle(x.toInt(), y.toInt(), width.toInt(), height.toInt())
+    return GraphicsEnvironment.getLocalGraphicsEnvironment().screenDevices.any {
+        val screen = it.defaultConfiguration.bounds
+        val overlap = screen.intersection(window)
+        !overlap.isEmpty && overlap.width >= 100 && overlap.height >= 100
     }
 }
 

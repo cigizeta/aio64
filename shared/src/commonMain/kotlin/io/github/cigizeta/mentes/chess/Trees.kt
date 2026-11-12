@@ -66,6 +66,15 @@ class Trees(initial: GameTree = GameTree()) {
     }
 
     companion object {
+        /** Trees restored from a saved session (1 to [MAX] of them). */
+        fun of(trees: List<GameTree>, current: Int): Trees {
+            require(trees.isNotEmpty() && trees.size <= MAX)
+            val result = Trees(trees.first())
+            result._list.addAll(trees.drop(1))
+            result.currentIndex = current.coerceIn(0, trees.lastIndex)
+            return result
+        }
+
         const val MAX = 10
         const val FULL_MESSAGE = "10 trees open: close one to open another."
     }

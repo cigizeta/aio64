@@ -24,10 +24,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
@@ -220,11 +221,13 @@ private fun RightSide(state: AnalysisState, modifier: Modifier) {
 
 private enum class AnalysisTab(val title: String) { Pgn("PGN") }
 
+// PrimaryTabRow was experimental in some Material 3 releases.
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Tabs(state: AnalysisState, modifier: Modifier) {
     var tab by remember { mutableStateOf(AnalysisTab.Pgn) }
     Column(modifier) {
-        TabRow(selectedTabIndex = tab.ordinal) {
+        PrimaryTabRow(selectedTabIndex = tab.ordinal) {
             AnalysisTab.entries.forEach {
                 Tab(selected = tab == it, onClick = { tab = it }, text = { Text(it.title) })
             }
