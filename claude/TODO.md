@@ -60,6 +60,16 @@ resume, read this file, then mentes-v1-design.md.
 
 ## Later
 
+- Publication (WinGet, Microsoft Store): not soon. Only a compelling,
+  good product gets published (developer, 2026-11-12). Checklist when
+  the time comes: first run works for a newcomer (guides engine and
+  Explain setup), About with license and credits, public privacy
+  policy, uninstall behavior for the data folder, age rating, listing
+  and AI disclosure. Hosting: the Store hosts and signs an MSIX for
+  free; WinGet needs a public download URL (GitHub Releases of a public
+  repository, or a separate public releases-only repository). The name
+  Mentes was free on both on 2026-11-12.
+
 - All Games: where to show the user's own rating (confusing with several
   accounts). Ideas offered 2026-11-12, none chosen: the rating gap
   ("vs Bob 1987 (+137)"), a small second line ("you 1850"), or the gap
