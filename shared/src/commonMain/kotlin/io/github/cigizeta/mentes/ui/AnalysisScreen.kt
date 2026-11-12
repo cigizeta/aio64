@@ -191,6 +191,9 @@ private fun EngineLines(state: AnalysisState, modifier: Modifier) {
 
 @Composable
 private fun TreeRow(state: AnalysisState, modifier: Modifier) {
+    // The trees are plain objects: reading revision is what redraws this
+    // row when they change (label, count, close enabled).
+    state.revision
     val trees = state.trees
     var expanded by remember { mutableStateOf(false) }
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
@@ -238,6 +241,8 @@ private fun TreeRow(state: AnalysisState, modifier: Modifier) {
 
 @Composable
 private fun Controls(state: AnalysisState, modifier: Modifier) {
+    // Redraw on every change: which buttons are enabled depends on the move.
+    state.revision
     val node = state.tree.current
     Row(modifier, horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         TextButton(onClick = state::flip, contentPadding = COMPACT) { Text("⇅") }
