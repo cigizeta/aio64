@@ -1,5 +1,7 @@
 # v1 -- implementation plan
 
+**Superseded (2026-11-12), see mentes-v1-design.md.**
+
 Status: draft (2026-11-07), awaiting approval. Not started: no
 implementation until the developer says so.
 

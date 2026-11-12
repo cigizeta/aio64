@@ -1,14 +1,18 @@
 # TODO
 
-Direction (developer, 2026-11-07): Mentes is a chess database
-application (in the spirit of ChessBase) with engine analysis and AI
-explanations through any API key. Lichess and Chess.com are import
-sources, by username only. Windows first; the phone later. To resume,
-read in order: this file, roadmap-v1.md (direction and steps),
-analysis-screen-v1.md (the agreed v1 design), v1-plan.md (the v1 plan,
-awaiting review).
+Direction (developer, 2026-11-12): v1 is a Windows desktop app with
+trees, live native Stockfish, Explain through any OpenAI-compatible
+endpoint, your synced Lichess and Chess.com games (All Games,
+Explorer), and a master database built from PGN by a Gradle task. To
+resume, read this file, then mentes-v1-design.md.
 
-## Status (2026-11-07)
+## Status (2026-11-12)
+
+- **Next: the developer reviews mentes-v1-design.md**; then the v1
+  implementation plan. roadmap-v1.md, analysis-screen-v1.md and
+  v1-plan.md are superseded (to move to `archived/`).
+
+## Earlier status (2026-11-07)
 
 - Done on Windows, committed, and carried over: module split (shared,
   desktopApp, androidApp), chess rules with perft tests, cburnett board,

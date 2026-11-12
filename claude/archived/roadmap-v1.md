@@ -1,5 +1,7 @@
 # Mentes -- Roadmap v1
 
+**Superseded (2026-11-12), see mentes-v1-design.md.**
+
 Status: direction agreed in discussion (2026-11-07); design of step 1
 not started.
 

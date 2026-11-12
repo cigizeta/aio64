@@ -1,5 +1,7 @@
 # Analysis screen -- design v1
 
+**Superseded (2026-11-12), see mentes-v1-design.md.**
+
 Status: v1 design agreed in discussion (2026-11-07); next, the v1
 implementation plan.
 Part of roadmap-v1.md ("v1", Windows).

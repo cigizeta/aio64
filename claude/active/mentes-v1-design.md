@@ -1,0 +1,177 @@
+# Mentes v1 -- Design
+
+Status: decisions agreed in discussion (2026-11-12); awaiting the
+developer's review. No implementation plan yet.
+
+Supersedes roadmap-v1.md, analysis-screen-v1.md and v1-plan.md.
+
+## What v1 is
+
+A Windows desktop chess app for analyzing your own games and openings:
+
+- a board holding several **trees** (games and analyses), restored at
+  each start;
+- **live analysis** by a native Stockfish;
+- **Explain**: one prompt per click to an LLM endpoint you configure,
+  the answer shown beside the board;
+- your **finished Lichess and Chess.com games**, synced by hand into
+  local databases, listed in **All Games** and summed up in the
+  **Explorer**;
+- a **master database** of every game from the PGN collections you
+  choose, built and extended by a Gradle task.
+
+Mentes is self-contained: it reads and writes only its own files.
+
+## Layout
+
+One column on the left, the Explain pane on its right.
+
+Left column, top to bottom:
+
+1. **Engine lines:** three lines, every depth shown as it is reached.
+2. **Board.**
+3. **Tree row:** tree selector, number of open trees, close button.
+4. **Controls:** flip; first, back, forward, last; main line; Explain.
+5. **Tabs:** PGN, Explorer, All Games.
+   - Explorer: source toggle (Master or personal games), and which side
+     the personal games are counted from.
+   - All Games: filter bar (toggle, clear) and Sync, with a confirmation.
+
+Right: the **Explain pane**, showing the latest answer.
+
+## Trees
+
+- A **tree** holds one game and your variations in it. Two kinds:
+  **played-game trees** (a synced or master game: its moves are the
+  main line, with players and result) and **analysis trees** (from the
+  start position, no players).
+- At most **10 trees**. Opening an 11th is refused with a message
+  ("10 trees open: close one to open another."); nothing is closed
+  automatically. The last tree cannot be closed.
+- Games are never merged: opening a game opens a new tree, or switches
+  to its tree if already open. All Games opens it at its final
+  position; the Explorer at the searched position.
+- Playing a move on the board adds to the current tree (as a variation
+  when off the main line); it never opens a tree.
+- The tree selector is a dropdown showing the current tree's label
+  (`<white> (1850) vs <black> (1987), 1-0`, or `Analysis 2`) and the
+  count.
+- **Restored on restart:** the open trees, their variations, flip and
+  current move are saved in the data folder and reopened at startup.
+
+## Engine
+
+- **Native Stockfish, installed by the user** (e.g. with winget); not
+  bundled. Mentes talks UCI to it as a child process, started by its
+  full executable path (set in Settings), never through a shell.
+- **One engine** for all trees, analyzing only the current position:
+  moving or switching trees stops the search and restarts it there.
+- Infinite analysis, MultiPV 3, every depth shown.
+- Best results per position are kept in memory, so returning to a
+  position shows its earlier lines at once.
+
+## Explain
+
+- **API:** the OpenAI-compatible chat completions API only, configured
+  by base URL, model and key. This covers OpenAI, OpenRouter, local
+  servers (Ollama, LM Studio), and other providers' compatible
+  endpoints.
+- **No history:** each click sends one request (system prompt plus one
+  user message) and shows the answer in the Explain pane, replacing the
+  previous one. Mentes is not an MCP client.
+- **Depth:** Explain waits until the current position has been analyzed
+  to depth 20, or uses a deeper result already computed. The button is
+  busy meanwhile.
+- **User message:**
+
+  ```
+  Explain this position (<tree label>, after <move>).
+  FEN: <fen>
+  Stockfish <version>, depth <n>
+  1) +0.42  e4 e5 Nf3 ...
+  2) ...
+  3) ...
+  ```
+
+  When the game is over in the position, the engine block is replaced
+  by the outcome (e.g. "Checkmate").
+- **System prompt:** to draft and review. A short instruction such as
+  "You are a chess coach. Explain the position in plain English for a
+  club player, grounded in the engine lines given; do not invent
+  variations." Open.
+
+## Settings screen
+
+- **Engine:** path to the Stockfish executable.
+- **Explain:** base URL, model, API key. The key is stored in **Windows
+  Credential Manager**, never in a file; the other two in the data
+  folder.
+- **Accounts:** add Lichess and Chess.com usernames. Deleting an account
+  is in a **danger zone**, with a confirmation, since it deletes that
+  account's database.
+
+## Your games
+
+- Public finished games only, by username; no site token or password.
+  Nothing is ever written to Lichess or Chess.com.
+- **One SQLite file per account.** Adding an account adds a file;
+  deleting it deletes the file; a sync of one account touches only its
+  file.
+- **Manual sync** (the Sync button, with a confirmation), never
+  automatic. Incremental: Lichess from the last synced game; Chess.com
+  only the monthly archives not yet complete locally.
+- **All Games:** every account's games, newest first, with a column
+  naming the account. Filters, each narrowing the list: account,
+  opponent (part of a name, ignoring case), color played, result for the
+  account, termination, speed (bullet, blitz, rapid, classical, daily,
+  from the time control), rated or casual, date range, standard or
+  thematic (custom start position).
+- **Explorer, personal source:** the moves played from the board's
+  position across all accounts combined, each with a game count and a
+  results bar from White's side (White won, drawn, Black won).
+
+## Master database
+
+- **Every game kept, indexed at every ply**: the Explorer works at any
+  position, and any game can be listed and opened. Estimated 3-4 GB
+  and about an hour to build for a collection of about 864k games.
+- **Explorer, Master source:** the same move list as the personal
+  source (count, results bar), plus the games reaching the position.
+- **Built by a Gradle task** from one or more PGN files, plain or
+  zstd-compressed (read without unpacking). The app never writes to it.
+- **Append:** a Gradle task adds further PGN files (e.g. a new monthly
+  issue) without rebuilding. **Duplicates are skipped**: a game with the
+  same players, date, result and moves as one already stored is not
+  added; the task reports how many were skipped.
+- Both tasks run while the app is closed.
+
+## Data folder
+
+- **Development:** `data/` at the repository root, gitignored. The
+  Gradle tasks (`:desktopApp:run`, the master tasks) pass it explicitly
+  as a system property (`-Dmentes.dataDir=...`).
+- **Installed:** with no such property, `%LOCALAPPDATA%\Mentes`. Mentes
+  never guesses whether it is in development.
+- Holds: the account databases, the master database, the saved trees,
+  and the settings except the API key.
+
+## Distribution
+
+- Possibly the **Microsoft Store**, later. Compose Desktop packages as
+  MSI; to verify whether the Store accepts an MSI (believed so), before
+  planning packaging. If MSIX is used, Windows redirects writes under
+  `%LOCALAPPDATA%` into the package's private folder: no change needed
+  in Mentes.
+
+## Out of v1
+
+- Android (`androidApp` stays dormant).
+- FEN input, PGN import into the app, adding your own games to the
+  master database.
+- Chat or follow-up questions in Explain.
+
+## Open
+
+- The Explain system prompt (draft above).
+- Opening names in the Explorer (by position, from Lichess's CC0
+  openings list): wanted, not decided for v1.
