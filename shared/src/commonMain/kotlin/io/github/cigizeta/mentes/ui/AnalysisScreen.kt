@@ -3,16 +3,19 @@ package io.github.cigizeta.mentes.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,6 +34,7 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -43,22 +47,37 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.cigizeta.mentes.chess.GameTree
 import io.github.cigizeta.mentes.chess.Pgn
 import io.github.cigizeta.mentes.supportsDrag
 import io.github.cigizeta.mentes.ui.board.Board
 
-private val EXPLAIN_WIDTH = 380.dp
+private val PADDING = 12.dp
+private val ROW_HEIGHT = 36.dp
+private val ENGINE_HEIGHT = 64.dp
+private val GAP = 6.dp
+/** Height taken on the left by everything except the board. */
+private val LEFT_RESERVED = PADDING * 2 + ROW_HEIGHT * 2 + ENGINE_HEIGHT + GAP * 3
+private val RIGHT_MIN = 320.dp
+private val COMPACT = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
 
-/** The analysis screen: the board column on the left, Explain on the right. */
+/**
+ * The analysis screen. Left: tree row, board (as tall as fits), engine
+ * lines, controls. Right: the tabs on top and Explain below, split by a
+ * draggable divider.
+ */
 @Composable
 fun AnalysisScreen(state: AnalysisState, modifier: Modifier = Modifier) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
 
-    Row(
+    BoxWithConstraints(
         modifier
             .fillMaxSize()
             .focusRequester(focus)
@@ -75,9 +94,12 @@ fun AnalysisScreen(state: AnalysisState, modifier: Modifier = Modifier) {
                 true
             },
     ) {
-        BoardColumn(state, Modifier.weight(1f).fillMaxHeight())
-        VerticalDivider()
-        ExplainPane(Modifier.width(EXPLAIN_WIDTH).fillMaxHeight())
+        val boardSize = minOf(maxHeight - LEFT_RESERVED, maxWidth - RIGHT_MIN - PADDING * 2).coerceAtLeast(200.dp)
+        Row(Modifier.fillMaxSize()) {
+            BoardColumn(state, boardSize, Modifier.width(boardSize + PADDING * 2).fillMaxHeight())
+            VerticalDivider()
+            RightSide(state, Modifier.weight(1f).fillMaxHeight())
+        }
     }
 
     if (state.promotionChoices.isNotEmpty()) PromotionDialog(state)
@@ -91,37 +113,26 @@ fun AnalysisScreen(state: AnalysisState, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun BoardColumn(state: AnalysisState, modifier: Modifier) {
+private fun BoardColumn(state: AnalysisState, boardSize: Dp, modifier: Modifier) {
     // Read so that every change redraws this column.
     state.revision
     val tree = state.tree
     val node = tree.current
-
-    BoxWithConstraints(modifier.padding(12.dp)) {
-        // The board takes the column's width, but leaves at least a third
-        // of the height for the rows and tabs below it.
-        val boardSize = minOf(maxWidth, maxHeight * 2 / 3)
-        Column(
-            Modifier.fillMaxSize(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            EngineLinesPlaceholder(Modifier.width(boardSize))
-            Board(
-                position = node.position,
-                flipped = tree.flipped,
-                lastMove = node.move,
-                selected = state.selected,
-                targets = state.targets(),
-                dragEnabled = supportsDrag,
-                onTap = state::tap,
-                onDrag = state::drag,
-                modifier = Modifier.size(boardSize),
-            )
-            TreeRow(state, Modifier.width(boardSize))
-            Controls(state, Modifier.width(boardSize))
-            Tabs(state, Modifier.width(boardSize).weight(1f))
-        }
+    Column(modifier.padding(PADDING), verticalArrangement = Arrangement.spacedBy(GAP)) {
+        TreeRow(state, Modifier.fillMaxWidth().height(ROW_HEIGHT))
+        Board(
+            position = node.position,
+            flipped = tree.flipped,
+            lastMove = node.move,
+            selected = state.selected,
+            targets = state.targets(),
+            dragEnabled = supportsDrag,
+            onTap = state::tap,
+            onDrag = state::drag,
+            modifier = Modifier.size(boardSize),
+        )
+        EngineLinesPlaceholder(Modifier.fillMaxWidth().height(ENGINE_HEIGHT))
+        Controls(state, Modifier.fillMaxWidth().height(ROW_HEIGHT))
     }
 }
 
@@ -129,7 +140,7 @@ private fun BoardColumn(state: AnalysisState, modifier: Modifier) {
 private fun EngineLinesPlaceholder(modifier: Modifier) {
     Text(
         "Engine: not set up yet",
-        modifier.padding(vertical = 4.dp),
+        modifier,
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -141,11 +152,8 @@ private fun TreeRow(state: AnalysisState, modifier: Modifier) {
     var expanded by remember { mutableStateOf(false) }
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) {
-            TextButton(onClick = { expanded = true }) {
-                Text(
-                    "${trees.label(trees.currentIndex)}  ▾ (${trees.list.size})",
-                    maxLines = 1,
-                )
+            TextButton(onClick = { expanded = true }, contentPadding = COMPACT) {
+                Text("${trees.label(trees.currentIndex)}  ▾ (${trees.list.size})", maxLines = 1)
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 trees.list.indices.forEach { i ->
@@ -164,8 +172,8 @@ private fun TreeRow(state: AnalysisState, modifier: Modifier) {
                 }
             }
         }
-        TextButton(onClick = { state.open(GameTree()) }) { Text("+") }
-        TextButton(onClick = state::closeTree, enabled = trees.canClose) { Text("✕") }
+        TextButton(onClick = { state.open(GameTree()) }, contentPadding = COMPACT) { Text("+") }
+        TextButton(onClick = state::closeTree, enabled = trees.canClose, contentPadding = COMPACT) { Text("✕") }
     }
 }
 
@@ -173,13 +181,40 @@ private fun TreeRow(state: AnalysisState, modifier: Modifier) {
 private fun Controls(state: AnalysisState, modifier: Modifier) {
     val node = state.tree.current
     Row(modifier, horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = state::flip) { Text("⇅") }
-        TextButton(onClick = state::first, enabled = node.parent != null) { Text("|<") }
-        TextButton(onClick = state::back, enabled = node.parent != null) { Text("<") }
-        TextButton(onClick = state::forward, enabled = node.children.isNotEmpty()) { Text(">") }
-        TextButton(onClick = state::last, enabled = node.children.isNotEmpty()) { Text(">|") }
-        TextButton(onClick = state::promoteToMainLine, enabled = !node.isMainLine) { Text("Main line") }
-        TextButton(onClick = {}, enabled = false) { Text("Explain") }
+        TextButton(onClick = state::flip, contentPadding = COMPACT) { Text("⇅") }
+        TextButton(onClick = state::first, enabled = node.parent != null, contentPadding = COMPACT) { Text("|<") }
+        TextButton(onClick = state::back, enabled = node.parent != null, contentPadding = COMPACT) { Text("<") }
+        TextButton(onClick = state::forward, enabled = node.children.isNotEmpty(), contentPadding = COMPACT) { Text(">") }
+        TextButton(onClick = state::last, enabled = node.children.isNotEmpty(), contentPadding = COMPACT) { Text(">|") }
+        TextButton(onClick = state::promoteToMainLine, enabled = !node.isMainLine, contentPadding = COMPACT) {
+            Text("Main line", maxLines = 1)
+        }
+        TextButton(onClick = {}, enabled = false, contentPadding = COMPACT) { Text("Explain", maxLines = 1) }
+    }
+}
+
+/** Tabs above, Explain below; the divider between them can be dragged. */
+@Composable
+private fun RightSide(state: AnalysisState, modifier: Modifier) {
+    var split by remember { mutableFloatStateOf(0.55f) }
+    BoxWithConstraints(modifier) {
+        val totalPx = constraints.maxHeight.toFloat()
+        Column(Modifier.fillMaxSize()) {
+            Tabs(state, Modifier.fillMaxWidth().weight(split))
+            HorizontalDivider(
+                Modifier
+                    .fillMaxWidth()
+                    .pointerHoverIcon(PointerIcon.Crosshair)
+                    .pointerInput(totalPx) {
+                        detectVerticalDragGestures { _, dy ->
+                            if (totalPx > 0) split = (split + dy / totalPx).coerceIn(0.2f, 0.8f)
+                        }
+                    }
+                    .padding(vertical = 3.dp),
+                thickness = 2.dp,
+            )
+            ExplainPane(Modifier.fillMaxWidth().weight(1f - split))
+        }
     }
 }
 
@@ -206,7 +241,7 @@ private fun PgnText(state: AnalysisState, modifier: Modifier) {
     state.revision
     val tree = state.tree
     val tokens = Pgn.tokens(tree)
-    Box(modifier.verticalScroll(rememberScrollState()).padding(8.dp)) {
+    Box(modifier.verticalScroll(rememberScrollState()).padding(PADDING)) {
         if (tokens.isEmpty()) {
             Text("Play a move on the board.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -233,13 +268,10 @@ private fun PgnText(state: AnalysisState, modifier: Modifier) {
 
 @Composable
 private fun ExplainPane(modifier: Modifier) {
-    Column(modifier.padding(12.dp)) {
+    Column(modifier.padding(PADDING)) {
         Text("Explain", style = MaterialTheme.typography.titleMedium)
         HorizontalDivider(Modifier.padding(vertical = 8.dp))
-        Text(
-            "Explanations will appear here.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Text("Explanations will appear here.", color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

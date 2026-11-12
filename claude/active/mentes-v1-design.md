@@ -24,20 +24,25 @@ Mentes is self-contained: it reads and writes only its own files.
 
 ## Layout
 
-One column on the left, the Explain pane on its right.
+Revised 2026-11-12: a single column did not fit a landscape window at
+150% display scaling. The board now takes the window's height, with
+everything else beside it (as in En Croissant).
 
-Left column, top to bottom:
+Left, top to bottom:
 
-1. **Engine lines:** three lines, every depth shown as it is reached.
-2. **Board.**
-3. **Tree row:** tree selector, number of open trees, close button.
+1. **Tree row:** tree selector, number of open trees, + (new analysis
+   tree), close button.
+2. **Board,** as tall as fits.
+3. **Engine lines:** three lines, every depth shown as it is reached.
 4. **Controls:** flip; first, back, forward, last; main line; Explain.
-5. **Tabs:** PGN, Explorer, All Games.
-   - Explorer: source toggle (Master or personal games), and which side
-     the personal games are counted from.
-   - All Games: filter bar (toggle, clear) and Sync, with a confirmation.
 
-Right: the **Explain pane**, showing the latest answer.
+Right, split by a draggable divider:
+
+- **Tabs** on top: PGN, Explorer, All Games.
+  - Explorer: source toggle (Master or personal games), and which side
+    the personal games are counted from.
+  - All Games: filter bar (toggle, clear) and Sync, with a confirmation.
+- **Explain pane** below, showing the latest answer.
 
 ## Trees
 
