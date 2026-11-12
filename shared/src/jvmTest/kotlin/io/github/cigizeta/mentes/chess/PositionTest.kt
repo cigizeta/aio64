@@ -80,9 +80,9 @@ class PositionTest {
     @Test
     fun sanMateAndStatus() {
         // Fool's mate.
-        val line = assertNotNull(Line.fromUci(null, listOf("f2f3", "e7e5", "g2g4", "d8h4")))
-        assertEquals(listOf("f3", "e5", "g4", "Qh4#"), line.sans)
-        assertEquals(Status.CHECKMATE, line.last.status)
+        val tree = assertNotNull(GameTree.fromUci(null, listOf("f2f3", "e7e5", "g2g4", "d8h4")))
+        assertEquals(listOf("f3", "e5", "g4", "Qh4#"), tree.end.path().map { it.san })
+        assertEquals(Status.CHECKMATE, tree.end.position.status)
         assertEquals(Status.STALEMATE, Position.fromFen("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1")!!.status)
         assertEquals(Status.INSUFFICIENT_MATERIAL, Position.fromFen("8/8/8/4k3/8/8/2B5/4K3 w - - 0 1")!!.status)
     }
@@ -92,6 +92,6 @@ class PositionTest {
         assertEquals(null, Position.start().moveFromUci("e2e5"))
         // Castling through an attacked square.
         assertEquals(null, Position.fromFen("4kr2/8/8/8/8/8/8/4K2R w K - 0 1")!!.moveFromUci("e1g1"))
-        assertEquals(null, Line.fromUci(null, listOf("e2e4", "e2e4")))
+        assertEquals(null, GameTree.fromUci(null, listOf("e2e4", "e2e4")))
     }
 }

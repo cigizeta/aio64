@@ -26,6 +26,8 @@ tasks.withType<JavaExec>().configureEach {
 compose.desktop {
     application {
         mainClass = "io.github.cigizeta.mentes.MainKt"
+        // JNA (Credential Manager) loads native code; see shared/build.gradle.kts.
+        jvmArgs += listOf("--enable-native-access=ALL-UNNAMED")
 
         nativeDistributions {
             targetFormats(TargetFormat.Deb, TargetFormat.Msi, TargetFormat.Dmg)
