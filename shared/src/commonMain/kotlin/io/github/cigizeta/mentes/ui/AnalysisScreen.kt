@@ -287,7 +287,9 @@ private fun DepthBox(depth: Int?) {
 }
 
 /** In display order; Explain stays last as tabs are added. */
-private enum class AnalysisTab(val title: String) { Pgn("PGN"), AllGames("All Games"), Explain("Explain") }
+private enum class AnalysisTab(val title: String) {
+    Pgn("PGN"), Explorer("Explorer"), AllGames("All Games"), Explain("Explain"),
+}
 
 /** The right side: tabs at full height. [scope] belongs to the whole
  * screen, so an explanation keeps streaming while another tab is shown. */
@@ -306,6 +308,7 @@ private fun RightSide(state: AnalysisState, scope: CoroutineScope, modifier: Mod
         when (tab) {
             AnalysisTab.Pgn -> PgnText(state, content)
             AnalysisTab.Explain -> ExplainPane(state, scope, content)
+            AnalysisTab.Explorer -> ExplorerTab(state, content)
             AnalysisTab.AllGames -> AllGamesTab(state, content)
         }
     }

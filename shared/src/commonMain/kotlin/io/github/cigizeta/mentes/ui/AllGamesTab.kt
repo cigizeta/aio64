@@ -178,7 +178,7 @@ private val LOST = Color(0xFFC62828)
  * ½, 0, colored). The account's own name is never repeated.
  */
 @Composable
-private fun GameRow(game: GameSummary, modifier: Modifier) {
+internal fun GameRow(game: GameSummary, modifier: Modifier) {
     val small = MaterialTheme.typography.bodySmall
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val white = game.white.equals(game.account.username, ignoreCase = true)

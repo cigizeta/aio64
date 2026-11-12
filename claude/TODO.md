@@ -19,13 +19,17 @@ resume, read this file, then mentes-v1-design.md.
   Markdown, DeepSeek-style thinking block) done, tested with local
   Ollama qwen3:8b. Step 7 (account databases,
   Lichess and Chess.com sync, Settings as an in-window tabbed screen
-  without Save, Explain as the last tab) done. Step 8 split in two.
-  **8a** (positions by Zobrist hash, All Games list and filters, open a
-  game in a tree): code written, the developer's check pending.
+  without Save, Explain as the last tab) done. Step 8 split in two:
+  8a (positions by Zobrist hash, All Games list and filters, open a game
+  in a tree) done. **8b** (Explorer over personal games, opening names):
+  code written, the developer's check pending.
 - Database formats: only the current one is known to the code. After a
   format change, the developer deletes `data/accounts/` and syncs again
-  (no versions, no migration, no stored source records). **8b** next: Explorer over personal
-  games, opening names.
+  (no versions, no migration, no stored source records).
+- Step 9: first time a monthly collection's build and extrapolate to the
+  full one (estimated 1-2 hours or more; replaying the moves is the
+  costly part: consider several threads, indexes built after the bulk
+  load, relaxed SQLite durability during the build).
 - Explain endpoints without a credit card (hard rule): try Google AI
   Studio's free tier and/or OpenRouter's free models.
 - Maybe: smaller Markdown headings in the Explain pane (the `#` heading

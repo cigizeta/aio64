@@ -9,6 +9,7 @@ import androidx.compose.runtime.snapshotFlow
 import io.github.cigizeta.mentes.explain.Explain
 import io.github.cigizeta.mentes.games.GameRecord
 import io.github.cigizeta.mentes.games.GamesService
+import io.github.cigizeta.mentes.games.OpeningBook
 import io.github.cigizeta.mentes.games.key
 import io.github.cigizeta.mentes.games.title
 import io.github.cigizeta.mentes.chess.GameRef
@@ -56,6 +57,21 @@ class AnalysisState(val trees: Trees = Trees()) {
 
     /** The local game databases; set by the app at startup. */
     var games: GamesService? = null
+
+    /** Opening names by position; set by the app at startup. */
+    var openings: OpeningBook? = null
+
+    /** The opening of the board's position: its own name, or else the
+     * nearest named position before it in the tree. */
+    fun openingName(): Pair<String, String>? {
+        val book = openings ?: return null
+        var node: Node? = tree.current
+        while (node != null) {
+            book.name(node.position.zobrist)?.let { return it }
+            node = node.parent
+        }
+        return null
+    }
 
     /** Bumped when accounts or their games change (after a sync, or in
      * Settings), so views that list them reload. */

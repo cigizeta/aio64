@@ -45,8 +45,9 @@ All Games, Explain (always last).
 - Explain: the latest answer; its header holds the "Explain this
   position" button (Stop while running). An explanation keeps streaming
   while another tab is shown.
-- Explorer: source toggle (Master or personal games), and which side the
-  personal games are counted from.
+- Explorer: two sources only, Personal and Master; no distinction by
+  color (developer, 2026-11-12): personal games count both colors
+  together.
 - All Games: filter bar (toggle, clear) and Sync, with a confirmation.
 
 ## Trees

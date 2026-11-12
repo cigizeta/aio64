@@ -180,6 +180,66 @@ class AccountDb(val account: Account, dir: Path) : AutoCloseable {
         }
     }
 
+    /** Moves played from the position [hash], counted once per game. */
+    fun moveStats(hash: Long): List<MoveStat> = conn.prepareStatement(
+        """
+        SELECT p.next, g.result, COUNT(DISTINCT g.id)
+        FROM positions p JOIN games g ON g.id = p.game_id
+        WHERE p.hash = ? AND p.next IS NOT NULL
+        GROUP BY p.next, g.result
+        """.trimIndent(),
+    ).use { st ->
+        st.setLong(1, hash)
+        st.executeQuery().use { rs ->
+            val byMove = linkedMapOf<String, IntArray>()
+            while (rs.next()) {
+                val counts = byMove.getOrPut(rs.getString(1)) { IntArray(3) }
+                val i = when (rs.getString(2)) { "1-0" -> 0; "0-1" -> 2; else -> 1 }
+                counts[i] += rs.getInt(3)
+            }
+            byMove.map { (uci, c) -> MoveStat(uci, c[0], c[1], c[2]) }
+        }
+    }
+
+    /** The newest games that reached the position [hash] (first time). */
+    fun gamesAt(hash: Long, limit: Int): List<GameAt> = conn.prepareStatement(
+        """
+        SELECT g.site_id, g.white, g.black, g.white_rating, g.black_rating, g.result, g.termination,
+          g.speed, g.rated, g.ended_at, g.initial_fen, MIN(p.ply)
+        FROM positions p JOIN games g ON g.id = p.game_id
+        WHERE p.hash = ?
+        GROUP BY g.id ORDER BY g.ended_at DESC LIMIT ?
+        """.trimIndent(),
+    ).use { st ->
+        st.setLong(1, hash)
+        st.setInt(2, limit)
+        st.executeQuery().use { rs ->
+            buildList {
+                while (rs.next()) {
+                    add(
+                        GameAt(
+                            GameSummary(
+                                account = account,
+                                siteId = rs.getString(1),
+                                white = rs.getString(2),
+                                black = rs.getString(3),
+                                whiteRating = rs.getInt(4).takeUnless { rs.wasNull() },
+                                blackRating = rs.getInt(5).takeUnless { rs.wasNull() },
+                                result = rs.getString(6),
+                                termination = rs.getString(7),
+                                speed = Speed.entries.firstOrNull { it.key == rs.getString(8) } ?: Speed.Daily,
+                                rated = rs.getInt(9) != 0,
+                                endedAt = rs.getLong(10),
+                                thematic = rs.getString(11) != null,
+                            ),
+                            rs.getInt(12),
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
     /** The stored game with [siteId], or null. */
     fun game(siteId: String): GameRecord? = conn.prepareStatement(
         """
