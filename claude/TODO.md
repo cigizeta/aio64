@@ -56,6 +56,11 @@ resume, read this file, then mentes-v1-design.md.
 
 ## Later
 
+- All Games: where to show the user's own rating (confusing with several
+  accounts). Ideas offered 2026-11-12, none chosen: the rating gap
+  ("vs Bob 1987 (+137)"), a small second line ("you 1850"), or the gap
+  alone as an arrow ("▲137").
+
 - Promotion picker: check it on the analysis board.
 - Android: dropped from the repository (drop-android-v1.md, 2026-11-12);
   restore from Git history if a phone version is ever designed.
