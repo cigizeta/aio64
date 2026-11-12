@@ -78,10 +78,9 @@ and the `./gradlew` commands below work unchanged.
 
 - Machines are named by role only, never by hostname or description. Which
   machines exist lives only in gitignored local files.
-- Android tools (Android Studio, SDK, emulator) are the Windows-native ones.
 - Line endings are governed by `.gitattributes` (`gradlew` LF, `*.bat` CRLF).
 - Git Bash rewrites arguments that look like Unix paths when calling native
-  Windows programs (e.g. `adb shell ls /sdcard`); prefix the command with
+  Windows programs (e.g. a `/flag` argument); prefix the command with
   `MSYS_NO_PATHCONV=1` when that bites. A leading space inside the quoted
   argument (`" /flag ..."`) also works, since only an argument starting
   with `/` is rewritten.
@@ -98,10 +97,6 @@ the Gradle version the project is tested with.
 - Run the desktop app: `./gradlew :desktopApp:run`
 - Run the tests: `./gradlew :shared:jvmTest`
 - Package for the current OS: `./gradlew :desktopApp:packageDistributionForCurrentOS`
-- Build the Android APK: `./gradlew :androidApp:assembleDebug`
-- Install on a running emulator or connected phone: `./gradlew :androidApp:installDebug`
-- Start the Android emulator and wait for boot, without Android Studio:
-  `bin/emulate.sh`
 
 The JDK is never the one installed on the machine. The Gradle daemon runs on
 the JDK pinned in `gradle/gradle-daemon-jvm.properties` (25), the build

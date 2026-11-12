@@ -23,9 +23,8 @@ private const val LICHESS = "https://lichess.org"
 class LichessException(message: String) : Exception(message)
 
 /**
- * Read-only calls for M1. The HTTP engine is the one on the platform's
- * classpath: OkHttp on Android, the JDK client on desktop. The token is
- * never logged.
+ * Read-only calls for M1. The HTTP engine is the one on the classpath
+ * (the JDK client). The token is never logged.
  */
 class LichessClient(private val token: String) {
     private val http = HttpClient {

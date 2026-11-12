@@ -38,10 +38,9 @@ resume, read this file, then mentes-v1-design.md.
 ## Later
 
 - Promotion picker: check it on the analysis board.
-- Android (step 2): `androidApp` is dormant meanwhile, not built or
-  tested. The emulator machine's setup (android-setup-v1.md section 5,
-  steps 1-4) and `bin/emulate.sh && ./gradlew :androidApp:installDebug`
-  there wait until then.
+- Android: dropped from the repository (drop-android-v1.md, 2026-11-12);
+  restore from Git history if a phone version is ever designed.
+- MENTES.md is the old Lichess-client brief: rewrite or remove.
 
 ## Windows build
 

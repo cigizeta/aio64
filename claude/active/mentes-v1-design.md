@@ -165,7 +165,8 @@ Right: the **Explain pane**, showing the latest answer.
 
 ## Out of v1
 
-- Android (`androidApp` stays dormant).
+- Android: removed from the repository (drop-android-v1.md); a phone
+  version would be a separate, lighter design.
 - FEN input, PGN import into the app, adding your own games to the
   master database.
 - Chat or follow-up questions in Explain.
