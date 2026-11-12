@@ -157,8 +157,11 @@ Proposed, to confirm at the step that needs them:
   click a game to open it at the searched position. Position lookup
   through a per-ply position hash (Zobrist) table in each account file,
   filled at sync.
-- Opening name above the moves, from the bundled Lichess openings list
-  (CC0), looked up by position.
+- Opening name above the moves, looked up by position. Source: the five
+  TSV files of lichess-org/chess-openings (CC0-1.0), copied unchanged at
+  a pinned commit into `shared/src/jvmMain/resources/openings/`, with
+  `SOURCE.md` (URL, commit, license, how to update). Positions are
+  computed from the `pgn` column at startup with our own rules.
 - Tests: Zobrist hashing against known values; filters; aggregation.
 
 ## Step 9 -- Master database
@@ -180,7 +183,8 @@ Proposed, to confirm at the step that needs them:
 - `./gradlew :desktopApp:packageDistributionForCurrentOS` produces a
   working MSI; installed copy uses `%LOCALAPPDATA%\Mentes`.
 - About dialog: version, AGPLv3, cburnett attribution, Stockfish as a
-  separate GPL program, Lichess openings list (CC0).
+  separate GPL program, opening names from lichess-org/chess-openings
+  (CC0-1.0). The README credits it too.
 - Microsoft Store: verify current requirements for MSI submissions;
   record the findings; submission itself is out of v1.
 
