@@ -18,6 +18,8 @@ import androidx.compose.ui.window.rememberWindowState
 import io.github.cigizeta.mentes.engine.EngineException
 import io.github.cigizeta.mentes.engine.EngineProcess
 import io.github.cigizeta.mentes.explain.ChatCompletions
+import io.github.cigizeta.mentes.games.LocalGames
+import io.github.cigizeta.mentes.games.Sync
 import io.github.cigizeta.mentes.settings.CredentialStore
 import io.github.cigizeta.mentes.settings.SessionStore
 import io.github.cigizeta.mentes.settings.Settings
@@ -49,6 +51,12 @@ fun main() {
     }
     configureExplain(settingsStore.load())
 
+    // The games service reads the accounts from here, kept in step with the
+    // Settings dialog's state below.
+    var currentSettings = settingsStore.load()
+    val localGames = LocalGames(accounts = { currentSettings.accounts })
+    state.games = localGames
+
     // The engine starts in the background so the window opens at once.
     settingsStore.load().enginePath?.let { path ->
         thread(isDaemon = true, name = "engine-start") {
@@ -66,7 +74,13 @@ fun main() {
             size = savedWindow?.let { DpSize(it.width.dp, it.height.dp) } ?: initialWindowSize(),
             position = savedWindow?.let { WindowPosition(it.x.dp, it.y.dp) } ?: WindowPosition(Alignment.Center),
         )
-        var settings by remember { mutableStateOf(settingsStore.load()) }
+        var settings by remember { mutableStateOf(currentSettings) }
+
+        fun updateSettings(new: Settings) {
+            settings = new
+            currentSettings = new
+            settingsStore.save(new)
+        }
 
         fun snapshot() = Session(state.trees.toSaved(), state.trees.currentIndex, windowState.toSaved())
 
@@ -101,10 +115,23 @@ fun main() {
                 },
                 onSave = { newSettings, newKey, newEngine ->
                     newKey?.let { secretStore.save(it) }
-                    settings = newSettings
-                    settingsStore.save(newSettings)
-                    configureExplain(newSettings)
+                    // Accounts are saved as soon as they change, not by Save:
+                    // keep the current list, not the one the dialog opened with.
+                    val merged = newSettings.copy(accounts = settings.accounts)
+                    updateSettings(merged)
+                    configureExplain(merged)
                     newEngine?.let { state.attachEngine(it) }
+                },
+                accounts = settings.accounts,
+                checkAccount = Sync::checkAccount,
+                onAddAccount = { account ->
+                    updateSettings(settings.copy(accounts = settings.accounts + account))
+                    state.gamesChanged()
+                },
+                onDeleteAccount = { account ->
+                    updateSettings(settings.copy(accounts = settings.accounts - account))
+                    localGames.delete(account)
+                    state.gamesChanged()
                 },
                 onClose = { state.settingsOpen = false },
             )

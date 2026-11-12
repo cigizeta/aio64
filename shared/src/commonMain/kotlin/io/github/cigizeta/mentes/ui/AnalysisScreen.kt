@@ -315,7 +315,7 @@ private fun RightSide(state: AnalysisState, modifier: Modifier) {
     }
 }
 
-private enum class AnalysisTab(val title: String) { Pgn("PGN") }
+private enum class AnalysisTab(val title: String) { Pgn("PGN"), AllGames("All Games") }
 
 // PrimaryTabRow was experimental in some Material 3 releases.
 @OptIn(ExperimentalMaterial3Api::class)
@@ -330,6 +330,7 @@ private fun Tabs(state: AnalysisState, modifier: Modifier) {
         }
         when (tab) {
             AnalysisTab.Pgn -> PgnText(state, Modifier.fillMaxWidth().weight(1f))
+            AnalysisTab.AllGames -> AllGamesTab(state, Modifier.fillMaxWidth().weight(1f))
         }
     }
 }

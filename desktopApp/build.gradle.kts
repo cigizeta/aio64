@@ -14,7 +14,7 @@ dependencies {
     implementation(project(":shared"))
     implementation(compose.desktop.currentOs)
     // The Settings dialog lives here (it needs the Windows file picker).
-    implementation(compose.material3)
+    implementation(libs.compose.material3)
 }
 
 // In development the app keeps its data in the repository's gitignored

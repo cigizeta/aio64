@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import io.github.cigizeta.mentes.explain.Explain
+import io.github.cigizeta.mentes.games.GamesService
 import io.github.cigizeta.mentes.explain.ExplainException
 import io.github.cigizeta.mentes.explain.Explainer
 import kotlinx.coroutines.CancellationException
@@ -48,6 +49,15 @@ class AnalysisState(val trees: Trees = Trees()) {
 
     /** True while the Settings dialog is open. */
     var settingsOpen by mutableStateOf(false)
+
+    /** The local game databases; set by the app at startup. */
+    var games: GamesService? = null
+
+    /** Bumped when accounts or their games change (after a sync, or in
+     * Settings), so views that list them reload. */
+    var gamesRevision by mutableIntStateOf(0)
+
+    fun gamesChanged() { gamesRevision++ }
 
     // --- Engine ---
 

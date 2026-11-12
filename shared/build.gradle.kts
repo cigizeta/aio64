@@ -18,9 +18,9 @@ kotlin {
 
     sourceSets {
         commonMain.dependencies {
-            implementation(compose.runtime)
-            implementation(compose.foundation)
-            implementation(compose.material3)
+            implementation(libs.compose.runtime)
+            implementation(libs.compose.foundation)
+            implementation(libs.compose.material3)
             implementation(libs.ktor.client.core)
             implementation(libs.ktor.client.content.negotiation)
             implementation(libs.ktor.serialization.kotlinx.json)
@@ -30,6 +30,8 @@ kotlin {
         jvmMain.dependencies {
             implementation(libs.ktor.client.java)
             implementation(libs.jna)
+            // Account and master databases (Apache-2.0).
+            implementation(libs.sqlite.jdbc)
         }
         jvmTest.dependencies {
             implementation(kotlin("test"))

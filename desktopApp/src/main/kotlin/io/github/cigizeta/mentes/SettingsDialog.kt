@@ -37,7 +37,14 @@ import androidx.compose.ui.window.rememberDialogState
 import io.github.cigizeta.mentes.engine.EngineException
 import io.github.cigizeta.mentes.engine.EngineProcess
 import io.github.cigizeta.mentes.explain.ExplainException
+import io.github.cigizeta.mentes.games.label
+import io.github.cigizeta.mentes.games.title
+import io.github.cigizeta.mentes.settings.Account
 import io.github.cigizeta.mentes.settings.Settings
+import io.github.cigizeta.mentes.settings.Site
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -57,13 +64,22 @@ fun SettingsDialog(
     startEngine: (path: String) -> EngineProcess,
     testExplain: suspend (baseUrl: String, model: String, typedKey: String?) -> String,
     onSave: (settings: Settings, newKey: String?, newEngine: EngineProcess?) -> Unit,
+    accounts: List<Account>,
+    /** Null if the account exists on its site, else a message. Blocking. */
+    checkAccount: (Account) -> String?,
+    onAddAccount: (Account) -> Unit,
+    onDeleteAccount: (Account) -> Unit,
     onClose: () -> Unit,
 ) {
     DialogWindow(
         onCloseRequest = onClose,
         title = "Settings",
-        state = rememberDialogState(size = DpSize(680.dp, 680.dp)),
+        state = rememberDialogState(size = DpSize(700.dp, 860.dp)),
     ) {
+        var newSite by remember { mutableStateOf(Site.Lichess) }
+        var newUser by remember { mutableStateOf("") }
+        var accountMessage by remember { mutableStateOf<String?>(null) }
+        var toDelete by remember { mutableStateOf<Account?>(null) }
         var found by remember { mutableStateOf<List<FoundEngine>?>(null) }
         var chosen by remember { mutableStateOf(settings.enginePath) }
         var baseUrl by remember { mutableStateOf(settings.explainBaseUrl) }
@@ -89,7 +105,10 @@ fun SettingsDialog(
 
         MaterialTheme {
             Surface(Modifier.fillMaxSize()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    Modifier.padding(16.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
                     // --- Engine ---
                     Text("Engine", style = MaterialTheme.typography.titleMedium)
                     val list = found
@@ -201,8 +220,80 @@ fun SettingsDialog(
                         }
                     }
 
+                    HorizontalDivider()
+
+                    // --- Accounts ---
+                    Text("Your accounts", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Finished games of these Lichess and Chess.com accounts are kept on this PC, " +
+                            "downloaded when you press Sync in All Games. Public data: no password needed.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    accounts.forEach { Text(it.label) }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Site.entries.forEach { site ->
+                            Row(Modifier.clickable { newSite = site }, verticalAlignment = Alignment.CenterVertically) {
+                                RadioButton(selected = newSite == site, onClick = { newSite = site })
+                                Text(site.title)
+                            }
+                        }
+                        OutlinedTextField(
+                            value = newUser,
+                            onValueChange = { newUser = it; accountMessage = null },
+                            label = { Text("Username") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                        OutlinedButton(
+                            enabled = newUser.isNotBlank() && !busy,
+                            onClick = {
+                                val account = Account(newSite, newUser.trim())
+                                if (accounts.any { it.site == account.site && it.username.equals(account.username, ignoreCase = true) }) {
+                                    accountMessage = "Already in the list."
+                                    return@OutlinedButton
+                                }
+                                busy = true
+                                accountMessage = "Checking..."
+                                scope.launch {
+                                    val problem = withContext(Dispatchers.IO) { checkAccount(account) }
+                                    busy = false
+                                    if (problem == null) {
+                                        onAddAccount(account)
+                                        newUser = ""
+                                        accountMessage = null
+                                    } else {
+                                        accountMessage = problem
+                                    }
+                                }
+                            },
+                        ) { Text("Add") }
+                    }
+                    accountMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+
+                    // Danger zone: deleting an account deletes its games from this PC.
+                    if (accounts.isNotEmpty()) {
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, MaterialTheme.colorScheme.error, RoundedCornerShape(6.dp))
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text("Danger zone", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.error)
+                            accounts.forEach { account ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(account.label, Modifier.weight(1f))
+                                    OutlinedButton(onClick = { toDelete = account }) {
+                                        Text("Delete", color = MaterialTheme.colorScheme.error)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     // --- Buttons ---
-                    Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.Bottom) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.Bottom) {
                         TextButton(onClick = onClose) { Text("Cancel") }
                         Button(
                             enabled = !busy,
@@ -232,6 +323,26 @@ fun SettingsDialog(
                         ) { Text(if (busy) "Checking..." else "Save") }
                     }
                 }
+            }
+
+            toDelete?.let { account ->
+                AlertDialog(
+                    onDismissRequest = { toDelete = null },
+                    title = { Text("Delete ${account.label}?") },
+                    text = {
+                        Text(
+                            "Its games will be deleted from this PC. They stay on ${account.site.title}, " +
+                                "and a later Sync can download them again.",
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            toDelete = null
+                            onDeleteAccount(account)
+                        }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                    },
+                    dismissButton = { TextButton(onClick = { toDelete = null }) { Text("Cancel") } },
+                )
             }
         }
     }

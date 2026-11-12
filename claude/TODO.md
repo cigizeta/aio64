@@ -17,7 +17,9 @@ resume, read this file, then mentes-v1-design.md.
   restore) done. Step 5 (engine, found-engines list in Settings, depth
   box, Raise, close confirmation) done. Step 6 (Explain: streaming,
   Markdown, DeepSeek-style thinking block) done, tested with local
-  Ollama qwen3:8b. **Next: step 7** (account databases and sync).
+  Ollama qwen3:8b. **Step 7** (account databases,
+  sync, accounts in Settings, All Games tab with counts and Sync): code
+  written, the developer's check pending.
 - Explain endpoints without a credit card (hard rule): try Google AI
   Studio's free tier and/or OpenRouter's free models.
 - Maybe: smaller Markdown headings in the Explain pane (the `#` heading
@@ -65,3 +67,6 @@ resume, read this file, then mentes-v1-design.md.
   Compose Multiplatform 1.12.1 (`Configuration.setVisible(boolean)`,
   `HotReloadUsageType` as attribute value type). Recheck on each Compose
   upgrade; nothing to do on our side.
+- Compose libraries are pinned in `libs.versions.toml` (the `compose.*`
+  accessors are deprecated). Material 3 has its own version (1.9.0):
+  on a Compose upgrade, check which Material 3 it expects.
