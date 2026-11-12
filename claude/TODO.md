@@ -50,14 +50,23 @@ resume, read this file, then mentes-v1-design.md.
   - Checked: appendMaster with the same file skips everything (by file
     name; a renamed copy would be reloaded, its games skipped as
     duplicates).
-  - Step 10 (packaging) deferred (developer, 2026-11-12): the master
-    database cannot be shipped. Proposed decisions kept in
-    mentes-v1-plan.md, step 10.
-  - Done (2026-11-12): game-rows-v1.md, one neutral row in all game
-    lists, your result as a colored square.
-  - **Next:** not chosen yet.
-- Explain endpoints without a credit card (hard rule): try Google AI
-  Studio's free tier and/or OpenRouter's free models.
+- Step 10 (packaging) deferred (developer, 2026-11-12): the master
+  database cannot be shipped. Proposed decisions kept in
+  mentes-v1-plan.md, step 10. So the v1 plan is complete as far as it
+  goes.
+- Done (2026-11-12): game-rows-v1.md (in `done/`), one neutral row in
+  all game lists, your result as a colored square. Long-term direction
+  recorded in mentes-v1-design.md, "Game rows": Mentes becomes a
+  general chess database; your games will be imported like any others.
+- **Resume here (session ended 2026-11-12, all committed and pushed):**
+  nothing in progress. Candidates for next, none chosen:
+  - Explain endpoints without a credit card (hard rule): try Google AI
+    Studio's free tier and/or OpenRouter's free models (configuration
+    only).
+  - Stockfish download (mentes-v1-design.md, "Engine"): needs its own
+    design and plan; low priority while there is no package.
+  - Optional: give the "where" column of game rows less width if long
+    player names are cut too often.
 - Explain pane headings made smaller (2026-11-12): `#` renders as
   titleMedium.
 
