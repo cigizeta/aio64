@@ -169,10 +169,26 @@ Proposed, to confirm at the step that needs them:
 - `data/master.sqlite`: games (headers, moves) and a position index at
   every ply (Zobrist hash, game ID, next move), with indexes built after
   bulk load.
-- Gradle tasks: `buildMaster` (from one or more `.pgn` or `.pgn.zst`
-  files, asking before replacing an existing database) and
-  `appendMaster` (skipping duplicates: same players, date, result and
-  moves; reporting counts). Run while the app is closed.
+- Built offline from the command line by Gradle tasks (developer,
+  2026-11-12), run while the app is closed: `buildMaster` (from one or
+  more `.pgn` or `.pgn.zst` files) and `appendMaster` (further files on
+  an existing database). Both are **resumable**: running the same
+  command again continues where it stopped; Ctrl+C loses at most the
+  batch in progress.
+- Phases, recorded in the database:
+  1. Load games in batches (e.g. 10,000), each batch committed in one
+     transaction with its progress row (file, games done). A resumed
+     `.zst` file is decompressed from its start, skipping done games.
+  2. Index positions in batches by game ID, recording the last done.
+  3. Build the position indexes, one at a time; built ones are skipped.
+  A finished database says so and the task stops. There is no option
+  to start over: the developer deletes `data/master.sqlite` by hand.
+- Progress: one line per committed batch (phase, file, games done,
+  duplicates skipped, elapsed time, games per second), so the last line
+  shown is where a resumed run continues.
+- Duplicates: a key per game (hash of players, date, result and
+  moves) under a unique index from the start; skipped games are
+  counted and reported. Append reuses the same phases.
 - Explorer: Master source toggle; moves with counts and results bar; the
   games reaching the position (top by average rating), click to open.
 - Check: build from a monthly collection; time and size recorded here;
@@ -181,12 +197,12 @@ Proposed, to confirm at the step that needs them:
 ## Step 10 -- Packaging
 
 - `./gradlew :desktopApp:packageDistributionForCurrentOS` produces a
-  working MSI; installed copy uses `%LOCALAPPDATA%\Mentes`.
+  working installer; installed copy uses `%LOCALAPPDATA%\Mentes`.
+  Publication is not in v1: only a compelling, good product is
+  published, as a Store-signed MSIX, free (see TODO.md).
 - About dialog: version, AGPLv3, cburnett attribution, Stockfish as a
   separate GPL program, opening names from lichess-org/chess-openings
   (CC0-1.0). The README credits it too.
-- Microsoft Store: verify current requirements for MSI submissions;
-  record the findings; submission itself is out of v1.
 
 ## Out of v1
 

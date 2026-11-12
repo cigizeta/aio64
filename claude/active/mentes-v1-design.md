@@ -227,6 +227,9 @@ gradle.properties at release; the Store form appends `.0`.
 - FEN input, PGN import into the app, adding your own games to the
   master database.
 - Chat or follow-up questions in Explain.
+- Direction after v1 (developer, 2026-11-12): Mentes becomes a real
+  database application in the manner of Scid; in v1 the master
+  database is built only by a resumable Gradle task.
 
 ## Opening names
 
