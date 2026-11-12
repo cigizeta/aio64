@@ -95,10 +95,14 @@ Right: the **Explain pane**, showing the latest answer.
 
   When the game is over in the position, the engine block is replaced
   by the outcome (e.g. "Checkmate").
-- **System prompt:** to draft and review. A short instruction such as
-  "You are a chess coach. Explain the position in plain English for a
-  club player, grounded in the engine lines given; do not invent
-  variations." Open.
+- **System prompt** (agreed 2026-11-12):
+
+  ```
+  You are a chess coach. Explain the position in plain English for a
+  club player: the plans, the threats, and why the engine's best move
+  is best. Ground every claim in the engine lines given; never invent
+  variations or evaluations. Be concise.
+  ```
 
 ## Settings screen
 
@@ -171,8 +175,12 @@ Right: the **Explain pane**, showing the latest answer.
   master database.
 - Chat or follow-up questions in Explain.
 
+## Opening names
+
+The Explorer shows the current position's opening name above its moves,
+looked up by position in Lichess's openings list (CC0, about 3,500
+entries), bundled with the app. Nothing is stored per game.
+
 ## Open
 
-- The Explain system prompt (draft above).
-- Opening names in the Explorer (by position, from Lichess's CC0
-  openings list): wanted, not decided for v1.
+None.

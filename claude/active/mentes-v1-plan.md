@@ -1,0 +1,190 @@
+# Mentes v1 -- Implementation plan
+
+Status: draft (2026-11-12), awaiting the developer's approval. No
+implementation until then.
+
+Implements mentes-v1-design.md. Windows only, desktop JVM only.
+
+Each step ends with a check (`./gradlew :shared:jvmTest`, and
+`./gradlew :desktopApp:run` where there is something to see) and a
+commit by the developer before the next step starts.
+
+## Where code goes
+
+- `shared/commonMain`: chess rules, trees, PGN reading and writing, UCI
+  parsing, the Explain prompt and stream parsing, the site clients'
+  parsing, all UI.
+- `shared/jvmMain`: what needs the JVM or Windows: the engine process,
+  SQLite, files and the data folder, Credential Manager, HTTP.
+- `desktopApp`: the window and its keys; the Gradle tasks for the master
+  database (a `JavaExec` running a `main` in `shared/jvmMain`, or a small
+  `masterTool` module: decided in step 9).
+
+## Dependencies (each checked for current version and license when added)
+
+Proposed, to confirm at the step that needs them:
+
+- **Ktor client** (already present) and kotlinx.serialization: the site
+  clients and Explain.
+- **SQLite:** `org.xerial:sqlite-jdbc` (Apache-2.0), plain JDBC, no ORM.
+  Alternative: SQLDelight. To decide in step 7.
+- **zstd:** `com.github.luben:zstd-jni` (BSD-2), streaming decompression
+  of `.pgn.zst`.
+- **Credential Manager:** JNA (`net.java.dev.jna:jna-platform`,
+  Apache-2.0/LGPL) calling `CredWrite`/`CredRead`/`CredDelete`.
+- **Markdown** for the Explain pane: a Compose Multiplatform renderer if
+  one fits, else a minimal own one (paragraphs, bold, italics, lists).
+
+## Step 0 -- Clean up
+
+- Remove the old Lichess correspondence client: `lichess/` (client,
+  models, rules), `settings/TokenStore.kt`, `FileTokenStore.kt`,
+  `ui/GamesScreen.kt`, the token part of `ui/SettingsScreen.kt`,
+  `LichessTest.kt`.
+- Keep `chess/` with its perft tests and `ui/board/`. `App.kt` shows the
+  board alone.
+- Remove or rewrite `MENTES.md` (the developer decides which).
+- Check: tests pass; the app starts with a board.
+
+## Step 1 -- Data folder and settings file
+
+- `DataDir` (jvmMain): `System.getProperty("mentes.dataDir")`, else
+  `%LOCALAPPDATA%\Mentes`; created on first use.
+- Gradle: `:desktopApp:run` passes `-Dmentes.dataDir=<repo>/data`;
+  `data/` added to `.gitignore`.
+- `settings.json` in the data folder: engine path, Explain base URL and
+  model, accounts. Atomic write (temp file, then move).
+- `SecretStore` (jvmMain): the Explain key in Windows Credential Manager
+  under a fixed target name.
+- Tests: settings round trip; a missing or corrupt file gives defaults
+  (the bad file kept aside as `settings.json.bad`).
+
+## Step 2 -- Trees
+
+- `chess/GameTree.kt`, replacing `Line.kt`: nodes with a move (SAN and
+  UCI), the position after it, children in order (the first is the main
+  continuation). Played-game trees carry headers (players, ratings,
+  result, site, game ID).
+- Operations: play a move (existing child, or a new variation), go to a
+  node, promote to main line.
+- `chess/Pgn.kt`: reading (headers, main line, variations, comments
+  skipped) and writing.
+- `Trees`: up to 10 trees, current tree, open (refused at 11 with the
+  design's message), close (not the last), find an open played game by
+  site and ID.
+- Tests: operations; PGN round trip on hand-written games; the cap and
+  the last-tree rule.
+
+## Step 3 -- Board column
+
+- Layout: the left column (engine lines placeholder, board, tree row,
+  controls, tabs with PGN only for now) and the empty Explain pane on the
+  right.
+- Tree row: native-looking dropdown with the label and count, close
+  button. Controls: flip, first, back, forward, last, main line, Explain
+  (disabled until step 6).
+- PGN tab: the current tree as text with variations in parentheses;
+  click to jump; current move highlighted. Arrow keys navigate.
+- Check: play variations in two analysis trees, switch, close.
+
+## Step 4 -- Session restore
+
+- `session.json` in the data folder: every open tree, the current tree
+  and node per tree, flip, window size and position. Saved debounced
+  after each change and on exit, atomically; restored at start. A
+  missing or unreadable file starts one analysis tree (bad file kept
+  aside).
+- Check: open trees, close the app, reopen: all back; kill the process:
+  at most the last moment lost.
+
+## Step 5 -- Engine
+
+- `engine/Uci.kt` (commonMain): commands; `info` parsing (depth, MultiPV,
+  cp or mate, PV); scores from White's side; PV to SAN.
+- `engine/EngineProcess.kt` (jvmMain): `ProcessBuilder` on the
+  configured path, no shell; `uci`, threads (half the cores), hash,
+  `isready`; per position `stop`, `position`, `go infinite` with MultiPV
+  3; stale `info` lines discarded.
+- One engine for all trees; per-position best results kept in memory.
+- Engine lines above the board, every depth; game-over text at mate or
+  stalemate; "No engine" with a link to Settings.
+- Settings: engine path with a file picker and a check (starts, answers
+  `uciok`), with plain messages on failure.
+- Tests: `info` parsing (cp, mate, negative mate, bounds), the sign flip,
+  PV to SAN.
+
+## Step 6 -- Explain
+
+- `explain/ChatCompletions.kt`: `POST {base}/chat/completions`, streamed;
+  SSE parsing into text deltas; reasoning fields ignored, a leading
+  `<think>...</think>` stripped; `finish_reason: length` shown as
+  truncated. Timeouts: 60 s to first byte, 60 s of silence.
+- Errors as plain messages: unreachable, key rejected (401/403), rate
+  limit (429), model not found (404), others with the server's message.
+- The message and system prompt exactly as in the design; waits for
+  depth 20 (or uses a deeper known result); the button busy meanwhile.
+  The answer streams into the Explain pane, replacing the previous one.
+- Settings: base URL, model, key (stored by `SecretStore`), Test
+  connection.
+- Tests: SSE parsing, `<think>` stripping, the message for a normal
+  position, Black to move, mate, stalemate.
+
+## Step 7 -- Account databases and sync
+
+- One SQLite file per account in `data/accounts/` (e.g.
+  `lichess-<username>.sqlite`). Schema: `meta` (schema version, site,
+  username, sync cursor), `games` (site ID, players, ratings, result,
+  termination, speed, time control, rated, start and end time, initial
+  FEN, moves as UCI, source PGN), `pending` (Lichess games in progress
+  at the last sync).
+- Lichess: `GET /api/games/user/{name}` as NDJSON, finished games only,
+  `since` the last synced game. Chess.com: monthly archives, only the
+  months not yet complete locally, with `If-Modified-Since`/ETag.
+- Sync button (with confirmation) syncs every account; progress and
+  counts shown. Never automatic.
+- Settings: add an account (checked to exist on its site); delete in the
+  danger zone, with confirmation, deleting its file.
+- Tests: parsing of sample NDJSON and archive JSON; speed from time
+  control; the cursor logic.
+
+## Step 8 -- All Games and Explorer (personal)
+
+- All Games tab: every account's games newest first, with the account
+  column; the design's filters; paging. Click opens the game in a tree
+  at its final position (or switches to it).
+- Explorer tab, personal source: moves from the board's position across
+  accounts, each with count and a White-side results bar; side toggle;
+  click a game to open it at the searched position. Position lookup
+  through a per-ply position hash (Zobrist) table in each account file,
+  filled at sync.
+- Opening name above the moves, from the bundled Lichess openings list
+  (CC0), looked up by position.
+- Tests: Zobrist hashing against known values; filters; aggregation.
+
+## Step 9 -- Master database
+
+- `data/master.sqlite`: games (headers, moves) and a position index at
+  every ply (Zobrist hash, game ID, next move), with indexes built after
+  bulk load.
+- Gradle tasks: `buildMaster` (from one or more `.pgn` or `.pgn.zst`
+  files, asking before replacing an existing database) and
+  `appendMaster` (skipping duplicates: same players, date, result and
+  moves; reporting counts). Run while the app is closed.
+- Explorer: Master source toggle; moves with counts and results bar; the
+  games reaching the position (top by average rating), click to open.
+- Check: build from a monthly collection; time and size recorded here;
+  append the same file: everything skipped.
+
+## Step 10 -- Packaging
+
+- `./gradlew :desktopApp:packageDistributionForCurrentOS` produces a
+  working MSI; installed copy uses `%LOCALAPPDATA%\Mentes`.
+- About dialog: version, AGPLv3, cburnett attribution, Stockfish as a
+  separate GPL program, Lichess openings list (CC0).
+- Microsoft Store: verify current requirements for MSI submissions;
+  record the findings; submission itself is out of v1.
+
+## Out of v1
+
+FEN input, PGN import into the app, comments and annotations, chat or
+follow-up questions, Android.

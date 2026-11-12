@@ -8,9 +8,9 @@ resume, read this file, then mentes-v1-design.md.
 
 ## Status (2026-11-12)
 
-- **Next: the developer reviews mentes-v1-design.md**; then the v1
-  implementation plan. roadmap-v1.md, analysis-screen-v1.md and
-  v1-plan.md are superseded (to move to `archived/`).
+- Design agreed: mentes-v1-design.md (no open points).
+- **Next: the developer reviews mentes-v1-plan.md**; implement only after
+  approval, step by step.
 
 ## Earlier status (2026-11-07)
 
