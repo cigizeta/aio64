@@ -124,6 +124,30 @@ object Pgn {
         return moves.joinToString(" ")
     }
 
+    /** One piece of movetext for display: a numbered or bare move (with
+     * its node), or a parenthesis (node null). */
+    data class Token(val text: String, val node: Node?)
+
+    /** The movetext as tokens, in the same order and numbering as [write]. */
+    fun tokens(tree: GameTree): List<Token> {
+        val out = mutableListOf<Token>()
+        tokensFrom(tree.root, out, forceNumber = true)
+        return out
+    }
+
+    private fun tokensFrom(node: Node, out: MutableList<Token>, forceNumber: Boolean) {
+        val main = node.children.firstOrNull() ?: return
+        out += Token(numbered(node.position, main.san!!, forceNumber), main)
+        val variations = node.children.drop(1)
+        for (v in variations) {
+            out += Token("(", null)
+            out += Token(numbered(node.position, v.san!!, true), v)
+            tokensFrom(v, out, forceNumber = false)
+            out += Token(")", null)
+        }
+        tokensFrom(main, out, forceNumber = variations.isNotEmpty())
+    }
+
     private fun writeFrom(node: Node, out: MutableList<String>, forceNumber: Boolean) {
         val main = node.children.firstOrNull() ?: return
         out += numbered(node.position, main.san!!, forceNumber)

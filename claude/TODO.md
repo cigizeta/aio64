@@ -11,8 +11,10 @@ resume, read this file, then mentes-v1-design.md.
 - Design agreed: mentes-v1-design.md (no open points).
 - Plan approved (2026-11-12): mentes-v1-plan.md. Step 0 (clean up)
   done (2026-11-12): the app shows the board alone. Step 1 (data
-  folder, settings, Credential Manager) done. **Step 2** (trees, PGN):
-  code written, the developer's test run pending.
+  folder, settings, Credential Manager) done. Step 2 (trees, PGN) done.
+  **Step 3** (board column): code written, the developer's check
+  pending. Added beyond the design: a + button opening a new analysis
+  tree.
 
 ## Earlier status (2026-11-07)
 
