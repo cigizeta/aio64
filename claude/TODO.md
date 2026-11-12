@@ -15,9 +15,13 @@ resume, read this file, then mentes-v1-design.md.
   Step 3 (board column) done; layout revised to board left, tabs and
   Explain right (mentes-v1-design.md, "Layout"). Step 4 (session
   restore) done. Step 5 (engine, found-engines list in Settings, depth
-  box, Raise, close confirmation) done. **Step 6** (Explain): code written,
-  the developer's check pending. The answer is plain text for now
-  (Markdown rendering still to decide).
+  box, Raise, close confirmation) done. Step 6 (Explain: streaming,
+  Markdown, DeepSeek-style thinking block) done, tested with local
+  Ollama qwen3:8b. **Next: step 7** (account databases and sync).
+- Explain endpoints without a credit card (hard rule): try Google AI
+  Studio's free tier and/or OpenRouter's free models.
+- Maybe: smaller Markdown headings in the Explain pane (the `#` heading
+  renders as large as a page title).
 
 ## Earlier status (2026-11-07)
 

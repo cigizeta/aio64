@@ -292,7 +292,8 @@ private fun DepthBox(depth: Int?) {
 /** Tabs above, Explain below; the divider between them can be dragged. */
 @Composable
 private fun RightSide(state: AnalysisState, modifier: Modifier) {
-    var split by remember { mutableFloatStateOf(0.55f) }
+    // Tabs' share of the height; Explain gets the rest, the larger part.
+    var split by remember { mutableFloatStateOf(0.3f) }
     BoxWithConstraints(modifier) {
         val totalPx = constraints.maxHeight.toFloat()
         Column(Modifier.fillMaxSize()) {
