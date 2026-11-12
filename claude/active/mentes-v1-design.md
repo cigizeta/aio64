@@ -34,7 +34,9 @@ Left, top to bottom:
    tree), close button.
 2. **Board,** as tall as fits.
 3. **Engine lines:** three lines, every depth shown as it is reached.
-4. **Controls:** flip; first, back, forward, last; main line; Explain.
+4. **Controls:** flip; first, back, the depth reached (in a small
+   square), forward, last; Raise (makes the line through the current
+   move the main line); Explain.
 
 Right, split by a draggable divider:
 
@@ -111,7 +113,12 @@ Right, split by a draggable divider:
 
 ## Settings screen
 
-- **Engine:** path to the Stockfish executable.
+- **Engine:** chosen from a list of the UCI engines Mentes finds on this
+  PC (PATH, winget's folders, Program Files, Downloads), each shown by
+  the name it reports. Only files named like a known engine are
+  started, never an arbitrary .exe. "Other..." (the file picker) is a
+  last resort; users are never asked to navigate hidden folders such as
+  %LOCALAPPDATA% (developer, 2026-11-12).
 - **Explain:** base URL, model, API key. The key is stored in **Windows
   Credential Manager**, never in a file; the other two in the data
   folder.

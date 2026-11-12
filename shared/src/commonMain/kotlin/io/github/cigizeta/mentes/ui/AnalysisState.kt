@@ -2,8 +2,12 @@ package io.github.cigizeta.mentes.ui
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import io.github.cigizeta.mentes.engine.Analyzer
+import io.github.cigizeta.mentes.engine.EngineResult
+import io.github.cigizeta.mentes.engine.InfoLine
 import io.github.cigizeta.mentes.chess.GameTree
 import io.github.cigizeta.mentes.chess.Move
 import io.github.cigizeta.mentes.chess.Node
@@ -31,10 +35,53 @@ class AnalysisState(val trees: Trees = Trees()) {
 
     val tree: GameTree get() = trees.current
 
+    /** True while the Settings dialog is open. */
+    var settingsOpen by mutableStateOf(false)
+
+    // --- Engine ---
+
+    private var engine: Analyzer? = null
+
+    /** Why there are no engine lines (no engine set, or it failed), or null. */
+    var engineStatus by mutableStateOf<String?>(NO_ENGINE)
+        private set
+
+    /** The deepest result seen per FEN; written from the engine's thread. */
+    private val results = mutableStateMapOf<String, EngineResult>()
+
+    fun resultFor(fen: String): EngineResult? = results[fen]
+
+    /** Replaces the engine (closing the old one); null removes it. */
+    fun attachEngine(newEngine: Analyzer?, status: String? = null) {
+        engine?.close()
+        engine = newEngine
+        engineStatus = if (newEngine == null) status ?: NO_ENGINE else null
+        analyzeCurrent()
+    }
+
+    fun closeEngine() {
+        engine?.close()
+        engine = null
+    }
+
+    /** The engine's callback: keeps the deeper of the known and new result. */
+    fun onEngineLines(fen: String, lines: List<InfoLine>) {
+        val depth = lines.firstOrNull { it.multipv == 1 }?.depth ?: return
+        val known = results[fen]
+        if (known == null || depth >= known.depth) results[fen] = EngineResult(depth, lines)
+    }
+
+    private fun analyzeCurrent() {
+        val engine = engine ?: return
+        val position = tree.current.position
+        if (position.legalMoves.isEmpty()) engine.stop() else engine.analyze(position.fen)
+    }
+
     private fun changed() {
         selected = null
         promotionChoices = emptyList()
         revision++
+        analyzeCurrent()
     }
 
     fun targets(): Set<Int> {
@@ -93,5 +140,9 @@ class AnalysisState(val trees: Trees = Trees()) {
     fun open(newTree: GameTree) {
         if (trees.open(newTree) == Trees.OpenResult.Full) notice = Trees.FULL_MESSAGE
         changed()
+    }
+
+    companion object {
+        const val NO_ENGINE = "No engine: choose Stockfish in Settings (⚙)."
     }
 }

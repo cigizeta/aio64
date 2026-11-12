@@ -13,8 +13,9 @@ resume, read this file, then mentes-v1-design.md.
   done (2026-11-12): the app shows the board alone. Step 1 (data
   folder, settings, Credential Manager) done. Step 2 (trees, PGN) done.
   Step 3 (board column) done; layout revised to board left, tabs and
-  Explain right (mentes-v1-design.md, "Layout"). **Step 4** (session
-  restore): code written, the developer's check pending.
+  Explain right (mentes-v1-design.md, "Layout"). Step 4 (session
+  restore) done. **Step 5** (engine, Settings dialog with the engine
+  path): code written, the developer's check pending.
 
 ## Earlier status (2026-11-07)
 

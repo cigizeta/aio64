@@ -1,6 +1,8 @@
 package io.github.cigizeta.mentes.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -51,7 +53,12 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import io.github.cigizeta.mentes.chess.Color
+import io.github.cigizeta.mentes.chess.Status
+import io.github.cigizeta.mentes.engine.Uci
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.cigizeta.mentes.chess.GameTree
@@ -132,19 +139,54 @@ private fun BoardColumn(state: AnalysisState, boardSize: Dp, modifier: Modifier)
             onDrag = state::drag,
             modifier = Modifier.size(boardSize),
         )
-        EngineLinesPlaceholder(Modifier.fillMaxWidth().height(ENGINE_HEIGHT))
+        EngineLines(state, Modifier.fillMaxWidth().height(ENGINE_HEIGHT))
         Controls(state, Modifier.fillMaxWidth().height(ROW_HEIGHT))
     }
 }
 
+/** Three lines: White-side score and the line in SAN; the depth on the
+ * first. Game over or no engine: a one-line message instead. */
 @Composable
-private fun EngineLinesPlaceholder(modifier: Modifier) {
-    Text(
-        "Engine: not set up yet",
-        modifier,
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+private fun EngineLines(state: AnalysisState, modifier: Modifier) {
+    state.revision
+    val position = state.tree.current.position
+    val small = MaterialTheme.typography.bodySmall
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(modifier) {
+        val over = when (position.status) {
+            Status.CHECKMATE -> if (position.sideToMove == Color.WHITE) "Checkmate: Black wins." else "Checkmate: White wins."
+            Status.STALEMATE -> "Stalemate: draw."
+            else -> null
+        }
+        val message = over ?: state.engineStatus
+        if (message != null) {
+            Text(message, style = small, color = muted)
+            return@Column
+        }
+        val result = state.resultFor(position.fen)
+        if (result == null) {
+            Text("Analyzing...", style = small, color = muted)
+            return@Column
+        }
+        result.lines.sortedBy { it.multipv }.take(3).forEach { line ->
+            Row {
+                Text(
+                    Uci.whiteScore(line, position.sideToMove),
+                    Modifier.width(56.dp),
+                    style = small,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = FontFamily.Monospace,
+                )
+                Text(
+                    Uci.pvSan(position, line.pv, maxPlies = 12),
+                    Modifier.weight(1f),
+                    style = small,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -175,6 +217,7 @@ private fun TreeRow(state: AnalysisState, modifier: Modifier) {
         }
         TextButton(onClick = { state.open(GameTree()) }, contentPadding = COMPACT) { Text("+") }
         TextButton(onClick = state::closeTree, enabled = trees.canClose, contentPadding = COMPACT) { Text("✕") }
+        TextButton(onClick = { state.settingsOpen = true }, contentPadding = COMPACT) { Text("⚙") }
     }
 }
 
@@ -185,12 +228,32 @@ private fun Controls(state: AnalysisState, modifier: Modifier) {
         TextButton(onClick = state::flip, contentPadding = COMPACT) { Text("⇅") }
         TextButton(onClick = state::first, enabled = node.parent != null, contentPadding = COMPACT) { Text("|<") }
         TextButton(onClick = state::back, enabled = node.parent != null, contentPadding = COMPACT) { Text("<") }
+        DepthBox(state.resultFor(node.position.fen)?.depth)
         TextButton(onClick = state::forward, enabled = node.children.isNotEmpty(), contentPadding = COMPACT) { Text(">") }
         TextButton(onClick = state::last, enabled = node.children.isNotEmpty(), contentPadding = COMPACT) { Text(">|") }
         TextButton(onClick = state::promoteToMainLine, enabled = !node.isMainLine, contentPadding = COMPACT) {
-            Text("Main line", maxLines = 1)
+            // Makes the line through this move the main line.
+            Text("Raise", maxLines = 1)
         }
         TextButton(onClick = {}, enabled = false, contentPadding = COMPACT) { Text("Explain", maxLines = 1) }
+    }
+}
+
+/** The depth reached on the current position, in a small square ("-"
+ * without analysis). */
+@Composable
+private fun DepthBox(depth: Int?) {
+    Box(
+        Modifier
+            .size(30.dp)
+            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(4.dp)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            depth?.toString() ?: "-",
+            style = MaterialTheme.typography.labelMedium,
+            fontFamily = FontFamily.Monospace,
+        )
     }
 }
 

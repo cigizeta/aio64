@@ -1,6 +1,10 @@
 package io.github.cigizeta.mentes
 
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.DpSize
@@ -11,18 +15,36 @@ import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import io.github.cigizeta.mentes.engine.EngineException
+import io.github.cigizeta.mentes.engine.EngineProcess
 import io.github.cigizeta.mentes.settings.SessionStore
+import io.github.cigizeta.mentes.settings.SettingsStore
 import io.github.cigizeta.mentes.ui.AnalysisState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import java.awt.GraphicsEnvironment
 import java.awt.Rectangle
+import kotlin.concurrent.thread
 
 fun main() {
-    val store = SessionStore()
-    val saved = store.load()
+    val sessionStore = SessionStore()
+    val saved = sessionStore.load()
     val state = AnalysisState(saved?.restoreTrees() ?: freshTrees())
     val savedWindow = saved?.window?.takeIf { it.isOnScreen() }
+
+    val settingsStore = SettingsStore()
+    val startEngine = { path: String -> EngineProcess.start(path, state::onEngineLines) }
+
+    // The engine starts in the background so the window opens at once.
+    settingsStore.load().enginePath?.let { path ->
+        thread(isDaemon = true, name = "engine-start") {
+            try {
+                state.attachEngine(startEngine(path))
+            } catch (e: EngineException) {
+                state.attachEngine(null, "Engine failed to start: ${e.message} Check it in Settings (⚙).")
+            }
+        }
+    }
 
     application {
         val windowState = rememberWindowState(
@@ -30,6 +52,7 @@ fun main() {
             size = savedWindow?.let { DpSize(it.width.dp, it.height.dp) } ?: initialWindowSize(),
             position = savedWindow?.let { WindowPosition(it.x.dp, it.y.dp) } ?: WindowPosition(Alignment.Center),
         )
+        var settings by remember { mutableStateOf(settingsStore.load()) }
 
         fun snapshot() = Session(state.trees.toSaved(), state.trees.currentIndex, windowState.toSaved())
 
@@ -38,19 +61,33 @@ fun main() {
             snapshotFlow { Triple(state.revision, windowState.position, windowState.size) to windowState.placement }
                 .collectLatest {
                     delay(1000)
-                    store.save(snapshot())
+                    sessionStore.save(snapshot())
                 }
         }
 
         Window(
             onCloseRequest = {
-                store.save(snapshot())
+                sessionStore.save(snapshot())
+                state.closeEngine()
                 exitApplication()
             },
             state = windowState,
             title = "Mentes",
         ) {
             App(state)
+        }
+
+        if (state.settingsOpen) {
+            SettingsDialog(
+                enginePath = settings.enginePath,
+                startEngine = startEngine,
+                onEngineStarted = { path, engine ->
+                    settings = settings.copy(enginePath = path)
+                    settingsStore.save(settings)
+                    state.attachEngine(engine)
+                },
+                onClose = { state.settingsOpen = false },
+            )
         }
     }
 }
