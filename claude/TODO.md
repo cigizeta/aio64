@@ -9,8 +9,9 @@ resume, read this file, then mentes-v1-design.md.
 ## Status (2026-11-12)
 
 - Design agreed: mentes-v1-design.md (no open points).
-- **Next: the developer reviews mentes-v1-plan.md**; implement only after
-  approval, step by step.
+- Plan approved (2026-11-12): mentes-v1-plan.md. Step 0 (clean up)
+  done (2026-11-12): the app shows the board alone. **Next: step 1**
+  (data folder, settings file, key in Credential Manager).
 
 ## Earlier status (2026-11-07)
 
@@ -40,7 +41,6 @@ resume, read this file, then mentes-v1-design.md.
 - Promotion picker: check it on the analysis board.
 - Android: dropped from the repository (drop-android-v1.md, 2026-11-12);
   restore from Git history if a phone version is ever designed.
-- MENTES.md is the old Lichess-client brief: rewrite or remove.
 
 ## Windows build
 
