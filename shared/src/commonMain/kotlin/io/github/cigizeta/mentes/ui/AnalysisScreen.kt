@@ -8,7 +8,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -44,7 +43,7 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import kotlinx.coroutines.CoroutineScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -59,9 +58,6 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.pointer.PointerIcon
-import androidx.compose.ui.input.pointer.pointerHoverIcon
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -97,6 +93,7 @@ private const val FOLLOW_SLACK = 40
 fun AnalysisScreen(state: AnalysisState, modifier: Modifier = Modifier) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
+    val explainScope = rememberCoroutineScope()
 
     BoxWithConstraints(
         modifier
@@ -119,7 +116,7 @@ fun AnalysisScreen(state: AnalysisState, modifier: Modifier = Modifier) {
         Row(Modifier.fillMaxSize()) {
             BoardColumn(state, boardSize, Modifier.width(boardSize + PADDING * 2).fillMaxHeight())
             VerticalDivider()
-            RightSide(state, Modifier.weight(1f).fillMaxHeight())
+            RightSide(state, explainScope, Modifier.weight(1f).fillMaxHeight())
         }
     }
 
@@ -289,38 +286,14 @@ private fun DepthBox(depth: Int?) {
     }
 }
 
-/** Tabs above, Explain below; the divider between them can be dragged. */
-@Composable
-private fun RightSide(state: AnalysisState, modifier: Modifier) {
-    // Tabs' share of the height; Explain gets the rest, the larger part.
-    var split by remember { mutableFloatStateOf(0.3f) }
-    BoxWithConstraints(modifier) {
-        val totalPx = constraints.maxHeight.toFloat()
-        Column(Modifier.fillMaxSize()) {
-            Tabs(state, Modifier.fillMaxWidth().weight(split))
-            HorizontalDivider(
-                Modifier
-                    .fillMaxWidth()
-                    .pointerHoverIcon(PointerIcon.Crosshair)
-                    .pointerInput(totalPx) {
-                        detectVerticalDragGestures { _, dy ->
-                            if (totalPx > 0) split = (split + dy / totalPx).coerceIn(0.2f, 0.8f)
-                        }
-                    }
-                    .padding(vertical = 3.dp),
-                thickness = 2.dp,
-            )
-            ExplainPane(state, Modifier.fillMaxWidth().weight(1f - split))
-        }
-    }
-}
+private enum class AnalysisTab(val title: String) { Pgn("PGN"), Explain("Explain"), AllGames("All Games") }
 
-private enum class AnalysisTab(val title: String) { Pgn("PGN"), AllGames("All Games") }
-
+/** The right side: tabs at full height. [scope] belongs to the whole
+ * screen, so an explanation keeps streaming while another tab is shown. */
 // PrimaryTabRow was experimental in some Material 3 releases.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Tabs(state: AnalysisState, modifier: Modifier) {
+private fun RightSide(state: AnalysisState, scope: CoroutineScope, modifier: Modifier) {
     var tab by remember { mutableStateOf(AnalysisTab.Pgn) }
     Column(modifier) {
         PrimaryTabRow(selectedTabIndex = tab.ordinal) {
@@ -328,9 +301,11 @@ private fun Tabs(state: AnalysisState, modifier: Modifier) {
                 Tab(selected = tab == it, onClick = { tab = it }, text = { Text(it.title) })
             }
         }
+        val content = Modifier.fillMaxWidth().weight(1f)
         when (tab) {
-            AnalysisTab.Pgn -> PgnText(state, Modifier.fillMaxWidth().weight(1f))
-            AnalysisTab.AllGames -> AllGamesTab(state, Modifier.fillMaxWidth().weight(1f))
+            AnalysisTab.Pgn -> PgnText(state, content)
+            AnalysisTab.Explain -> ExplainPane(state, scope, content)
+            AnalysisTab.AllGames -> AllGamesTab(state, content)
         }
     }
 }
@@ -434,20 +409,22 @@ private fun ThinkingBlock(state: AnalysisState) {
 /** The latest explanation: what it is about, progress or failure, and the
  * answer as it streams (selectable, to copy). */
 @Composable
-private fun ExplainPane(state: AnalysisState, modifier: Modifier) {
+private fun ExplainPane(state: AnalysisState, scope: CoroutineScope, modifier: Modifier) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Column(modifier.padding(PADDING)) {
         // The pane's own button: Explain starts, Stop cancels while it runs.
-        val scope = rememberCoroutineScope()
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Explain", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            Text(
+                state.explainTitle ?: "No explanation yet",
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.weight(1f),
+            )
             if (state.explaining) {
                 OutlinedButton(onClick = state::stopExplain) { Text("Stop") }
             } else {
                 Button(onClick = { state.explain(scope) }) { Text("Explain this position") }
             }
         }
-        state.explainTitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = muted) }
         HorizontalDivider(Modifier.padding(vertical = 8.dp))
         state.explainStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = muted) }
         if (state.explainText.isEmpty() && state.explainThinking.isEmpty() && state.explainStatus == null) {

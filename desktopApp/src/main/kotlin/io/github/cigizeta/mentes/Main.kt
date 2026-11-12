@@ -102,25 +102,23 @@ fun main() {
             state = windowState,
             title = "Mentes",
         ) {
-            App(state)
-        }
-
-        if (state.settingsOpen) {
-            SettingsDialog(
+            App(state, settings = {
+            SettingsScreen(
                 settings = settings,
                 hasKey = secretStore.load() != null,
                 startEngine = startEngine,
                 testExplain = { url, model, typedKey ->
                     ChatCompletions(url, model, typedKey ?: secretStore.load()).testConnection()
                 },
-                onSave = { newSettings, newKey, newEngine ->
+                onEngineChosen = { path, engine ->
+                    updateSettings(settings.copy(enginePath = path))
+                    state.attachEngine(engine)
+                },
+                onExplainChanged = { url, model, newKey ->
                     newKey?.let { secretStore.save(it) }
-                    // Accounts are saved as soon as they change, not by Save:
-                    // keep the current list, not the one the dialog opened with.
-                    val merged = newSettings.copy(accounts = settings.accounts)
-                    updateSettings(merged)
-                    configureExplain(merged)
-                    newEngine?.let { state.attachEngine(it) }
+                    val updated = settings.copy(explainBaseUrl = url, explainModel = model)
+                    updateSettings(updated)
+                    configureExplain(updated)
                 },
                 accounts = settings.accounts,
                 checkAccount = Sync::checkAccount,
@@ -133,8 +131,9 @@ fun main() {
                     localGames.delete(account)
                     state.gamesChanged()
                 },
-                onClose = { state.settingsOpen = false },
+                onBack = { state.settingsOpen = false },
             )
+            })
         }
     }
 }

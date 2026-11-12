@@ -1,6 +1,12 @@
 package io.github.cigizeta.mentes.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import io.github.cigizeta.mentes.VerticalScrollbarFor
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -41,7 +47,12 @@ fun AllGamesTab(state: AnalysisState, modifier: Modifier) {
 
     LaunchedEffect(state.gamesRevision) { summaries = games.summaries() }
 
-    Column(modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val scroll = rememberScrollState()
+    Box(modifier) {
+    Column(
+        Modifier.fillMaxSize().padding(end = 12.dp).verticalScroll(scroll).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             val list = summaries
             Text(
@@ -59,6 +70,8 @@ fun AllGamesTab(state: AnalysisState, modifier: Modifier) {
         }
         summaries.orEmpty().forEach { Text("${it.account.label}: ${it.games} games") }
         progress?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = muted) }
+    }
+    VerticalScrollbarFor(scroll, Modifier.align(Alignment.CenterEnd).fillMaxHeight())
     }
 
     if (confirm) {

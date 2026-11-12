@@ -38,15 +38,16 @@ Left, top to bottom:
    square), forward, last; Raise (makes the line through the current
    move the main line).
 
-Right, split by a draggable divider:
+Right: **tabs at full height** (revised 2026-11-12: Explain was a pane
+below the tabs, which left too little room for either): PGN, Explain,
+Explorer, All Games.
 
-- **Tabs** on top: PGN, Explorer, All Games.
-  - Explorer: source toggle (Master or personal games), and which side
-    the personal games are counted from.
-  - All Games: filter bar (toggle, clear) and Sync, with a confirmation.
-- **Explain pane** below, showing the latest answer. Its header holds
-  the "Explain this position" button (Stop while running); moved there
-  from the controls row, which had no room left (2026-11-12).
+- Explain: the latest answer; its header holds the "Explain this
+  position" button (Stop while running). An explanation keeps streaming
+  while another tab is shown.
+- Explorer: source toggle (Master or personal games), and which side the
+  personal games are counted from.
+- All Games: filter bar (toggle, clear) and Sync, with a confirmation.
 
 ## Trees
 
@@ -122,6 +123,11 @@ Right, split by a draggable divider:
 
 ## Settings screen
 
+A screen inside the main window, in place of the analysis, not a
+separate window; "← Back" returns (developer, 2026-11-12). One tab per
+section (Engine, Explain, Accounts). No Save button: every change
+applies at once; text fields shortly after typing stops.
+
 - **Engine:** chosen from a list of the UCI engines Mentes finds on this
   PC (PATH, winget's folders, Program Files, Downloads), each shown by
   the name it reports. Only files named like a known engine are
@@ -131,9 +137,11 @@ Right, split by a draggable divider:
 - **Explain:** base URL, model, API key. The key is stored in **Windows
   Credential Manager**, never in a file; the other two in the data
   folder.
-- **Accounts:** add Lichess and Chess.com usernames. Deleting an account
-  is in a **danger zone**, with a confirmation, since it deletes that
-  account's database.
+- **Accounts:** add Lichess and Chess.com usernames (checked on the
+  site). Each account is listed once, with a red Delete button and a
+  confirmation, since deleting it deletes that account's database
+  (revised 2026-11-12: no separate danger-zone box, which listed the
+  accounts twice).
 
 ## Your games
 
