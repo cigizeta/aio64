@@ -56,8 +56,8 @@ resume, read this file, then mentes-v1-design.md.
   - **Next:** not chosen yet.
 - Explain endpoints without a credit card (hard rule): try Google AI
   Studio's free tier and/or OpenRouter's free models.
-- Maybe: smaller Markdown headings in the Explain pane (the `#` heading
-  renders as large as a page title).
+- Explain pane headings made smaller (2026-11-12): `#` renders as
+  titleMedium.
 
 ## Earlier status (2026-11-07)
 
@@ -76,11 +76,9 @@ resume, read this file, then mentes-v1-design.md.
 
 ## Housekeeping
 
-- Move to `claude/done/`: m1-token-and-games-v1.md,
-  m2-chess-core-and-board-v1.md (their code is done; M1 is superseded,
-  so it could go to `archived/` instead).
-- Removing the Lichess token code and the M1 Games screen is step 0 of
-  v1-plan.md.
+- Moved (2026-11-12): m1-token-and-games-v1.md to `archived/`
+  (superseded), m2-chess-core-and-board-v1.md and drop-android-v1.md to
+  `done/`.
 
 ## Later
 
@@ -103,7 +101,8 @@ resume, read this file, then mentes-v1-design.md.
   ("vs Bob 1987 (+137)"), a small second line ("you 1850"), or the gap
   alone as an arrow ("▲137").
 
-- Promotion picker: check it on the analysis board.
+- Promotion picker: checked on the analysis board (2026-11-12,
+  underpromotion to a bishop works).
 - Android: dropped from the repository (drop-android-v1.md, 2026-11-12);
   restore from Git history if a phone version is ever designed.
 

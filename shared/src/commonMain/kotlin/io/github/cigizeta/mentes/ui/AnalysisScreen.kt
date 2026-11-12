@@ -4,6 +4,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import io.github.cigizeta.mentes.VerticalScrollbarFor
 import com.mikepenz.markdown.m3.Markdown
+import com.mikepenz.markdown.m3.markdownTypography
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
@@ -440,12 +441,26 @@ private fun ExplainPane(state: AnalysisState, scope: CoroutineScope, modifier: M
             SelectionContainer(Modifier.fillMaxSize().padding(end = SCROLLBAR_GAP).verticalScroll(scroll)) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (state.explainThinking.isNotEmpty()) ThinkingBlock(state)
-                    if (state.explainText.isNotEmpty()) Markdown(state.explainText)
+                    if (state.explainText.isNotEmpty()) Markdown(state.explainText, typography = explainTypography())
                 }
             }
             VerticalScrollbarFor(scroll, Modifier.align(Alignment.CenterEnd).fillMaxHeight())
         }
     }
+}
+
+/** The renderer's defaults make a `#` heading as large as a page title;
+ * in a side pane, headings stay a step above the body text. */
+@Composable
+private fun explainTypography() = MaterialTheme.typography.let { t ->
+    markdownTypography(
+        h1 = t.titleMedium,
+        h2 = t.titleSmall,
+        h3 = t.titleSmall,
+        h4 = t.labelLarge,
+        h5 = t.labelLarge,
+        h6 = t.labelLarge,
+    )
 }
 
 @Composable
