@@ -165,12 +165,8 @@ applies at once; text fields shortly after typing stops.
 - **Manual sync** (the Sync button, with a confirmation), never
   automatic. Incremental: Lichess from the last synced game; Chess.com
   only the monthly archives not yet complete locally.
-- **All Games:** every account's games, newest first. Each row from the
-  account's side (revised 2026-11-12), in this order: date, site
-  (Lichess or Chess.com), speed, color played (a drawn white or black
-  circle, same size), opponent with rating, the account's score 1, ½
-  or 0 (green, grey, red); the
-  account's own name is not repeated. Filters, each narrowing the list: account,
+- **All Games:** every account's games, newest first, in the common
+  game row (see "Game rows"). Filters, each narrowing the list: account,
   opponent (part of a name, ignoring case), color played, result for the
   account, termination, speed (bullet, blitz, rapid, classical, daily,
   from the time control), rated or casual, date range, standard or
@@ -178,6 +174,34 @@ applies at once; text fields shortly after typing stops.
 - **Explorer, personal source:** the moves played from the board's
   position across all accounts combined, each with a game count and a
   results bar from White's side (White won, drawn, Black won).
+
+## Game rows
+
+One row for every list of games (All Games, Explorer Personal, Explorer
+Master), the same columns at the same widths (developer, 2026-11-12;
+replaces the row from the account's side):
+
+1. **Your result:** a small square, no text: filled bright green won,
+   filled bright red lost, hollow grey outline drawn (a filled dark
+   grey was hard to tell from the green). Only on games one of your accounts played; on any
+   other game there is no square, but the column keeps its width.
+2. **Date:** `2024-05-12`; for master games as far as the PGN date is
+   known (`2024` when month and day are `??`).
+3. **White (rating)**, 4. **Black (rating)**: your account's name in
+   bold.
+5. **Result,** neutral: 1-0, ½-½, 0-1.
+6. **Where:** master games, the event; your games, site and speed
+   ("Lichess · Blitz", "· thematic" for a custom start). Cut to fit.
+
+Why neutral with a separate square: a result written from White's side
+next to a mark of your own result makes you translate between the two
+(when you are Black and White won); the square answers "did I win"
+alone, the rest of the row says what happened.
+
+Long-term direction (developer, 2026-11-12, not v1 scope): Mentes
+becomes a general chess database application; your games will be
+imported into a database you choose, like any other games. Hence one
+neutral row rather than one per source.
 
 ## Master database
 

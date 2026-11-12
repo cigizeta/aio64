@@ -53,6 +53,8 @@ resume, read this file, then mentes-v1-design.md.
   - Step 10 (packaging) deferred (developer, 2026-11-12): the master
     database cannot be shipped. Proposed decisions kept in
     mentes-v1-plan.md, step 10.
+  - Done (2026-11-12): game-rows-v1.md, one neutral row in all game
+    lists, your result as a colored square.
   - **Next:** not chosen yet.
 - Explain endpoints without a credit card (hard rule): try Google AI
   Studio's free tier and/or OpenRouter's free models.
@@ -96,10 +98,8 @@ resume, read this file, then mentes-v1-design.md.
   So the Store's free MSIX signing is the way; a WinGet package of our
   own would be unsigned.
 
-- All Games: where to show the user's own rating (confusing with several
-  accounts). Ideas offered 2026-11-12, none chosen: the rating gap
-  ("vs Bob 1987 (+137)"), a small second line ("you 1850"), or the gap
-  alone as an arrow ("▲137").
+- All Games: your own rating is now shown, as both players' ratings
+  are in the neutral row (game-rows-v1.md).
 
 - Promotion picker: checked on the analysis board (2026-11-12,
   underpromotion to a bishop works).

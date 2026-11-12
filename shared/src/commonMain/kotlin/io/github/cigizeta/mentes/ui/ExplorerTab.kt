@@ -36,9 +36,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.cigizeta.mentes.VerticalScrollbarFor
 import io.github.cigizeta.mentes.games.ExplorerResult
-import io.github.cigizeta.mentes.games.MasterGame
 import io.github.cigizeta.mentes.games.MasterLookup
 import io.github.cigizeta.mentes.games.MoveStat
+import io.github.cigizeta.mentes.games.toLine
 import kotlinx.coroutines.launch
 
 private val BAR_WHITE = Color(0xFFF2F2F2)
@@ -139,7 +139,7 @@ fun ExplorerTab(state: AnalysisState, modifier: Modifier) {
                         }
                         if (v is View.Personal) {
                             items(v.result.games, key = { "game/${it.game.account.site}/${it.game.siteId}" }) { at ->
-                                GameRow(at.game, Modifier.fillMaxWidth().clickable {
+                                GameLineRow(at.game.toLine(), Modifier.fillMaxWidth().clickable {
                                     scope.launch {
                                         val record = games.game(at.game.account, at.game.siteId)
                                         if (record == null) state.notice = "This game is no longer stored." else state.openPlayed(record, at.ply)
@@ -149,7 +149,7 @@ fun ExplorerTab(state: AnalysisState, modifier: Modifier) {
                         }
                         if (v is View.Master) {
                             items(v.result.games, key = { "master/${it.key}" }) { g ->
-                                MasterGameRow(g, Modifier.fillMaxWidth().clickable {
+                                GameLineRow(g.toLine(), Modifier.fillMaxWidth().clickable {
                                     scope.launch {
                                         val record = state.master?.game(g.key)
                                         if (record == null) state.notice = "This game is no longer stored." else state.openMaster(record, g.ply)
@@ -171,45 +171,6 @@ private sealed interface View {
     data class Message(val text: String) : View
     data class Personal(val result: ExplorerResult) : View
     data class Master(val result: MasterLookup.Found) : View
-}
-
-/**
- * A master game: year, White (rating) - Black (rating), result as 1-0, ½
- * or 0-1, and the event, cut to fit.
- */
-@Composable
-private fun MasterGameRow(game: MasterGame, modifier: Modifier) {
-    val small = MaterialTheme.typography.bodySmall
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    fun player(name: String, elo: Int?) = name + (elo?.let { " ($it)" } ?: "")
-    Row(modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            game.date?.take(4)?.takeIf { y -> y.all { it.isDigit() } }.orEmpty(),
-            Modifier.width(44.dp),
-            style = small,
-            color = muted,
-        )
-        Text(
-            "${player(game.white, game.whiteElo)} - ${player(game.black, game.blackElo)}",
-            Modifier.weight(1f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            when (game.result) { "1-0" -> "1-0"; "0-1" -> "0-1"; "1/2-1/2" -> "½"; else -> "*" },
-            Modifier.width(36.dp),
-            textAlign = TextAlign.Center,
-            fontWeight = FontWeight.Bold,
-        )
-        Text(
-            game.event.orEmpty(),
-            Modifier.width(160.dp),
-            style = small,
-            color = muted,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
 }
 
 /** "Master | Personal". */

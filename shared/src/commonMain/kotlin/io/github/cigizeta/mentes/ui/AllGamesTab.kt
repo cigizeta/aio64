@@ -52,7 +52,7 @@ import io.github.cigizeta.mentes.games.TERMINATIONS
 import io.github.cigizeta.mentes.games.isoDate
 import io.github.cigizeta.mentes.games.label
 import io.github.cigizeta.mentes.games.parseIsoDate
-import io.github.cigizeta.mentes.games.title
+import io.github.cigizeta.mentes.games.toLine
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -121,7 +121,7 @@ fun AllGamesTab(state: AnalysisState, modifier: Modifier) {
                     item { Text(if (filter.isEmpty) "No games yet: press Sync." else "No games match the filters.", color = muted) }
                 }
                 items(rows, key = { "${it.account.site}/${it.siteId}" }) { game ->
-                    GameRow(game, Modifier.fillMaxWidth().clickable {
+                    GameLineRow(game.toLine(), Modifier.fillMaxWidth().clickable {
                         scope.launch {
                             val record = games.game(game.account, game.siteId)
                             if (record == null) state.notice = "This game is no longer stored." else state.openPlayed(record)
@@ -167,64 +167,6 @@ fun AllGamesTab(state: AnalysisState, modifier: Modifier) {
             dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } },
         )
     }
-}
-
-private val WON = Color(0xFF2E7D32)
-private val LOST = Color(0xFFC62828)
-
-/**
- * One game from the account's side: date, site, speed, color played (a
- * white or black circle), opponent with rating, the account's score (1,
- * ½, 0, colored). The account's own name is never repeated.
- */
-@Composable
-internal fun GameRow(game: GameSummary, modifier: Modifier) {
-    val small = MaterialTheme.typography.bodySmall
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    val white = game.white.equals(game.account.username, ignoreCase = true)
-    val (opponent, rating) = if (white) game.black to game.blackRating else game.white to game.whiteRating
-    val outcome = when (game.result) {
-        "1/2-1/2" -> Outcome.Drawn
-        "1-0" -> if (white) Outcome.Won else Outcome.Lost
-        else -> if (white) Outcome.Lost else Outcome.Won
-    }
-    Row(modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(isoDate(game.endedAt), Modifier.width(92.dp), style = small, color = muted)
-        Text(game.account.site.title, Modifier.width(80.dp), style = small, color = muted)
-        Text(
-            game.speed.title + if (game.thematic) " · thematic" else "",
-            Modifier.width(120.dp),
-            style = small,
-            color = muted,
-        )
-        Box(Modifier.width(24.dp)) { ColorDot(white) }
-        Text(
-            "vs $opponent" + (rating?.let { " ($it)" } ?: ""),
-            Modifier.weight(1f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        // The account's score: 1, ½ (one character), 0.
-        Text(
-            when (outcome) { Outcome.Won -> "1"; Outcome.Drawn -> "½"; Outcome.Lost -> "0" },
-            Modifier.width(24.dp),
-            fontWeight = FontWeight.Bold,
-            color = when (outcome) { Outcome.Won -> WON; Outcome.Lost -> LOST; Outcome.Drawn -> muted },
-        )
-    }
-}
-
-/** The color played: a drawn circle, white or black, both the same size
- * and outline (text glyphs differ in size between fonts). */
-@Composable
-private fun ColorDot(white: Boolean) {
-    Box(
-        Modifier
-            .size(12.dp)
-            .clip(CircleShape)
-            .background(if (white) Color.White else Color.Black)
-            .border(1.dp, Color(0xFF555555), CircleShape),
-    )
 }
 
 private fun GameFilter.activeCount(): Int = listOfNotNull(
