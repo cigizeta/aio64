@@ -27,9 +27,8 @@ resume, read this file, then mentes-v1-design.md.
 - Database formats: only the current one is known to the code. After a
   format change, the developer deletes `data/accounts/` and syncs again
   (no versions, no migration, no stored source records).
-- **Step 9 split:** 9a (build tasks) code written, tests pass; not yet
-  committed. 9b (Explorer's Master source) planned in
-  mentes-v1-plan.md, not started.
+- **Step 9 split:** 9a (build tasks) done and committed. 9b
+  (Explorer's Master source) planned in mentes-v1-plan.md, not started.
   - 9a: MasterBuild.kt; tasks `buildMaster` / `appendMaster`, file
     passed with `--args` (Git Bash `/g/...` paths accepted). Resumable
     phases: load, positions, indexes (one covering index ordered by
@@ -38,13 +37,15 @@ resume, read this file, then mentes-v1-design.md.
     command to resume.
   - Source: the developer's full Lumbra OTB 2400+ collection (.zst),
     outside the repository; its location is never written here.
-  - Measured: load about 1,600-2,200 games/s (about 10 minutes);
-    resume skip works. Positions, indexes and stats not yet timed.
-  - **Next:** the developer commits 9a, deletes `data/master.sqlite*`
-    (old schema from the first run), reruns buildMaster to the end and
-    reports times and file size; meanwhile Claude writes 9b (read-only
-    MasterDb, Explorer Master source, master game rows, tree reference
-    by duplicate key, silence SLF4J warnings).
+  - Measured (2026-11-12, full build from scratch): 863,787 games, about
+    72 million position rows, 144,455 moves in frequent positions;
+    20:41 in total, stats read about 2 million rows/s (about 35 s);
+    `data/master.sqlite` is 4.9 GB. Load alone measured earlier at
+    1,600-2,200 games/s; resume skip works. Per-phase split of the
+    other phases not recorded.
+  - **Next:** Claude writes 9b (read-only MasterDb, Explorer Master
+    source, master game rows, tree reference by duplicate key, silence
+    SLF4J warnings).
 - Explain endpoints without a credit card (hard rule): try Google AI
   Studio's free tier and/or OpenRouter's free models.
 - Maybe: smaller Markdown headings in the Explain pane (the `#` heading
