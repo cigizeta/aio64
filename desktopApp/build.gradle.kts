@@ -15,6 +15,14 @@ dependencies {
     implementation(compose.desktop.currentOs)
 }
 
+// In development the app keeps its data in the repository's gitignored
+// data/ folder; an installed copy, started without this property, uses
+// %LOCALAPPDATA%\Mentes. Only the run task sets it, never the package.
+val devDataDir: String = rootProject.layout.projectDirectory.dir("data").asFile.absolutePath
+tasks.withType<JavaExec>().configureEach {
+    if (name == "run") systemProperty("mentes.dataDir", devDataDir)
+}
+
 compose.desktop {
     application {
         mainClass = "io.github.cigizeta.mentes.MainKt"

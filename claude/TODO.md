@@ -10,8 +10,9 @@ resume, read this file, then mentes-v1-design.md.
 
 - Design agreed: mentes-v1-design.md (no open points).
 - Plan approved (2026-11-12): mentes-v1-plan.md. Step 0 (clean up)
-  done (2026-11-12): the app shows the board alone. **Next: step 1**
-  (data folder, settings file, key in Credential Manager).
+  done (2026-11-12): the app shows the board alone. **Step 1** (data
+  folder, settings file, key in Credential Manager): code written,
+  the developer's test run pending.
 
 ## Earlier status (2026-11-07)
 

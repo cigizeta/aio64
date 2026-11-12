@@ -21,6 +21,7 @@ kotlin {
         }
         jvmMain.dependencies {
             implementation(libs.ktor.client.java)
+            implementation(libs.jna)
         }
         jvmTest.dependencies {
             implementation(kotlin("test"))

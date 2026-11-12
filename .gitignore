@@ -3,4 +3,5 @@
 .gradle/
 build/
 local.properties
+/data/
 .claude/settings.local.json
