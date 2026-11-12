@@ -209,6 +209,16 @@ Explorer's Master source.
 
 ## Step 10 -- Packaging
 
+Deferred (developer, 2026-11-12): packaging makes no sense while the
+master database cannot be shipped (the Lumbra collection is not ours to
+redistribute). Decisions already proposed, for when it resumes: MSI
+only (needs the WiX Toolset) plus `createDistributable` for smoke
+tests; per-user install with a fixed `upgradeUuid`; the master database
+copied by hand into the installed data folder; About as the last
+Settings tab, version passed as a system property; jlink modules
+`java.sql` and `java.net.http` listed explicitly; the Stockfish download
+as its own step.
+
 - `./gradlew :desktopApp:packageDistributionForCurrentOS` produces a
   working installer; installed copy uses `%LOCALAPPDATA%\Mentes`.
   Publication is not in v1: only a compelling, good product is

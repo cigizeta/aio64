@@ -50,7 +50,10 @@ resume, read this file, then mentes-v1-design.md.
   - Checked: appendMaster with the same file skips everything (by file
     name; a renamed copy would be reloaded, its games skipped as
     duplicates).
-  - **Next:** step 10 (packaging, About dialog) in mentes-v1-plan.md.
+  - Step 10 (packaging) deferred (developer, 2026-11-12): the master
+    database cannot be shipped. Proposed decisions kept in
+    mentes-v1-plan.md, step 10.
+  - **Next:** not chosen yet.
 - Explain endpoints without a credit card (hard rule): try Google AI
   Studio's free tier and/or OpenRouter's free models.
 - Maybe: smaller Markdown headings in the Explain pane (the `#` heading
