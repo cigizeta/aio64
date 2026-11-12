@@ -75,6 +75,17 @@ All Games, Explain (always last).
 - **Native Stockfish, installed by the user** (e.g. with winget); not
   bundled. Mentes talks UCI to it as a child process, started by its
   full executable path (set in Settings), never through a shell.
+- **Engine download** (developer, 2026-11-12, as En Croissant does; to
+  be planned after step 9): Mentes can download Stockfish from its
+  official GitHub releases into `engines/` in the data folder, checked
+  against a SHA-256 kept in Mentes, choosing the fastest build the CPU
+  supports. Offered on first run when no engine is found, and in
+  Settings -> Engine. Never bundled (GPLv3: downloading at the user's
+  request from the official source is not distribution by us). Other
+  engines possibly later. Pinned: each Mentes release names one
+  Stockfish version and its checksums; a newer Stockfish comes with a
+  newer Mentes (for the first version; may be revisited). To check before publication: the Store
+  policy on downloading code.
 - **One engine** for all trees, analyzing only the current position:
   moving or switching trees stops the search and restarts it there.
 - Infinite analysis, MultiPV 3, every depth shown.
