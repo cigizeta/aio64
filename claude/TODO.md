@@ -69,6 +69,10 @@ resume, read this file, then mentes-v1-design.md.
   free; WinGet needs a public download URL (GitHub Releases of a public
   repository, or a separate public releases-only repository). The name
   Mentes was free on both on 2026-11-12.
+  Mentes is free, with no income of any kind, and no money is spent on
+  it: no certificate, no paid signing service (developer, 2026-11-12).
+  So the Store's free MSIX signing is the way; a WinGet package of our
+  own would be unsigned.
 
 - All Games: where to show the user's own rating (confusing with several
   accounts). Ideas offered 2026-11-12, none chosen: the rating gap
