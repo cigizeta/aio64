@@ -32,6 +32,8 @@ kotlin {
             implementation(libs.jna)
             // Account and master databases (Apache-2.0).
             implementation(libs.sqlite.jdbc)
+            // Reading .pgn.zst for the master database (BSD-2-Clause).
+            implementation(libs.zstd.jni)
         }
         jvmTest.dependencies {
             implementation(kotlin("test"))

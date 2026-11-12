@@ -166,6 +166,9 @@ Proposed, to confirm at the step that needs them:
 
 ## Step 9 -- Master database
 
+In two parts: 9a the build tasks (so the long build can run), 9b the
+Explorer's Master source.
+
 - `data/master.sqlite`: games (headers, moves) and a position index at
   every ply (Zobrist hash, game ID, next move), with indexes built after
   bulk load.
@@ -181,6 +184,11 @@ Proposed, to confirm at the step that needs them:
      `.zst` file is decompressed from its start, skipping done games.
   2. Index positions in batches by game ID, recording the last done.
   3. Build the position indexes, one at a time; built ones are skipped.
+     The index is covering, ordered by position then the stronger
+     player's rating, so the top games are its first entries.
+  4. Move totals (as Aio64 keeps them) for positions reached by at
+     least 50 games, by one pass over the index; rebuilt when games
+     were added, resumable by the last position done.
   A finished database says so and the task stops. There is no option
   to start over: the developer deletes `data/master.sqlite` by hand.
 - Progress: one line per committed batch (phase, file, games done,
@@ -190,7 +198,12 @@ Proposed, to confirm at the step that needs them:
   moves) under a unique index from the start; skipped games are
   counted and reported. Append reuses the same phases.
 - Explorer: Master source toggle; moves with counts and results bar; the
-  games reaching the position (top by average rating), click to open.
+  games reaching the position, the 50 whose stronger player is rated
+  highest first (developer, 2026-11-12), click to open at that position.
+  Row: year, White (rating) - Black (rating), result 1-0 / ½ / 0-1,
+  event (shortened). A master game's tree reference is its duplicate
+  key, so restored trees survive a rebuild. The app opens the database
+  read-only; missing or unfinished shows the centered message.
 - Check: build from a monthly collection; time and size recorded here;
   append the same file: everything skipped.
 

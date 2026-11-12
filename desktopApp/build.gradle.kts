@@ -25,6 +25,23 @@ tasks.withType<JavaExec>().configureEach {
     if (name == "run") systemProperty("mentes.dataDir", devDataDir)
 }
 
+// The master database, built offline while the app is closed. Resumable:
+// running the same command again continues where it stopped. Files are
+// given on the command line, e.g.
+//   ./gradlew :desktopApp:buildMaster --args="games.pgn.zst"
+// (the task appends the mode, build or append, after them).
+listOf("buildMaster" to "build", "appendMaster" to "append").forEach { (taskName, mode) ->
+    tasks.register<JavaExec>(taskName) {
+        group = "mentes"
+        description = "${mode.replaceFirstChar { it.uppercase() }} the master database from PGN files (resumable)."
+        classpath = sourceSets["main"].runtimeClasspath
+        mainClass = "io.github.cigizeta.mentes.games.MasterBuildKt"
+        systemProperty("mentes.dataDir", devDataDir)
+        jvmArgs("--enable-native-access=ALL-UNNAMED", "-Xmx2g")
+        argumentProviders += CommandLineArgumentProvider { listOf(mode) }
+    }
+}
+
 compose.desktop {
     application {
         mainClass = "io.github.cigizeta.mentes.MainKt"

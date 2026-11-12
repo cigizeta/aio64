@@ -21,15 +21,30 @@ resume, read this file, then mentes-v1-design.md.
   Lichess and Chess.com sync, Settings as an in-window tabbed screen
   without Save, Explain as the last tab) done. Step 8 split in two:
   8a (positions by Zobrist hash, All Games list and filters, open a game
-  in a tree) done. **8b** (Explorer over personal games, opening names):
-  code written, the developer's check pending.
+  in a tree) done. 8b (Explorer: Master | Personal, no color
+  distinction, opening names) done and pushed.
+- Version: CalVer YY.MM.N, now 26.11.0 (mentes-v1-design.md, "Version").
 - Database formats: only the current one is known to the code. After a
   format change, the developer deletes `data/accounts/` and syncs again
   (no versions, no migration, no stored source records).
-- Step 9: first time a monthly collection's build and extrapolate to the
-  full one (estimated 1-2 hours or more; replaying the moves is the
-  costly part: consider several threads, indexes built after the bulk
-  load, relaxed SQLite durability during the build).
+- **Step 9 split:** 9a (build tasks) code written, tests pass; not yet
+  committed. 9b (Explorer's Master source) planned in
+  mentes-v1-plan.md, not started.
+  - 9a: MasterBuild.kt; tasks `buildMaster` / `appendMaster`, file
+    passed with `--args` (Git Bash `/g/...` paths accepted). Resumable
+    phases: load, positions, indexes (one covering index ordered by
+    position then stronger player's rating), stats (Aio64-style move
+    totals for positions with 50+ games). Ctrl+C safe; re-run the same
+    command to resume.
+  - Source: the developer's full Lumbra OTB 2400+ collection (.zst),
+    outside the repository; its location is never written here.
+  - Measured: load about 1,600-2,200 games/s (about 10 minutes);
+    resume skip works. Positions, indexes and stats not yet timed.
+  - **Next:** the developer commits 9a, deletes `data/master.sqlite*`
+    (old schema from the first run), reruns buildMaster to the end and
+    reports times and file size; meanwhile Claude writes 9b (read-only
+    MasterDb, Explorer Master source, master game rows, tree reference
+    by duplicate key, silence SLF4J warnings).
 - Explain endpoints without a credit card (hard rule): try Google AI
   Studio's free tier and/or OpenRouter's free models.
 - Maybe: smaller Markdown headings in the Explain pane (the `#` heading
