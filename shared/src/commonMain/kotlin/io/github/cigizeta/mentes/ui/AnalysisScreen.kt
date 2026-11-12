@@ -216,7 +216,22 @@ private fun TreeRow(state: AnalysisState, modifier: Modifier) {
             }
         }
         TextButton(onClick = { state.open(GameTree()) }, contentPadding = COMPACT) { Text("+") }
-        TextButton(onClick = state::closeTree, enabled = trees.canClose, contentPadding = COMPACT) { Text("✕") }
+        var confirmClose by remember { mutableStateOf(false) }
+        TextButton(onClick = { confirmClose = true }, enabled = trees.canClose, contentPadding = COMPACT) { Text("✕") }
+        if (confirmClose) {
+            AlertDialog(
+                onDismissRequest = { confirmClose = false },
+                title = { Text("Close this tree?") },
+                text = { Text("\"${trees.label(trees.currentIndex)}\" and all its variations will be closed.") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        confirmClose = false
+                        state.closeTree()
+                    }) { Text("Close") }
+                },
+                dismissButton = { TextButton(onClick = { confirmClose = false }) { Text("Cancel") } },
+            )
+        }
         TextButton(onClick = { state.settingsOpen = true }, contentPadding = COMPACT) { Text("⚙") }
     }
 }
