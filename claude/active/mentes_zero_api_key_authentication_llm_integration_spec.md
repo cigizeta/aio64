@@ -18,9 +18,21 @@ not. Therefore:
    subscription (OAuth 2.0 + PKCE). Usage is bounded by the plan's limits and by a per-app weekly
    cap the user sets in ChatGPT settings (10% to 100% of the allowance). When the limit is hit,
    requests stop; nothing is billed.
-3. **Local provider.** Unauthenticated local OpenAI-compatible endpoints (e.g. Ollama at
-   `http://127.0.0.1:11434/v1`, `llama.cpp` at `http://127.0.0.1:8080/v1`) for offline, zero-cloud
-   operation. This is a first-class option, not only a fallback, since plan usage is a preview.
+3. **Local provider (desktop only): Ollama.** For offline, zero-cloud operation on desktop. This
+   is a first-class option there, not only a fallback, since plan usage is a preview. Rules:
+   * **Ollama's native protocol only** (`/api/chat`, `/api/tags`), never the OpenAI-compatible
+     protocol. Metered-billing proxies (LiteLLM and similar) present the OpenAI protocol, so this
+     keeps them from plugging in directly. llama.cpp, LM Studio and vLLM are deliberately not
+     supported.
+   * **No credentials, ever:** no key field, no `Authorization` header. This is the real
+     guarantee: a paid API rejects keyless requests, so billing can only happen through a proxy
+     someone deliberately set up with their own key, outside Mentes.
+   * **Local addresses only:** the endpoint must resolve to a loopback or private address
+     (`127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `169.254.0.0/16`, `::1`,
+     `fc00::/7`, `fe80::/10`). Check the resolved address, not the typed text, on every
+     connection, not only when saving. Default: `http://127.0.0.1:11434`.
+   * Open: whether Ollama's own cloud models (reachable through a signed-in local Ollama) are
+     flat-rate or metered; verify before relying on them.
 
 ## 2. Eligibility
 
@@ -171,8 +183,10 @@ step without a rewrite:
   plus a Custom Tab probably works technically, but is not documented as supported. When Android
   becomes a goal, its first step is a minimal on-device sign-in test against a Plus account,
   before building more of the Android app.
-* **Local inference on Android** would mean an OpenAI-compatible server on the local network
-  (needs a cleartext-HTTP exception), not one on the phone.
+* **Android supports the subscription provider only.** Running a local model is a niche, desktop
+  pursuit; on a phone it would mean a server elsewhere on the home network, a cleartext-HTTP
+  exception and address checks. None of that ships on Android: no local provider, no cleartext
+  exception. The `Provider` abstraction stays common; the Ollama provider is desktop-only.
 
 ## 10. Open design questions (for the implementation plan)
 
@@ -183,5 +197,6 @@ step without a rewrite:
    local endpoint URL.
 4. Credential storage: OS credential store (Windows Credential Manager, macOS Keychain, Secret
    Service) via a JVM library, or an encrypted file in the app data directory.
-5. Kotlin shape: a `sealed interface Provider` with `ChatGptPlan` and `LocalOpenAiCompatible`.
+5. Kotlin shape: a `sealed interface Provider` with `ChatGptPlan` and `LocalOllama`
+   (desktop-only).
 6. Removal of any existing API-key handling, with the rationale inlined in the code.
