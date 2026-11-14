@@ -18,21 +18,23 @@ not. Therefore:
    subscription (OAuth 2.0 + PKCE). Usage is bounded by the plan's limits and by a per-app weekly
    cap the user sets in ChatGPT settings (10% to 100% of the allowance). When the limit is hit,
    requests stop; nothing is billed.
-3. **Local provider (desktop only): Ollama.** For offline, zero-cloud operation on desktop. This
-   is a first-class option there, not only a fallback, since plan usage is a preview. Rules:
-   * **Ollama's native protocol only** (`/api/chat`, `/api/tags`), never the OpenAI-compatible
-     protocol. Metered-billing proxies (LiteLLM and similar) present the OpenAI protocol, so this
-     keeps them from plugging in directly. llama.cpp, LM Studio and vLLM are deliberately not
-     supported.
-   * **No credentials, ever:** no key field, no `Authorization` header. This is the real
-     guarantee: a paid API rejects keyless requests, so billing can only happen through a proxy
-     someone deliberately set up with their own key, outside Mentes.
-   * **Local addresses only:** the endpoint must resolve to a loopback or private address
-     (`127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `169.254.0.0/16`, `::1`,
-     `fc00::/7`, `fe80::/10`). Check the resolved address, not the typed text, on every
-     connection, not only when saving. Default: `http://127.0.0.1:11434`.
-   * Open: whether Ollama's own cloud models (reachable through a signed-in local Ollama) are
-     flat-rate or metered; verify before relying on them.
+3. **Local provider (desktop only): a model on this machine.** For offline, zero-cloud operation
+   on desktop. This is a first-class option there, not only a fallback, since plan usage is a
+   preview. Rules:
+   * **OpenAI-compatible protocol** (`/v1/chat/completions`, `/v1/models`), so Ollama,
+     llama.cpp, LM Studio and vLLM all work. The protocol is not a billing barrier and is not
+     treated as one.
+   * **No credentials, ever:** no key field, and no `Authorization` header at all (not even an
+     empty `Bearer`). The user configures their local server not to require a key, which is the
+     default for all of the above. This is the real guarantee: a paid API rejects keyless
+     requests.
+   * **This machine only:** the host is `127.0.0.1` or `localhost`, nothing else, and the
+     address it resolves to must be loopback (`127.0.0.0/8` or `::1`). Check the resolved
+     address on every connection, not only when saving. No home-network or other addresses.
+     Default: `http://127.0.0.1:11434/v1` (Ollama); the port is configurable.
+   * **Stated limit:** a determined user can run a proxy on localhost that forwards to a paid
+     API with their own key. No app can detect that. Mentes offers no route to metered billing;
+     building one is a deliberate act outside Mentes.
 
 ## 2. Eligibility
 
@@ -186,7 +188,7 @@ step without a rewrite:
 * **Android supports the subscription provider only.** Running a local model is a niche, desktop
   pursuit; on a phone it would mean a server elsewhere on the home network, a cleartext-HTTP
   exception and address checks. None of that ships on Android: no local provider, no cleartext
-  exception. The `Provider` abstraction stays common; the Ollama provider is desktop-only.
+  exception. The `Provider` abstraction stays common; the local provider is desktop-only.
 
 ## 10. Open design questions (for the implementation plan)
 
@@ -197,6 +199,6 @@ step without a rewrite:
    local endpoint URL.
 4. Credential storage: OS credential store (Windows Credential Manager, macOS Keychain, Secret
    Service) via a JVM library, or an encrypted file in the app data directory.
-5. Kotlin shape: a `sealed interface Provider` with `ChatGptPlan` and `LocalOllama`
+5. Kotlin shape: a `sealed interface Provider` with `ChatGptPlan` and `LocalMachine`
    (desktop-only).
 6. Removal of any existing API-key handling, with the rationale inlined in the code.
