@@ -59,10 +59,13 @@ resume, read this file, then mentes-v1-design.md.
   recorded in mentes-v1-design.md, "Game rows": Mentes becomes a
   general chess database; your games will be imported like any others.
 - **Resume here (session ended 2026-11-12, all committed and pushed):**
-  nothing in progress. Candidates for next, none chosen:
-  - Explain endpoints without a credit card (hard rule): try Google AI
-    Studio's free tier and/or OpenRouter's free models (configuration
-    only).
+  nothing in progress. Next, chosen by the developer (2026-11-14):
+  - **1. Explain endpoints without a credit card** (hard rule): try
+    Google AI Studio's free tier and/or OpenRouter's free models
+    (configuration only).
+  - **2. Then brainstorm the future of Mentes:** how to make it
+    competitive with SCID-like apps. Discussion first, no plan yet.
+  Other candidates, not chosen:
   - Stockfish download (mentes-v1-design.md, "Engine"): needs its own
     design and plan; low priority while there is no package.
   - Optional: give the "where" column of game rows less width if long
