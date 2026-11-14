@@ -65,8 +65,13 @@ resume, read this file, then mentes-v1-design.md.
     an app given to the world must not be able to financially ruin its
     users. Explain uses Sign in with ChatGPT (plan usage) or a model on
     this machine only (127.0.0.1 or localhost, no key). Spec:
-    mentes_zero_api_key_authentication_llm_integration_spec.md; plan
-    next. Dropped: free-key endpoints (Google AI Studio, OpenRouter),
+    mentes_zero_api_key_authentication_llm_integration_spec.md. Plan
+    drafted: mentes_explain_no_api_keys_plan.md, under review.
+    **Resume here (2026-11-14):** Claude asks the developer the plan's
+    pending decisions 4 to 9, one question at a time (decisions 1 to 3
+    answered, recorded in the plan). Then update the plan and implement
+    after approval. Before step 1: the developer deletes the old
+    `Mentes/ExplainKey` credential manually. Dropped: free-key endpoints (Google AI Studio, OpenRouter),
     since such keys can move to paid billing.
   - **2. Then brainstorm the future of Mentes:** how to make it
     competitive with SCID-like apps. Discussion first, no plan yet.

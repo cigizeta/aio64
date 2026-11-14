@@ -25,6 +25,19 @@ block), but its endpoint becomes one of two providers, and no API key exists any
 
 ## Decisions proposed (confirm or change during review)
 
+Review progress (2026-11-14): the developer reviews these one question at a time.
+
+* Decision 1: **confirmed** (port only).
+* Decision 2: **changed:** no startup deletion code. The developer deletes the old
+  `Mentes/ExplainKey` credential manually; the old `explainBaseUrl` is simply ignored.
+* Decision 3: **changed:** store all tokens in Credential Manager, splitting any token larger
+  than one entry (2560 bytes) across several entries. On rotation, write the new refresh token
+  first so a crash midway never loses it.
+* Decisions 4 to 9: **pending.** Resume by asking decision 4 (ID token: claims only vs full
+  signature check), then 5 to 9, one question at a time.
+
+The text below is the original proposal; update it once all answers are in.
+
 1. **Settings shape.** Replace `explainBaseUrl` with:
    `explainProvider: ExplainProvider` (`None`, `ThisMachine`, `ChatGpt`), `localPort: Int`
    (default 11434), `localModel`, `chatGptModel`, `chatGptHostId`, `chatGptClientId`. The last two
