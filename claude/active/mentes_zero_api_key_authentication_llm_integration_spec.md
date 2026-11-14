@@ -12,8 +12,10 @@ An app given to the world must not be able, even in principle, to financially ru
 use it. A metered API key exposes the user to uncapped pay-as-you-go charges; a subscription does
 not. Therefore:
 
-1. **No metered API keys.** Any existing API-key handling is removed, with this rationale inlined
-   in the code where it is removed.
+1. **No API keys at all, free or metered.** Free-tier keys (Google AI Studio, OpenRouter, ...)
+   are excluded too, since such keys can move to paid billing. Existing API-key handling (the
+   Settings key field, the `Authorization` header in `ChatCompletions`, the stored key in
+   Credential Manager) is removed, with this rationale inlined in the code where it is removed.
 2. **Cloud provider: ChatGPT plan usage.** The user signs in with their existing ChatGPT
    subscription (OAuth 2.0 + PKCE). Usage is bounded by the plan's limits and by a per-app weekly
    cap the user sets in ChatGPT settings (10% to 100% of the allowance). When the limit is hit,

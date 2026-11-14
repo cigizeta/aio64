@@ -60,9 +60,14 @@ resume, read this file, then mentes-v1-design.md.
   general chess database; your games will be imported like any others.
 - **Resume here (session ended 2026-11-12, all committed and pushed):**
   nothing in progress. Next, chosen by the developer (2026-11-14):
-  - **1. Explain endpoints without a credit card** (hard rule): try
-    Google AI Studio's free tier and/or OpenRouter's free models
-    (configuration only).
+  - **1. Explain without API keys** (developer, 2026-11-14, branch
+    `barnaba`): Mentes never accepts an API key, free or metered, since
+    an app given to the world must not be able to financially ruin its
+    users. Explain uses Sign in with ChatGPT (plan usage) or a model on
+    this machine only (127.0.0.1 or localhost, no key). Spec:
+    mentes_zero_api_key_authentication_llm_integration_spec.md; plan
+    next. Dropped: free-key endpoints (Google AI Studio, OpenRouter),
+    since such keys can move to paid billing.
   - **2. Then brainstorm the future of Mentes:** how to make it
     competitive with SCID-like apps. Discussion first, no plan yet.
   Other candidates, not chosen:
