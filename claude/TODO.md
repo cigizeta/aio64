@@ -1,30 +1,128 @@
 # TODO
 
-Build order (developer, 2026-10-05): database, then Stockfish, then
-Lichess, then AI last. The ACP spike only proved AI is feasible; it does
-not move AI earlier.
+Direction (developer, 2026-11-12): v1 is a Windows desktop app with
+trees, live native Stockfish, Explain through any OpenAI-compatible
+endpoint, your synced Lichess and Chess.com games (All Games,
+Explorer), and a master database built from PGN by a Gradle task. To
+resume, read this file, then mentes-v1-design.md.
 
-## Now: Windows move and Android
+## Status (2026-11-12)
 
-- First session on Windows: in Git Bash, run `./gradlew :composeApp:jvmTest`
-  to confirm the build. Set `git config --global core.longpaths true`; keep
-  the clone near the drive root.
-- Settle the five open decisions in mentes-design-summary.md section 11
-  (Android from the start), then plan the module restructure.
+- Design agreed: mentes-v1-design.md (no open points).
+- Plan approved (2026-11-12): mentes-v1-plan.md. Step 0 (clean up)
+  done (2026-11-12): the app shows the board alone. Step 1 (data
+  folder, settings, Credential Manager) done. Step 2 (trees, PGN) done.
+  Step 3 (board column) done; layout revised to board left, tabs and
+  Explain right (mentes-v1-design.md, "Layout"). Step 4 (session
+  restore) done. Step 5 (engine, found-engines list in Settings, depth
+  box, Raise, close confirmation) done. Step 6 (Explain: streaming,
+  Markdown, DeepSeek-style thinking block) done, tested with local
+  Ollama qwen3:8b. Step 7 (account databases,
+  Lichess and Chess.com sync, Settings as an in-window tabbed screen
+  without Save, Explain as the last tab) done. Step 8 split in two:
+  8a (positions by Zobrist hash, All Games list and filters, open a game
+  in a tree) done. 8b (Explorer: Master | Personal, no color
+  distinction, opening names) done and pushed.
+- Version: CalVer YY.MM.N, now 26.11.0 (mentes-v1-design.md, "Version").
+- Database formats: only the current one is known to the code. After a
+  format change, the developer deletes `data/accounts/` and syncs again
+  (no versions, no migration, no stored source records).
+- **Step 9 split:** 9a (build tasks) done and committed. 9b
+  (Explorer's Master source) done.
+  - 9a: MasterBuild.kt; tasks `buildMaster` / `appendMaster`, file
+    passed with `--args` (Git Bash `/g/...` paths accepted). Resumable
+    phases: load, positions, indexes (one covering index ordered by
+    position then stronger player's rating), stats (Aio64-style move
+    totals for positions with 50+ games). Ctrl+C safe; re-run the same
+    command to resume.
+  - Source: the developer's full Lumbra OTB 2400+ collection (.zst),
+    outside the repository; its location is never written here.
+  - Measured (2026-11-12, full build from scratch): 863,787 games, about
+    72 million position rows, 144,455 moves in frequent positions;
+    20:41 in total, stats read about 2 million rows/s (about 35 s);
+    `data/master.sqlite` is 4.9 GB. Load alone measured earlier at
+    1,600-2,200 games/s; resume skip works. Per-phase split of the
+    other phases not recorded.
+  - 9b done (2026-11-12), tests pass and checked in the app: MasterDb
+    (query-only connection, since the file stays in WAL mode), Explorer
+    Master source, master game rows, `openMaster` with tree reference
+    ("master", duplicate key in hex), slf4j-nop at runtime.
+  - Checked: appendMaster with the same file skips everything (by file
+    name; a renamed copy would be reloaded, its games skipped as
+    duplicates).
+- Step 10 (packaging) deferred (developer, 2026-11-12): the master
+  database cannot be shipped. Proposed decisions kept in
+  mentes-v1-plan.md, step 10. So the v1 plan is complete as far as it
+  goes.
+- Done (2026-11-12): game-rows-v1.md (in `done/`), one neutral row in
+  all game lists, your result as a colored square. Long-term direction
+  recorded in mentes-v1-design.md, "Game rows": Mentes becomes a
+  general chess database; your games will be imported like any others.
+- **Resume here (session ended 2026-11-12, all committed and pushed):**
+  nothing in progress. Next, chosen by the developer (2026-11-14):
+  - **1. Explain endpoints without a credit card** (hard rule): try
+    Google AI Studio's free tier and/or OpenRouter's free models
+    (configuration only).
+  - **2. Then brainstorm the future of Mentes:** how to make it
+    competitive with SCID-like apps. Discussion first, no plan yet.
+  Other candidates, not chosen:
+  - Stockfish download (mentes-v1-design.md, "Engine"): needs its own
+    design and plan; low priority while there is no package.
+  - Optional: give the "where" column of game rows less width if long
+    player names are cut too often.
+- Explain pane headings made smaller (2026-11-12): `#` renders as
+  titleMedium.
 
-## AI (last)
+## Earlier status (2026-11-07)
 
-- On Windows, the ACP spike needs re-verifying: `npx` is `npx.cmd` there
-  (fix `ProcessBuilder` in the spike), Node via Volta for Windows, a fresh
-  `claude auth login`.
+- Done on Windows, committed, and carried over: module split (shared,
+  desktopApp, androidApp), chess rules with perft tests, cburnett board,
+  game screen with local move input.
+- Superseded: the Lichess correspondence client (token, ongoing games,
+  playing, seeks).
+- **v1 is analysis only, no database** (roadmap-v1.md, "v1"): board from
+  the initial position, live engine, moves with variations, an Explain
+  button (no chat). No FEN input and no tabs for now. Design in
+  analysis-screen-v1.md.
+- **Next: review v1-plan.md** (draft, 2026-11-07); implement only after
+  approval, step by step.
+- Before designing the database: try En Croissant hands-on.
 
-- Confirm on the claude.ai usage page that the ACP hello counted against
-  the Pro subscription (acp-hello-spike-v1.md), then move that doc to
+## Housekeeping
+
+- Moved (2026-11-12): m1-token-and-games-v1.md to `archived/`
+  (superseded), m2-chess-core-and-board-v1.md and drop-android-v1.md to
   `done/`.
-- Spike: what a client can control through claude-agent-acp -- system
-  prompt, skills, MCP servers, model choice (SDK `setModel`, session config
-  options). Goal: the leanest possible request, per the economy principle in
-  acp-hello-spike-v1.md.
+
+## Later
+
+- Publication (WinGet, Microsoft Store): not soon. Only a compelling,
+  good product gets published (developer, 2026-11-12). Checklist when
+  the time comes: first run works for a newcomer (guides engine and
+  Explain setup), About with license and credits, public privacy
+  policy, uninstall behavior for the data folder, age rating, listing
+  and AI disclosure. Hosting: the Store hosts and signs an MSIX for
+  free; WinGet needs a public download URL (GitHub Releases of a public
+  repository, or a separate public releases-only repository). The name
+  Mentes was free on both on 2026-11-12.
+  Mentes is free, with no income of any kind, and no money is spent on
+  it: no certificate, no paid signing service (developer, 2026-11-12).
+  So the Store's free MSIX signing is the way; a WinGet package of our
+  own would be unsigned.
+
+- All Games: your own rating is now shown, as both players' ratings
+  are in the neutral row (game-rows-v1.md).
+
+- Promotion picker: checked on the analysis board (2026-11-12,
+  underpromotion to a bishop works).
+- Android: dropped from the repository (drop-android-v1.md, 2026-11-12);
+  restore from Git history if a phone version is ever designed.
+
+## Windows build
+
+- Windows build confirmed (2026-10-29, new module layout): `./gradlew
+  :shared:jvmTest` passes in Git Bash. Still set `git config --global core.longpaths true`;
+  keep the clone near the drive root.
 
 ## Build
 
@@ -33,3 +131,6 @@ not move AI earlier.
   Compose Multiplatform 1.12.1 (`Configuration.setVisible(boolean)`,
   `HotReloadUsageType` as attribute value type). Recheck on each Compose
   upgrade; nothing to do on our side.
+- Compose libraries are pinned in `libs.versions.toml` (the `compose.*`
+  accessors are deprecated). Material 3 has its own version (1.9.0):
+  on a Compose upgrade, check which Material 3 it expects.
