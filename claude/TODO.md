@@ -11,7 +11,16 @@ how). Discussion only so far: no design, no plan yet.
   must be revised against R7 (ChatGPT on both platforms, a local
   keyless model on Windows only) before the pending decisions 4 to 9.
 - The SCID brainstorm (item 2 below) is dropped.
-- Next: agree with the developer which part to design first.
+- Desiderata settled (R1 to R18, Non-goals); deferred details are in
+  its "Open questions" (caps, book format, review details, phone
+  depth, legal checks).
+- Workflow (R18): develop on Windows first with the Android code
+  alongside; run on the developer's phone by cable after each
+  milestone. The first milestone must restore the Android module
+  (drop-android-v1.md) and set up the Android SDK.
+- **Next:** Claude asks the developer, one question at a time, which
+  part to design first; then the design, then a plan in `active/`,
+  then implementation after approval.
 
 Former direction (developer, 2026-11-12): v1 is a Windows desktop app with
 trees, live native Stockfish, Explain through any OpenAI-compatible
