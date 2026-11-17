@@ -220,6 +220,21 @@ review without AI (R8).
   developer, who could not verify them in other languages.
 - **Rationale:** nothing ships that the developer cannot verify.
 
+### R18. Develop on Windows first, Android code alongside
+
+- **Requirement:** development happens on Windows first, as it is more
+  convenient, but the Android code is written at the same time, not
+  later. Once a milestone is done on Windows, it is run on the
+  developer's phone, connected by cable (USB debugging); no emulator.
+- **Explanation:** R5 makes the platforms differ only in layout (one
+  exception, R7), so most code is shared and can be exercised on
+  Windows. Some parts exist only on Android and can be checked only on
+  the phone: the ARM Stockfish build, the Android keystore,
+  notifications and background checks (R10), session saving when sent
+  to the background (R15), backup (R12).
+- **Rationale:** convenience of the Windows desktop, without letting
+  Android, the main platform (R1), fall behind.
+
 ## Non-goals
 
 - No master games, no SCID-like database features.
@@ -318,6 +333,10 @@ review without AI (R8).
   inside an app package? Where is the format specified: in Fattorini,
   with Mentes only reading it? Deferred by the developer.
 - Q8. Answered: a new book reaches the app only with a new app release.
+- Q23. R18: the Android module was removed (drop-android-v1.md) and
+  must be restored, with the Android SDK set up on the Windows machine.
+  Answered: the phone check is done after each milestone (developer),
+  not after each feature.
 - Q22. Legal checks (R11), not legal advice, to verify before a
   release: the terms of the Stockfish network files; whether the
   source game collection allows shipping statistics derived from it
