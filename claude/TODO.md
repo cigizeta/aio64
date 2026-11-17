@@ -1,6 +1,19 @@
 # TODO
 
-Direction (developer, 2026-11-12): v1 is a Windows desktop app with
+**Resume here (2026-11-17): the goal of Mentes has changed.** Start
+from mentes-desiderata.md: a free, phone-first (Android, Windows too)
+analysis and game-review app for the developer, AGPL-3.0-only, with
+game review without AI as the research core. It supersedes the v1
+direction below where they disagree (its "What changes from v1" lists
+how). Discussion only so far: no design, no plan yet.
+
+- The Explain plan (mentes_explain_no_api_keys_plan.md) is paused: it
+  must be revised against R7 (ChatGPT on both platforms, a local
+  keyless model on Windows only) before the pending decisions 4 to 9.
+- The SCID brainstorm (item 2 below) is dropped.
+- Next: agree with the developer which part to design first.
+
+Former direction (developer, 2026-11-12): v1 is a Windows desktop app with
 trees, live native Stockfish, Explain through any OpenAI-compatible
 endpoint, your synced Lichess and Chess.com games (All Games,
 Explorer), and a master database built from PGN by a Gradle task. To
@@ -58,7 +71,7 @@ resume, read this file, then mentes-v1-design.md.
   all game lists, your result as a colored square. Long-term direction
   recorded in mentes-v1-design.md, "Game rows": Mentes becomes a
   general chess database; your games will be imported like any others.
-- **Resume here (session ended 2026-11-12, all committed and pushed):**
+- **Superseded on 2026-11-17 (see the top of this file):**
   nothing in progress. Next, chosen by the developer (2026-11-14):
   - **1. Explain without API keys** (developer, 2026-11-14, branch
     `barnaba`): Mentes never accepts an API key, free or metered, since
