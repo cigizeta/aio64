@@ -17,6 +17,10 @@ dependencies {
     implementation(libs.compose.material3)
 }
 
+// The logo lives once, in the repository's assets/ folder; the window loads
+// it from the classpath as its icon.
+sourceSets.main { resources.srcDir(rootProject.layout.projectDirectory.dir("assets")) }
+
 // In development the app keeps its data in the repository's gitignored
 // data/ folder; an installed copy, started without this property, uses
 // %LOCALAPPDATA%\Mentes. Only the run task sets it, never the package.

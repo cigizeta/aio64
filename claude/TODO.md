@@ -1,5 +1,24 @@
 # TODO
 
+**Resume here (2026-11-23): naming and logo.**
+
+- Name decided: Mentes becomes **Aio64** ("aio" is Italian for tutor:
+  Mentes teaches chess with Stockfish, and AI when available); the old
+  MCP server Aio64 becomes **Mcp64**. Rename plan, not yet applied:
+  rename-to-aio64-v1.md. Pending: update the Goal of
+  mentes-desiderata.md to "teaches you chess".
+- Logo: `assets/logo.svg`, a 2x2 board (#E3EAF0 / #7B9CB8) with "64"
+  in deep navy (#1E2B3A), drawn as filled shapes in a Helvetica style
+  (no fonts: Skia drops SVG text). The 6 is centred on the left column,
+  the 4 on the right one. Shape accepted for now.
+- The desktop window uses it as its icon (`desktopApp` adds `assets/`
+  to its resources; Main.kt loads `logo.svg`). The title is still
+  "Mentes".
+- **Next for the logo:** 1. check it at 24 and 48 px; 2. an Android
+  adaptive-icon variant with the "64" inside the central 66% safe zone;
+  3. the `.ico` for the Windows installer (developer runs a converter);
+  4. delete `assets/logo-text.svg` (Arial draft, no longer needed).
+
 **Resume here (2026-11-17): the goal of Mentes has changed.** Start
 from mentes-desiderata.md: a free, phone-first (Android, Windows too)
 analysis and game-review app for the developer, AGPL-3.0-only, with
