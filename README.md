@@ -71,10 +71,22 @@ Aio64 uses calendar versioning, `YY.MM.N`.
 
 ## License
 
-Copyright (C) 2026 Calogero Zarba.
+Copyright (C) 2026 Calogero Zarba
 
-Aio64 is free software: you can redistribute it and/or modify it under the terms of the GNU Affero
-General Public License, version 3, as published by the Free Software Foundation (see `LICENSE`).
+This program is free software: you can redistribute it and/or modify it
+under the terms of the GNU Affero General Public License as published by
+the Free Software Foundation, version 3.
+
+This program is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public
+License for more details: the full text is in `LICENSE`.
+
+As an additional term under section 7(e) of the license, no right is granted to use the name
+"Aio64" or its icon (the `aio64-icon*.svg` files in `assets/`) for a modified version. Forks are
+welcome, under another name and without the icon: the window title and the installer's icon
+included. Unmodified copies of this repository and of its releases may of course keep both.
+
 Stockfish, embedded as a separate program, is under the GNU General Public License, version 3. The
 opening names come from [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings)
 (public domain), and the pieces are the cburnett set by Colin M.L. Burnett (GPLv2 or later).
