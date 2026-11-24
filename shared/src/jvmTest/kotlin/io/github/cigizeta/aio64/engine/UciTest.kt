@@ -47,6 +47,12 @@ class UciTest {
     }
 
     @Test
+    fun goCommand() {
+        assertEquals("go depth 30", Uci.goCommand(30))
+        assertEquals("go infinite", Uci.goCommand(null))
+    }
+
+    @Test
     fun pvToNumberedSan() {
         val start = Position.start()
         assertEquals("1. e4 e5 2. Nf3", Uci.pvSan(start, listOf("e2e4", "e7e5", "g1f3")))

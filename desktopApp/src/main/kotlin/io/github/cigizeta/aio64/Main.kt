@@ -7,8 +7,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.res.loadSvgPainter
-import androidx.compose.ui.unit.Density
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
@@ -25,15 +26,20 @@ import io.github.cigizeta.aio64.games.MasterDb
 import io.github.cigizeta.aio64.games.ResourceOpenings
 import io.github.cigizeta.aio64.games.Sync
 import io.github.cigizeta.aio64.settings.CredentialStore
+import io.github.cigizeta.aio64.settings.EngineOptions
 import io.github.cigizeta.aio64.settings.SessionStore
 import io.github.cigizeta.aio64.settings.Settings
 import io.github.cigizeta.aio64.settings.SettingsStore
 import io.github.cigizeta.aio64.ui.AnalysisState
 import kotlinx.coroutines.delay
+import org.jetbrains.skia.Data
+import org.jetbrains.skia.Surface
+import org.jetbrains.skia.svg.SVGDOM
 import kotlinx.coroutines.flow.collectLatest
 import java.awt.GraphicsEnvironment
 import java.awt.Rectangle
-import kotlin.concurrent.thread
+import java.io.File
+import java.util.concurrent.Executors
 
 fun main() {
     val sessionStore = SessionStore()
@@ -43,7 +49,26 @@ fun main() {
 
     val settingsStore = SettingsStore()
     val secretStore = CredentialStore()
-    val startEngine = { path: String -> EngineProcess.start(path, state::onEngineLines) }
+
+    // The bundled Stockfish: Compose's app resources folder holds it, both
+    // under `run` and in the installed app (see fetchStockfish in the build).
+    val launcher = EngineProcess.launcher {
+        File(System.getProperty("compose.application.resources.dir").orEmpty(), "stockfish.exe")
+    }
+    // One thread starts engines in order, so quick option changes cannot
+    // race: the last options win.
+    val engineStarter = Executors.newSingleThreadExecutor { Thread(it, "engine-start").apply { isDaemon = true } }
+    fun startEngine(options: EngineOptions) {
+        state.engineRestarting()
+        state.engineLines = options.lines
+        engineStarter.execute {
+            try {
+                state.attachEngine(launcher.start(options, state::onEngineLines))
+            } catch (e: EngineException) {
+                state.attachEngine(null, "Engine failed to start: ${e.message}")
+            }
+        }
+    }
 
     // Explain needs a base URL and a model; the key may be absent (local servers).
     fun configureExplain(s: Settings) {
@@ -64,15 +89,7 @@ fun main() {
     state.openings = ResourceOpenings
 
     // The engine starts in the background so the window opens at once.
-    settingsStore.load().enginePath?.let { path ->
-        thread(isDaemon = true, name = "engine-start") {
-            try {
-                state.attachEngine(startEngine(path))
-            } catch (e: EngineException) {
-                state.attachEngine(null, "Engine failed to start: ${e.message} Check it in Settings (⚙).")
-            }
-        }
-    }
+    startEngine(currentSettings.engineOptions())
 
     application {
         val windowState = rememberWindowState(
@@ -107,22 +124,18 @@ fun main() {
             },
             state = windowState,
             title = "Aio64",
-            icon = remember {
-                Thread.currentThread().contextClassLoader.getResourceAsStream("aio64-icon.svg")!!
-                    .use { loadSvgPainter(it, Density(1f)) }
-            },
+            icon = remember { windowIcon() },
         ) {
             App(state, settings = {
             SettingsScreen(
                 settings = settings,
                 hasKey = secretStore.load() != null,
-                startEngine = startEngine,
+                onEngineOptions = { options ->
+                    updateSettings(settings.copy(engine = options))
+                    startEngine(options)
+                },
                 testExplain = { url, model, typedKey ->
                     ChatCompletions(url, model, typedKey ?: secretStore.load()).testConnection()
-                },
-                onEngineChosen = { path, engine ->
-                    updateSettings(settings.copy(enginePath = path))
-                    state.attachEngine(engine)
                 },
                 onExplainChanged = { url, model, newKey ->
                     newKey?.let { secretStore.save(it) }
@@ -146,6 +159,30 @@ fun main() {
             })
         }
     }
+}
+
+/**
+ * The window icon: aio64-icon.svg rendered by Skia (Compose's own renderer,
+ * as iconGen does for the .ico) into a 256-pixel bitmap, which Windows
+ * scales down for the title bar and the taskbar. Replaces the deprecated
+ * loadSvgPainter without adding the Compose resources library.
+ */
+private fun windowIcon(): Painter {
+    val svg = Thread.currentThread().contextClassLoader.getResourceAsStream("aio64-icon.svg")!!
+        .use { it.readBytes().decodeToString() }
+    // The icon is drawn on a 16-unit grid. Its declared size (512) and viewBox
+    // are dropped so one SVG unit is one pixel, and the canvas is scaled by
+    // hand: Skia's own handling of a declared size with a viewBox is unreliable.
+    val root = Regex("""<svg\b[^>]*>""").find(svg)!!
+    val plain = root.value
+        .replace(Regex("""\s(viewBox|width|height)="[^"]*""""), "")
+        .replaceFirst("<svg", """<svg width="16" height="16"""")
+    val dom = SVGDOM(Data.makeFromBytes(svg.replaceRange(root.range, plain).encodeToByteArray()))
+    dom.setContainerSize(16f, 16f)
+    val surface = Surface.makeRasterN32Premul(256, 256)
+    surface.canvas.scale(16f, 16f)
+    dom.render(surface.canvas)
+    return BitmapPainter(surface.makeImageSnapshot().toComposeImageBitmap())
 }
 
 /** The floating bounds; when maximized, the last known ones are kept. */

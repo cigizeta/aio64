@@ -52,8 +52,14 @@ how). Discussion only so far: no design, no plan yet.
   last (layouts, inspired by Chess PGN Master, plus Android-only
   plumbing), run on the phone by cable. Restoring the Android module
   (drop-android-v1.md) is the last milestone, not the first.
+- Done (2026-11-24): Explain per position (explain-per-position-v1.md,
+  in `done/`): the pane shows only the board's move's answer, one
+  request at a time. Also done: drawn tree-row icons and count badge,
+  the window icon rendered with Skia (no deprecated API).
 - **Design order (developer, 2026-11-24):** 1. embedded Stockfish
-  (stockfish-embedded-v1.md, in discussion, phone included), 2.
+  (stockfish-embedded-v1.md, designed, phone included; Windows plan
+  stockfish-embedded-plan-v1.md, approved 2026-11-24, implemented by
+  Claude, awaiting the developer's build and checks), 2.
   removing v1 code (master database etc.), 3. game review (R8). Each:
   design, one question at a time, then a plan in `active/`, then
   implementation after approval.
@@ -134,8 +140,8 @@ resume, read this file, then mentes-v1-design.md.
   - **2. Then brainstorm the future of Aio64:** how to make it
     competitive with SCID-like apps. Discussion first, no plan yet.
   Other candidates, not chosen:
-  - Stockfish download (mentes-v1-design.md, "Engine"): needs its own
-    design and plan; low priority while there is no package.
+  - Stockfish download: superseded (2026-11-24), Stockfish is embedded
+    (stockfish-embedded-v1.md).
   - Optional: give the "where" column of game rows less width if long
     player names are cut too often.
 - Explain pane headings made smaller (2026-11-12): `#` renders as
@@ -194,9 +200,9 @@ resume, read this file, then mentes-v1-design.md.
 
 ## Build
 
-- Address the warning (2026-11-24): `loadSvgPainter(InputStream,
-  Density)` in Main.kt (window icon) is deprecated; Compose asks to
-  migrate to the Compose resources library.
+- Done (2026-11-24): the deprecated `loadSvgPainter` (window icon) is
+  replaced by rendering the SVG with Skia into a 256-pixel bitmap, in
+  Main.kt; no Compose resources library.
 
 - Gradle 10 deprecations (checked 2026-10-05): none in our scripts. Both
   come from the `org.jetbrains.compose.hot-reload` plugin, applied by

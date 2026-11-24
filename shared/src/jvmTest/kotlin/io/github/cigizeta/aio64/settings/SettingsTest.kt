@@ -18,7 +18,7 @@ class SettingsTest {
     fun roundTrip() {
         val dir = tempDir()
         val settings = Settings(
-            enginePath = "C:\\engines\\stockfish.exe",
+            engine = EngineOptions(lines = 5, depth = null, threads = 2, hashMb = 512),
             explainBaseUrl = "https://example.invalid/v1",
             explainModel = "some-model",
             accounts = listOf(Account(Site.Lichess, "alice"), Account(Site.ChessCom, "bob")),
@@ -42,6 +42,33 @@ class SettingsTest {
         val dir = tempDir()
         Files.writeString(dir.resolve("settings.json"), """{"explainModel": "m", "future": 1}""")
         assertEquals(Settings(explainModel = "m"), SettingsStore(dir).load())
+    }
+
+    /** A v1 file named an engine path; the engine is now bundled, so the
+     * path is dropped and the engine options are the defaults. */
+    @Test
+    fun oldEnginePathIsIgnored() {
+        val dir = tempDir()
+        Files.writeString(dir.resolve("settings.json"), """{"enginePath": "C:\\engines\\stockfish.exe"}""")
+        val settings = SettingsStore(dir).load()
+        assertNull(settings.engine)
+        assertEquals(EngineOptions.desktopDefaults(Runtime.getRuntime().availableProcessors()), settings.engineOptions())
+    }
+
+    @Test
+    fun engineOptionsAreBroughtIntoRange() {
+        val wild = EngineOptions(lines = 9, depth = 99, threads = 64, hashMb = 300)
+        assertEquals(EngineOptions(lines = 5, depth = 40, threads = 8, hashMb = 256), wild.normalized(cores = 8))
+        val low = EngineOptions(lines = 0, depth = 5, threads = 0, hashMb = 1)
+        assertEquals(EngineOptions(lines = 1, depth = 20, threads = 1, hashMb = 16), low.normalized(cores = 8))
+        // Infinite stays infinite.
+        assertNull(EngineOptions(3, null, 2, 64).normalized(cores = 8).depth)
+    }
+
+    @Test
+    fun desktopDefaults() {
+        assertEquals(EngineOptions(lines = 3, depth = 30, threads = 4, hashMb = 256), EngineOptions.desktopDefaults(8))
+        assertEquals(1, EngineOptions.desktopDefaults(1).threads)
     }
 
     /** Runs against the real Credential Manager (Windows only), under a

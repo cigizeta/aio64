@@ -9,11 +9,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -33,22 +35,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import io.github.cigizeta.aio64.engine.EngineException
-import io.github.cigizeta.aio64.engine.EngineProcess
 import io.github.cigizeta.aio64.explain.ExplainException
 import io.github.cigizeta.aio64.games.label
 import io.github.cigizeta.aio64.games.title
 import io.github.cigizeta.aio64.settings.Account
+import io.github.cigizeta.aio64.settings.EngineOptions
 import io.github.cigizeta.aio64.settings.Settings
 import io.github.cigizeta.aio64.settings.Site
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.awt.FileDialog
-import java.awt.Frame
 
 private enum class SettingsTab(val title: String) { Engine("Engine"), Explain("Explain"), Accounts("Accounts") }
 
@@ -57,19 +56,18 @@ private const val APPLY_DELAY_MS = 600L
 
 /**
  * Settings, one tab per section. Every change applies at once; there is no
- * Save. Engine: picked from the engines found on this PC ("Other..." is the
- * last resort); clicking one starts it, and a failure keeps the previous
- * one. Explain: OpenAI-compatible base URL, model, API key, applied shortly
- * after typing stops (a typed key replaces the saved one). Accounts: add
- * checks the site; delete is in a danger zone.
+ * Save. Engine: the bundled Stockfish's four options, applied shortly after
+ * the last click (the engine restarts with them). Explain: OpenAI-compatible
+ * base URL, model, API key, applied shortly after typing stops (a typed key
+ * replaces the saved one). Accounts: add checks the site; delete is in a
+ * danger zone.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     settings: Settings,
     hasKey: Boolean,
-    startEngine: (path: String) -> EngineProcess,
-    onEngineChosen: (path: String, engine: EngineProcess) -> Unit,
+    onEngineOptions: (EngineOptions) -> Unit,
     testExplain: suspend (baseUrl: String, model: String, typedKey: String?) -> String,
     onExplainChanged: (baseUrl: String, model: String, newKey: String?) -> Unit,
     accounts: List<Account>,
@@ -82,12 +80,10 @@ fun SettingsScreen(
     // Shown in the main window in place of the analysis screen.
     Box(Modifier.fillMaxSize()) {
         var tab by remember { mutableStateOf(SettingsTab.Engine) }
-        var found by remember { mutableStateOf<List<FoundEngine>?>(null) }
-        var chosen by remember { mutableStateOf(settings.enginePath) }
+        var engine by remember { mutableStateOf(settings.engineOptions()) }
         var baseUrl by remember { mutableStateOf(settings.explainBaseUrl) }
         var model by remember { mutableStateOf(settings.explainModel) }
         var key by remember { mutableStateOf("") }
-        var engineMessage by remember { mutableStateOf<String?>(null) }
         var explainMessage by remember { mutableStateOf<String?>(null) }
         var explainError by remember { mutableStateOf(false) }
         var newSite by remember { mutableStateOf(Site.Lichess) }
@@ -97,15 +93,14 @@ fun SettingsScreen(
         var busy by remember { mutableStateOf(false) }
         val scope = rememberCoroutineScope()
 
-        LaunchedEffect(Unit) {
-            val list = withContext(Dispatchers.IO) { EngineFinder.find() }.toMutableList()
-            // The saved engine stays in the list even if found nowhere else.
-            settings.enginePath?.let { saved ->
-                if (list.none { it.path.equals(saved, ignoreCase = true) }) {
-                    withContext(Dispatchers.IO) { EngineFinder.check(saved) }?.let { list.add(0, it) }
-                }
-            }
-            found = list
+        // Engine options: applied once clicking pauses, only when changed, so
+        // several clicks restart the engine once.
+        var appliedEngine by remember { mutableStateOf(engine) }
+        LaunchedEffect(engine) {
+            if (engine == appliedEngine) return@LaunchedEffect
+            delay(APPLY_DELAY_MS)
+            onEngineOptions(engine)
+            appliedEngine = engine
         }
 
         // Explain fields: applied once typing pauses, only when changed.
@@ -118,33 +113,15 @@ fun SettingsScreen(
             applied = now
         }
 
-        /** Starts the clicked engine; on failure the previous one stays. */
-        fun choose(path: String) {
-            if (path == chosen || busy) return
-            busy = true
-            engineMessage = "Starting..."
-            scope.launch {
-                try {
-                    val engine = withContext(Dispatchers.IO) { startEngine(path) }
-                    onEngineChosen(path, engine)
-                    chosen = path
-                    engineMessage = null
-                } catch (e: EngineException) {
-                    engineMessage = e.message
-                } finally {
-                    busy = false
-                }
-            }
-        }
-
         val muted = MaterialTheme.colorScheme.onSurfaceVariant
         val error = MaterialTheme.colorScheme.error
 
-        /** Back to the analysis; typed but not yet applied Explain fields
-         * are applied first. */
+        /** Back to the analysis; changes not yet applied (Explain fields,
+         * engine options) are applied first. */
         fun back() {
             val now = Triple(baseUrl.trim(), model.trim(), key)
             if (now != applied) onExplainChanged(now.first, now.second, key.ifBlank { null })
+            if (engine != appliedEngine) onEngineOptions(engine)
             onBack()
         }
 
@@ -170,27 +147,7 @@ fun SettingsScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         when (tab) {
-                            SettingsTab.Engine -> EngineTab(
-                                found = found,
-                                chosen = chosen,
-                                message = engineMessage,
-                                busy = busy,
-                                onChoose = ::choose,
-                                onOther = {
-                                    val picked = chooseExe() ?: return@EngineTab
-                                    busy = true
-                                    scope.launch {
-                                        val engine = withContext(Dispatchers.IO) { EngineFinder.check(picked) }
-                                        busy = false
-                                        if (engine == null) {
-                                            engineMessage = "That program did not answer as a UCI chess engine."
-                                        } else {
-                                            found = listOf(engine) + found.orEmpty().filter { it.path != engine.path }
-                                            choose(engine.path)
-                                        }
-                                    }
-                                },
-                            )
+                            SettingsTab.Engine -> EngineTab(engine, onChange = { engine = it.normalized(cpuCores) })
 
                             SettingsTab.Explain -> {
                                 Text(
@@ -331,55 +288,74 @@ fun SettingsScreen(
     }
 }
 
-/** The engine tab: the engines found on this PC, and "Other..." as the
- * last resort. */
+/** The engine tab: which engine, its four options, "Restore defaults". */
 @Composable
-private fun ColumnScope.EngineTab(
-    found: List<FoundEngine>?,
-    chosen: String?,
-    message: String?,
-    busy: Boolean,
-    onChoose: (String) -> Unit,
-    onOther: () -> Unit,
-) {
+private fun ColumnScope.EngineTab(options: EngineOptions, onChange: (EngineOptions) -> Unit) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    when {
-        found == null -> Text("Looking for engines on this PC...", color = muted)
-        found.isEmpty() -> Text(
-            "No engine found. Install Stockfish (in a terminal: winget install Stockfish.Stockfish), then reopen Settings.",
-            color = muted,
+    val defaults = defaultEngineOptions().normalized(cpuCores)
+    Text("Stockfish 19, embedded.", style = MaterialTheme.typography.bodySmall, color = muted)
+    Stepper(
+        label = "Lines",
+        value = options.lines.toString(),
+        canDown = options.lines > EngineOptions.LINES.first,
+        canUp = options.lines < EngineOptions.LINES.last,
+        onDown = { onChange(options.copy(lines = options.lines - 1)) },
+        onUp = { onChange(options.copy(lines = options.lines + 1)) },
+    )
+    val depth = options.depth
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Stepper(
+            label = "Depth",
+            value = depth?.toString() ?: "∞",
+            canDown = depth != null && depth > EngineOptions.DEPTHS.first,
+            canUp = depth != null && depth < EngineOptions.DEPTHS.last,
+            onDown = { if (depth != null) onChange(options.copy(depth = depth - 1)) },
+            onUp = { if (depth != null) onChange(options.copy(depth = depth + 1)) },
         )
-        else -> found.forEach { engine ->
-            Row(
-                Modifier.fillMaxWidth().clickable { onChoose(engine.path) },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RadioButton(selected = chosen == engine.path, onClick = { onChoose(engine.path) })
-                Column(Modifier.weight(1f)) {
-                    Text(engine.name)
-                    Text(
-                        engine.path,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = muted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+        Row(
+            Modifier.padding(start = 16.dp).clickable {
+                onChange(options.copy(depth = if (depth == null) defaults.depth ?: EngineOptions.DEPTHS.last else null))
+            },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(checked = depth == null, onCheckedChange = null)
+            Text("Infinite")
         }
     }
-    OutlinedButton(enabled = !busy, onClick = onOther) { Text("Other...") }
-    message?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+    Stepper(
+        label = "Threads",
+        value = options.threads.toString(),
+        canDown = options.threads > 1,
+        canUp = options.threads < cpuCores,
+        onDown = { onChange(options.copy(threads = options.threads - 1)) },
+        onUp = { onChange(options.copy(threads = options.threads + 1)) },
+    )
+    val hashIndex = EngineOptions.HASH_MB.indexOf(options.hashMb)
+    Stepper(
+        label = "Hash",
+        value = "${options.hashMb} MB",
+        canDown = hashIndex > 0,
+        canUp = hashIndex < EngineOptions.HASH_MB.lastIndex,
+        onDown = { onChange(options.copy(hashMb = EngineOptions.HASH_MB[hashIndex - 1])) },
+        onUp = { onChange(options.copy(hashMb = EngineOptions.HASH_MB[hashIndex + 1])) },
+    )
+    Button(onClick = { onChange(defaults) }) { Text("Restore defaults") }
 }
 
-/** The Windows file picker, for an engine Aio64 did not find by itself.
- * Always starts in the user folder (Windows would otherwise reopen the
- * last folder used, e.g. a hidden winget folder). */
-private fun chooseExe(): String? {
-    val dialog = FileDialog(null as Frame?, "Choose the engine executable", FileDialog.LOAD)
-    dialog.directory = System.getProperty("user.home")
-    dialog.file = "*.exe"
-    dialog.isVisible = true
-    val file = dialog.file ?: return null
-    return java.io.File(dialog.directory, file).absolutePath
+/** One option: label, − value +. */
+@Composable
+private fun Stepper(
+    label: String,
+    value: String,
+    canDown: Boolean,
+    canUp: Boolean,
+    onDown: () -> Unit,
+    onUp: () -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.width(80.dp))
+        TextButton(onClick = onDown, enabled = canDown) { Text("−") }
+        Text(value, Modifier.width(72.dp), textAlign = TextAlign.Center)
+        TextButton(onClick = onUp, enabled = canUp) { Text("+") }
+    }
 }

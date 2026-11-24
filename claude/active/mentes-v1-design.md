@@ -74,6 +74,10 @@ All Games, Explain (always last).
 
 ## Engine
 
+Superseded (2026-11-24) by stockfish-embedded-v1.md: the official
+Stockfish is embedded, with its network; no engine is found, chosen or
+downloaded. The text below is v1 history.
+
 - **Native Stockfish, installed by the user** (e.g. with winget); not
   bundled. Aio64 talks UCI to it as a child process, started by its
   full executable path (set in Settings), never through a shell.
@@ -142,7 +146,8 @@ separate window; "← Back" returns (developer, 2026-11-12). One tab per
 section (Engine, Explain, Accounts). No Save button: every change
 applies at once; text fields shortly after typing stops.
 
-- **Engine:** chosen from a list of the UCI engines Aio64 finds on this
+- **Engine** (superseded 2026-11-24: four engine options instead, see
+  stockfish-embedded-v1.md): chosen from a list of the UCI engines Aio64 finds on this
   PC (PATH, winget's folders, Program Files, Downloads), each shown by
   the name it reports. Only files named like a known engine are
   started, never an arbitrary .exe. "Other..." (the file picker) is a

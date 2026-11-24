@@ -5,10 +5,17 @@ plugins {
     alias(libs.plugins.composeCompiler)
 }
 
-// JNA (Credential Manager) loads native code; Java 25 warns unless allowed,
-// and a future release will refuse.
+// The bundled Stockfish, fetched by the root build; the engine test runs it.
+// A plain string, so the configuration cache can store it.
+val stockfishExe: String =
+    rootProject.layout.buildDirectory.file("stockfish/appResources/windows/stockfish.exe").get().asFile.absolutePath
+
 tasks.withType<Test>().configureEach {
+    // JNA (Credential Manager) loads native code; Java 25 warns unless
+    // allowed, and a future release will refuse.
     jvmArgs("--enable-native-access=ALL-UNNAMED")
+    dependsOn(":fetchStockfish")
+    systemProperty("aio64.stockfish", stockfishExe)
 }
 
 kotlin {

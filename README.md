@@ -7,8 +7,8 @@ Compose Multiplatform.
 
 - **Analysis board** with move trees and variations, PGN import and export, and the session
   restored on the next start.
-- **Live engine:** any UCI engine such as Stockfish, found automatically or chosen in Settings,
-  with a configurable depth.
+- **Live engine:** Stockfish, embedded in the app, ready right after install, offline too. Lines,
+  depth (or infinite), threads and memory are set in Settings.
 - **Explain:** asks a language model about the current position through any OpenAI-compatible
   endpoint, local (such as Ollama) or remote, with streamed Markdown answers.
 - **Your games:** syncs your Lichess and Chess.com games into a local database, listed in
@@ -23,7 +23,9 @@ Compose Multiplatform.
 - Windows, with Git Bash as the shell for the commands below.
 - Java 17 or later on the path, only to start the Gradle wrapper. The build itself runs on
   JDK 25, downloaded automatically when missing.
-- Optionally, a UCI engine (Stockfish) and an OpenAI-compatible endpoint for Explain.
+- Optionally, an OpenAI-compatible endpoint for Explain.
+
+The build downloads the official Stockfish release it embeds (see below), about 80 MB, once.
 
 ## Build and run
 
@@ -51,6 +53,13 @@ Add further games to an existing master database:
 ```bash
 ./gradlew :desktopApp:appendMaster --args="more-games.pgn.zst"
 ```
+
+## Stockfish
+
+Aio64 embeds the official Stockfish 19 binary for Windows, unchanged, with its neural network
+inside. Stockfish is free software under the GNU General Public License version 3; its source is
+at <https://github.com/official-stockfish/Stockfish/tree/sf_19>. The build downloads the release
+file from Stockfish's GitHub releases and checks it against a pinned SHA-256.
 
 ## Credentials
 

@@ -1,6 +1,7 @@
 # Stockfish embedded -- Design
 
-Status: in discussion (started 2026-11-24). Item 1 of the design
+Status: designed (2026-11-24); Windows plan:
+stockfish-embedded-plan-v1.md. Item 1 of the design
 order (then 2: removing v1 code, 3: game review). Requirements: R4 and
 its 2026-11-24 revisions in mentes-desiderata.md. Windows only for now
 (R18), but the phone is designed here too, so that nothing surprises
@@ -50,7 +51,7 @@ Settings > Engine holds four options, with per-platform defaults
 | Option | Meaning | Windows default | Phone default |
 |---|---|---|---|
 | Lines (MultiPV) | how many best moves are shown | 3 | 3 |
-| Depth | when analysis stops; "infinite" allowed | 30 | 22 |
+| Depth | when analysis stops: 20 to 40, or infinite | 30 | 22 |
 | Threads | CPU cores the engine uses | half the cores | 2 |
 | Hash | engine memory | 256 MB | 64 MB |
 

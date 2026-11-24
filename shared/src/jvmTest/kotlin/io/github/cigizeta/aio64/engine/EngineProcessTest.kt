@@ -1,0 +1,56 @@
+package io.github.cigizeta.aio64.engine
+
+import io.github.cigizeta.aio64.chess.START_FEN
+import io.github.cigizeta.aio64.settings.EngineOptions
+import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+
+/**
+ * Runs the real bundled Stockfish, fetched by the build (`fetchStockfish`)
+ * and passed in the `aio64.stockfish` system property. Windows only: the
+ * fetched binary is the Windows one.
+ */
+class EngineProcessTest {
+    private val stockfish: File? = System.getProperty("aio64.stockfish")?.let(::File)
+    private val windows = System.getProperty("os.name").startsWith("Windows")
+
+    @Test
+    fun reachesTheDepthLimitWithTheAskedLines() {
+        if (!windows) return
+        val exe = assertNotNullFile(stockfish)
+        val lines = 2
+        val depth = 20
+        val reached = CountDownLatch(1)
+        var last: List<InfoLine> = emptyList()
+        val engine = EngineProcess.start(exe, EngineOptions(lines, depth, threads = 1, hashMb = 16)) { fen, info ->
+            assertEquals(START_FEN, fen)
+            last = info
+            if (info.size == lines && info.all { it.depth == depth }) reached.countDown()
+        }
+        try {
+            assertTrue(engine.name.startsWith("Stockfish 19"), "engine name: ${engine.name}")
+            engine.analyze(START_FEN)
+            assertTrue(reached.await(60, TimeUnit.SECONDS), "depth $depth with $lines lines not reached; last: $last")
+        } finally {
+            engine.close()
+        }
+    }
+
+    @Test
+    fun missingExecutableGivesAPlainMessage() {
+        val e = assertFailsWith<EngineException> {
+            EngineProcess.start(File("no-such-stockfish.exe"), EngineOptions(3, 20, 1, 16)) { _, _ -> }
+        }
+        assertTrue(e.message!!.contains("reinstall Aio64"))
+    }
+
+    private fun assertNotNullFile(file: File?): File {
+        assertTrue(file != null && file.isFile, "Stockfish not found; run through Gradle (aio64.stockfish = $file)")
+        return file!!
+    }
+}

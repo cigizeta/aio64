@@ -9,6 +9,11 @@ import androidx.compose.ui.Modifier
 
 actual val supportsDrag: Boolean = true
 
+actual val cpuCores: Int = Runtime.getRuntime().availableProcessors()
+
+actual fun defaultEngineOptions(): io.github.cigizeta.aio64.settings.EngineOptions =
+    io.github.cigizeta.aio64.settings.EngineOptions.desktopDefaults(cpuCores)
+
 @Composable
 actual fun VerticalScrollbarFor(state: ScrollState, modifier: Modifier) {
     VerticalScrollbar(rememberScrollbarAdapter(state), modifier)

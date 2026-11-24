@@ -1,5 +1,6 @@
 package io.github.cigizeta.aio64.engine
 
+import io.github.cigizeta.aio64.settings.EngineOptions
 import java.io.BufferedWriter
 import java.io.File
 import java.io.IOException
@@ -7,16 +8,16 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
-class EngineException(message: String) : Exception(message)
-
 /**
- * A UCI engine run as a child process from its executable path (never
- * through a shell). Infinite analysis with three lines. Changing position
- * sends `stop` and waits for `bestmove` before the next `go`, so every
- * `info` line is reported under the FEN it belongs to.
+ * The bundled Stockfish run as a child process from its executable (never
+ * through a shell), with the user's [EngineOptions]: lines, threads, hash,
+ * and `go depth N` or `go infinite`. Changing position sends `stop` and
+ * waits for `bestmove` before the next `go`, so every `info` line is
+ * reported under the FEN it belongs to. Plain JVM code: Android runs it too.
  */
 class EngineProcess private constructor(
     private val process: Process,
+    private val depth: Int?,
     private val onLines: (fen: String, lines: List<InfoLine>) -> Unit,
 ) : Analyzer {
     private val writer: BufferedWriter = process.outputStream.bufferedWriter()
@@ -28,9 +29,13 @@ class EngineProcess private constructor(
     private var searching: String? = null
     private var stopping = false
     private var pending: String? = null
+
+    /** The FEN whose search reached the depth limit by itself: asking for
+     * it again does not search it again. */
+    private var finished: String? = null
     private val current = sortedMapOf<Int, InfoLine>()
 
-    @Volatile override var name: String = "engine"
+    @Volatile override var name: String = "Stockfish"
         private set
 
     init {
@@ -49,6 +54,8 @@ class EngineProcess private constructor(
             line == "uciok" -> uciOk.countDown()
             line == "readyok" -> readyOk.countDown()
             line.startsWith("bestmove") -> synchronized(lock) {
+                // A search that ended without `stop` reached its depth.
+                if (!stopping) finished = searching
                 searching = null
                 stopping = false
                 if (pending != null) startPending()
@@ -80,14 +87,15 @@ class EngineProcess private constructor(
         val fen = pending ?: return
         pending = null
         searching = fen
+        finished = null
         current.clear()
         send("position fen $fen")
-        send("go infinite")
+        send(Uci.goCommand(depth))
     }
 
     override fun analyze(fen: String) {
         synchronized(lock) {
-            if (searching == fen && !stopping) {
+            if ((searching == fen && !stopping) || (searching == null && finished == fen)) {
                 pending = null
                 return
             }
@@ -119,42 +127,44 @@ class EngineProcess private constructor(
     }
 
     companion object {
-        private const val HASH_MB = 64
-
         /**
-         * Starts the engine at [path] and completes the UCI handshake, or
-         * fails with a plain message.
+         * Starts the engine at [executable] with [options] and completes the
+         * UCI handshake, or fails with a plain message.
          */
-        fun start(path: String, onLines: (fen: String, lines: List<InfoLine>) -> Unit): EngineProcess {
-            val file = File(path)
-            if (!file.isFile) throw EngineException("No file at this path.")
-            if (path.endsWith(".zip", ignoreCase = true)) {
-                throw EngineException("This is a zip archive: extract it and choose the .exe inside.")
+        fun start(
+            executable: File,
+            options: EngineOptions,
+            onLines: (fen: String, lines: List<InfoLine>) -> Unit,
+        ): EngineProcess {
+            if (!executable.isFile) {
+                throw EngineException("Stockfish is missing from this installation; reinstall Aio64.")
             }
             val process = try {
-                ProcessBuilder(file.absolutePath).redirectErrorStream(true).start()
+                ProcessBuilder(executable.absolutePath).redirectErrorStream(true).start()
             } catch (e: IOException) {
-                throw EngineException("Could not start it: ${e.message}")
+                throw EngineException("Stockfish could not start: ${e.message}")
             }
-            val engine = EngineProcess(process, onLines)
+            val engine = EngineProcess(process, options.depth, onLines)
             engine.send("uci")
             if (!engine.uciOk.await(5, TimeUnit.SECONDS)) {
                 process.destroy()
-                throw EngineException(
-                    if (process.isAlive) "Not a UCI engine: no answer to \"uci\"." else "It stopped right after starting.",
-                )
+                throw EngineException("Stockfish did not answer.")
             }
-            val threads = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
-            engine.send("setoption name Threads value $threads")
-            engine.send("setoption name Hash value $HASH_MB")
-            engine.send("setoption name MultiPV value 3")
+            engine.send("setoption name Threads value ${options.threads}")
+            engine.send("setoption name Hash value ${options.hashMb}")
+            engine.send("setoption name MultiPV value ${options.lines}")
             engine.send("isready")
             if (!engine.readyOk.await(10, TimeUnit.SECONDS)) {
                 process.destroy()
-                throw EngineException("The engine did not get ready.")
+                throw EngineException("Stockfish did not get ready.")
             }
             engine.send("ucinewgame")
             return engine
+        }
+
+        /** The launcher for an engine at [executable], resolved at each start. */
+        fun launcher(executable: () -> File) = EngineLauncher { options, onLines ->
+            start(executable(), options, onLines)
         }
     }
 }

@@ -5,8 +5,11 @@ import androidx.compose.foundation.background
 import io.github.cigizeta.aio64.VerticalScrollbarFor
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.markdownTypography
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -44,6 +47,7 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import kotlinx.coroutines.CoroutineScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,6 +56,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
@@ -74,10 +81,15 @@ import io.github.cigizeta.aio64.ui.board.Board
 
 private val PADDING = 12.dp
 private val ROW_HEIGHT = 36.dp
-private val ENGINE_HEIGHT = 64.dp
+/** One engine line's height: three lines fit the panel's former 64 dp. */
+private val ENGINE_LINE = 21.dp
 private val GAP = 6.dp
+
+/** The engine panel's height for [lines] lines (at least one, for messages). */
+private fun engineHeight(lines: Int) = ENGINE_LINE * lines.coerceAtLeast(1) + 1.dp
+
 /** Height taken on the left by everything except the board. */
-private val LEFT_RESERVED = PADDING * 2 + ROW_HEIGHT * 2 + ENGINE_HEIGHT + GAP * 3
+private fun leftReserved(lines: Int) = PADDING * 2 + ROW_HEIGHT * 2 + engineHeight(lines) + GAP * 3
 private val RIGHT_MIN = 320.dp
 private val COMPACT = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
 /** Room on the right for a scroll bar. */
@@ -113,7 +125,8 @@ fun AnalysisScreen(state: AnalysisState, modifier: Modifier = Modifier) {
                 true
             },
     ) {
-        val boardSize = minOf(maxHeight - LEFT_RESERVED, maxWidth - RIGHT_MIN - PADDING * 2).coerceAtLeast(200.dp)
+        val boardSize = minOf(maxHeight - leftReserved(state.engineLines), maxWidth - RIGHT_MIN - PADDING * 2)
+            .coerceAtLeast(200.dp)
         Row(Modifier.fillMaxSize()) {
             BoardColumn(state, boardSize, Modifier.width(boardSize + PADDING * 2).fillMaxHeight())
             VerticalDivider()
@@ -150,13 +163,13 @@ private fun BoardColumn(state: AnalysisState, boardSize: Dp, modifier: Modifier)
             onDrag = state::drag,
             modifier = Modifier.size(boardSize),
         )
-        EngineLines(state, Modifier.fillMaxWidth().height(ENGINE_HEIGHT))
+        EngineLines(state, Modifier.fillMaxWidth().height(engineHeight(state.engineLines)))
         Controls(state, Modifier.fillMaxWidth().height(ROW_HEIGHT))
     }
 }
 
-/** Three lines: White-side score and the line in SAN; the depth on the
- * first. Game over or no engine: a one-line message instead. */
+/** The engine's lines (1 to 5, from Settings): White-side score and the
+ * line in SAN. Game over or no engine: a one-line message instead. */
 @Composable
 private fun EngineLines(state: AnalysisState, modifier: Modifier) {
     state.revision
@@ -179,7 +192,7 @@ private fun EngineLines(state: AnalysisState, modifier: Modifier) {
             Text("Analyzing...", style = small, color = muted)
             return@Column
         }
-        result.lines.sortedBy { it.multipv }.take(3).forEach { line ->
+        result.lines.sortedBy { it.multipv }.take(state.engineLines).forEach { line ->
             Row {
                 Text(
                     Uci.whiteScore(line, position.sideToMove),
@@ -210,7 +223,8 @@ private fun TreeRow(state: AnalysisState, modifier: Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) {
             TextButton(onClick = { expanded = true }, contentPadding = COMPACT) {
-                Text("${trees.label(trees.currentIndex)}  ▾ (${trees.list.size})", maxLines = 1)
+                Text("${trees.label(trees.currentIndex)}  ▾", maxLines = 1)
+                CircledCount(trees.list.size, Modifier.padding(start = 8.dp))
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 trees.list.indices.forEach { i ->
@@ -229,9 +243,11 @@ private fun TreeRow(state: AnalysisState, modifier: Modifier) {
                 }
             }
         }
-        TextButton(onClick = { state.open(GameTree()) }, contentPadding = COMPACT) { Text("+") }
+        TextButton(onClick = { state.open(GameTree()) }, contentPadding = COMPACT) { CrossIcon(rotated = false) }
         var confirmClose by remember { mutableStateOf(false) }
-        TextButton(onClick = { confirmClose = true }, enabled = trees.canClose, contentPadding = COMPACT) { Text("✕") }
+        TextButton(onClick = { confirmClose = true }, enabled = trees.canClose, contentPadding = COMPACT) {
+            CrossIcon(rotated = true)
+        }
         if (confirmClose) {
             AlertDialog(
                 onDismissRequest = { confirmClose = false },
@@ -246,7 +262,7 @@ private fun TreeRow(state: AnalysisState, modifier: Modifier) {
                 dismissButton = { TextButton(onClick = { confirmClose = false }) { Text("Cancel") } },
             )
         }
-        TextButton(onClick = { state.settingsOpen = true }, contentPadding = COMPACT) { Text("⚙") }
+        TextButton(onClick = { state.settingsOpen = true }, contentPadding = COMPACT) { GearIcon() }
     }
 }
 
@@ -266,6 +282,66 @@ private fun Controls(state: AnalysisState, modifier: Modifier) {
             // Makes the line through this move the main line.
             Text("Raise", maxLines = 1)
         }
+    }
+}
+
+/** The tree row's "+" (new tree) and, rotated 45°, "×" (close tree): two
+ * equal strokes drawn in the button's color, so both match in size and
+ * weight, and the disabled one greys out with its button. */
+@Composable
+private fun CrossIcon(rotated: Boolean) {
+    val color = LocalContentColor.current
+    Canvas(Modifier.size(16.dp)) {
+        rotate(if (rotated) 45f else 0f) {
+            val stroke = 2.dp.toPx()
+            val c = size.width / 2
+            val half = size.width / 2 * if (rotated) 0.9f else 0.8f
+            drawLine(color, Offset(c - half, c), Offset(c + half, c), stroke, StrokeCap.Round)
+            drawLine(color, Offset(c, c - half), Offset(c, c + half), stroke, StrokeCap.Round)
+        }
+    }
+}
+
+/** The settings gear, drawn like [CrossIcon] (same size, stroke and
+ * color): a ring with eight teeth and a hole in the middle. */
+@Composable
+private fun GearIcon() {
+    val color = LocalContentColor.current
+    Canvas(Modifier.size(16.dp)) {
+        val stroke = 2.dp.toPx()
+        val c = size.width / 2
+        val ring = size.width * 0.3f
+        drawCircle(color, radius = ring, center = Offset(c, c), style = Stroke(stroke))
+        drawCircle(color, radius = size.width * 0.1f, center = Offset(c, c))
+        repeat(8) { i ->
+            rotate(i * 45f) {
+                drawLine(
+                    color,
+                    Offset(c, c - ring),
+                    Offset(c, c - size.width * 0.48f),
+                    strokeWidth = stroke * 1.5f,
+                    cap = StrokeCap.Butt,
+                )
+            }
+        }
+    }
+}
+
+/** How many trees are open, as a number in a filled circle (a badge),
+ * drawn rather than a Unicode circled digit, which depends on the font. */
+@Composable
+private fun CircledCount(count: Int, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .size(20.dp)
+            .background(LocalContentColor.current, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            count.toString(),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.surface,
+        )
     }
 }
 
@@ -379,15 +455,15 @@ private fun FollowBottom(scroll: ScrollState) {
  * left. It stays above the answer.
  */
 @Composable
-private fun ThinkingBlock(state: AnalysisState) {
+private fun ThinkingBlock(answer: ExplainAnswer, arriving: Boolean) {
     var expanded by remember { mutableStateOf(true) }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val line = MaterialTheme.colorScheme.outlineVariant
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        val seconds = state.thinkingSeconds
+        val seconds = answer.thinkingSeconds
         val header = when {
             seconds != null -> "Thought for $seconds second${if (seconds == 1) "" else "s"}"
-            state.explaining -> "Thinking..."
+            arriving -> "Thinking..."
             else -> "Thoughts"
         }
         Text(
@@ -398,7 +474,7 @@ private fun ThinkingBlock(state: AnalysisState) {
         )
         if (expanded) {
             Text(
-                state.explainThinking,
+                answer.thinking,
                 Modifier
                     .drawBehind {
                         drawLine(line, Offset(1.dp.toPx(), 0f), Offset(1.dp.toPx(), size.height), strokeWidth = 2.dp.toPx())
@@ -411,40 +487,56 @@ private fun ThinkingBlock(state: AnalysisState) {
     }
 }
 
-/** The latest explanation: what it is about, progress or failure, and the
- * answer as it streams (selectable, to copy). */
+/** The explanation of the board's move only: an answer belongs to one move
+ * of one tree, and on another move it is not shown (it stays in memory,
+ * and returns with its move). One request runs at a time; its Stop shows
+ * on every move. The answer is selectable, to copy. */
 @Composable
 private fun ExplainPane(state: AnalysisState, scope: CoroutineScope, modifier: Modifier) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val answer = state.answerHere()
+    val running = state.running
+    val runningHere = state.runningHere()
     Column(modifier.padding(PADDING)) {
-        // The pane's own button: Explain starts, Stop cancels while it runs.
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                state.explainTitle ?: "No explanation yet",
+                answer?.title ?: "",
                 style = MaterialTheme.typography.titleSmall,
                 modifier = Modifier.weight(1f),
             )
-            if (state.explaining) {
-                OutlinedButton(onClick = state::stopExplain) { Text("Stop") }
-            } else {
-                Button(onClick = { state.explain(scope) }) { Text("Explain this position") }
-            }
-        }
-        HorizontalDivider(Modifier.padding(vertical = 8.dp))
-        state.explainStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = muted) }
-        if (state.explainText.isEmpty() && state.explainThinking.isEmpty() && state.explainStatus == null) {
-            Text("Press Explain to have the position explained.", color = muted)
-        }
-        val scroll = rememberScrollState()
-        FollowBottom(scroll)
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            SelectionContainer(Modifier.fillMaxSize().padding(end = SCROLLBAR_GAP).verticalScroll(scroll)) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (state.explainThinking.isNotEmpty()) ThinkingBlock(state)
-                    if (state.explainText.isNotEmpty()) Markdown(state.explainText, typography = explainTypography())
+            when {
+                running != null -> OutlinedButton(onClick = state::stopExplain) { Text("Stop") }
+                answer == null -> Button(onClick = { state.explain(scope) }) { Text("Explain this position") }
+                else -> Button(onClick = { state.explain(scope) }, enabled = state.canExplainHere()) {
+                    Text("Explain again")
                 }
             }
-            VerticalScrollbarFor(scroll, Modifier.align(Alignment.CenterEnd).fillMaxHeight())
+        }
+        if (running != null && !runningHere) {
+            Text(
+                "Wait: the answer for ${running.title} is still arriving.",
+                Modifier.padding(top = 4.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = muted,
+            )
+        }
+        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+        // Never asked: the button above says it all.
+        if (answer == null) return@Column
+        answer.status?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = muted) }
+        // A fresh scroll per answer: another move starts at the top.
+        key(answer) {
+            val scroll = rememberScrollState()
+            FollowBottom(scroll)
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                SelectionContainer(Modifier.fillMaxSize().padding(end = SCROLLBAR_GAP).verticalScroll(scroll)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (answer.thinking.isNotEmpty()) ThinkingBlock(answer, arriving = runningHere)
+                        if (answer.text.isNotEmpty()) Markdown(answer.text, typography = explainTypography())
+                    }
+                }
+                VerticalScrollbarFor(scroll, Modifier.align(Alignment.CenterEnd).fillMaxHeight())
+            }
         }
     }
 }

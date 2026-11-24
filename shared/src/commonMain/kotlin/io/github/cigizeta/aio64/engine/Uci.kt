@@ -20,16 +20,36 @@ data class EngineResult(val depth: Int, val lines: List<InfoLine>)
 /** Something that analyzes positions and reports through a callback given
  * at construction. */
 interface Analyzer {
-    /** The name the engine reports, e.g. "Stockfish 17.1". */
+    /** The name the engine reports, e.g. "Stockfish 19". */
     val name: String
 
-    /** Analyzes [fen] until told otherwise; same FEN again is a no-op. */
+    /** Analyzes [fen] until told otherwise, or until the depth limit; the
+     * same FEN again (searching or finished) is a no-op. */
     fun analyze(fen: String)
     fun stop()
     fun close()
 }
 
+class EngineException(message: String) : Exception(message)
+
+/**
+ * Starts the app's engine: the one platform-specific piece of engine code.
+ * Windows starts the bundled stockfish.exe; Android will start the
+ * Stockfish shipped as a native library. Blocking: call off the UI thread.
+ */
+fun interface EngineLauncher {
+    /** Starts the engine with [options], or fails with an [EngineException]
+     * carrying a plain message. */
+    fun start(
+        options: io.github.cigizeta.aio64.settings.EngineOptions,
+        onLines: (fen: String, lines: List<InfoLine>) -> Unit,
+    ): Analyzer
+}
+
 object Uci {
+    /** The `go` command: to a fixed depth, or until stopped when null. */
+    fun goCommand(depth: Int?): String = if (depth == null) "go infinite" else "go depth $depth"
+
     /** The `info` line's PV data, or null for lines without a usable PV,
      * bound scores (lowerbound/upperbound), or `info string`. */
     fun parseInfo(line: String): InfoLine? {

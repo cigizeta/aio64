@@ -88,21 +88,35 @@ class AnalysisState(val trees: Trees = Trees()) {
 
     private var engine: Analyzer? = null
 
-    /** Why there are no engine lines (no engine set, or it failed), or null. */
-    var engineStatus by mutableStateOf<String?>(NO_ENGINE)
+    /** Why there are no engine lines (starting, or it failed), or null. */
+    var engineStatus by mutableStateOf<String?>(STARTING_ENGINE)
         private set
+
+    /** How many lines the engine panel shows (the engine's MultiPV). */
+    var engineLines by mutableStateOf(3)
 
     /** The deepest result seen per FEN; written from the engine's thread. */
     private val results = mutableStateMapOf<String, EngineResult>()
 
     fun resultFor(fen: String): EngineResult? = results[fen]
 
-    /** Replaces the engine (closing the old one); null removes it. */
+    /** Replaces the engine (closing the old one); null removes it, with
+     * [status] saying why. Known results are dropped: they were computed
+     * with the old options (e.g. fewer lines). */
     fun attachEngine(newEngine: Analyzer?, status: String? = null) {
         engine?.close()
         engine = newEngine
+        results.clear()
         engineStatus = if (newEngine == null) status ?: NO_ENGINE else null
         analyzeCurrent()
+    }
+
+    /** Shown while the engine restarts with new options. */
+    fun engineRestarting() {
+        engine?.close()
+        engine = null
+        results.clear()
+        engineStatus = STARTING_ENGINE
     }
 
     fun closeEngine() {
@@ -122,76 +136,90 @@ class AnalysisState(val trees: Trees = Trees()) {
     /** The configured endpoint, or null when Settings has none. */
     var explainer: Explainer? = null
 
-    /** The answer so far (reasoning blocks hidden). */
-    var explainText by mutableStateOf("")
+    /** The answers asked so far, one per move of a tree (by node identity,
+     * not by position), in memory only. Closing a tree drops its answers. */
+    private val answers = mutableStateMapOf<Node, ExplainAnswer>()
+
+    /** The answer for the board's move, or null if it was never asked. */
+    fun answerHere(): ExplainAnswer? {
+        revision
+        return answers[tree.current]
+    }
+
+    /** The one request running (waiting for depth, or streaming), or null:
+     * only one at a time, so a local model or a ChatGPT plan is never
+     * loaded with parallel requests. */
+    var running by mutableStateOf<ExplainAnswer?>(null)
         private set
 
-    /** The model's reasoning, shown above the answer. */
-    var explainThinking by mutableStateOf("")
-        private set
+    /** True when the board shows the move whose request is running. */
+    fun runningHere(): Boolean {
+        revision
+        val r = running ?: return false
+        return answers[tree.current] === r
+    }
 
-    /** How long the model thought, once its answer started; null while
-     * still thinking or when it did not think. */
-    var thinkingSeconds by mutableStateOf<Int?>(null)
-        private set
-
-    /** What the explanation is about, e.g. "Analysis 1, after 1. e4". */
-    var explainTitle by mutableStateOf<String?>(null)
-        private set
-
-    /** Progress or a failure, shown above the answer; null when done. */
-    var explainStatus by mutableStateOf<String?>(null)
-        private set
-
-    var explaining by mutableStateOf(false)
-        private set
+    /** Whether the board's move may be asked (again): never while a request
+     * runs; always without a complete answer (none, stopped, failed);
+     * with one, only once the engine is deeper than when it was asked. */
+    fun canExplainHere(): Boolean {
+        if (running != null) return false
+        val answer = answerHere() ?: return true
+        if (!answer.complete) return true
+        val asked = answer.depth ?: return false
+        val now = results[tree.current.position.fen]?.depth ?: return false
+        return now > asked
+    }
 
     private var explainJob: Job? = null
 
     /**
-     * Explains the board's position: waits until the engine reaches
+     * Explains the board's move: waits until the engine reaches
      * [Explain.MIN_DEPTH] there (or uses a deeper known result), then streams
-     * the answer. Moving away before that depth drops the request, so an
-     * answer is never about another position.
+     * the answer into that move's [ExplainAnswer], wherever the board goes
+     * meanwhile. Moving away before that depth drops the request: the engine
+     * stops analysing a position the board has left.
      */
     fun explain(scope: CoroutineScope) {
-        if (explaining) return
-        val ex = explainer ?: run {
-            explainStatus = "No AI endpoint: set it in Settings (⚙)."
-            return
-        }
+        if (!canExplainHere()) return
         val node = tree.current
         val position = node.position
         val fen = position.fen
         val gameOver = position.legalMoves.isEmpty()
-        if (!gameOver && engine == null) {
-            explainStatus = engineStatus ?: NO_ENGINE
+        val label = trees.label(trees.currentIndex)
+        // The title is the message's first line, which needs no engine result.
+        val title = Explain.message(label, node, "", null).lineSequence().first()
+            .removePrefix("Explain this position (").removeSuffix(").")
+        val answer = ExplainAnswer(title)
+        answers[node] = answer
+        val ex = explainer ?: run {
+            answer.status = "No AI endpoint: set it in Settings (⚙)."
             return
         }
-        val label = trees.label(trees.currentIndex)
+        if (!gameOver && engine == null) {
+            answer.status = engineStatus ?: NO_ENGINE
+            return
+        }
 
+        running = answer
         explainJob = scope.launch {
-            explaining = true
             try {
                 var result: EngineResult? = null
                 if (!gameOver) {
-                    explainStatus = "Waiting for depth ${Explain.MIN_DEPTH}..."
+                    answer.status = "Waiting for depth ${Explain.MIN_DEPTH}..."
                     val (reached, _) = snapshotFlow {
                         revision
-                        results[fen]?.takeIf { it.depth >= Explain.MIN_DEPTH } to (tree.current.position.fen != fen)
+                        results[fen]?.takeIf { it.depth >= Explain.MIN_DEPTH } to (tree.current !== node)
                     }.first { (reached, moved) -> reached != null || moved }
                     if (reached == null) {
-                        explainStatus = "Not sent: the board moved before depth ${Explain.MIN_DEPTH}."
+                        answer.status = "Not sent: the board moved before depth ${Explain.MIN_DEPTH}."
                         return@launch
                     }
                     result = reached
                 }
+                answer.depth = result?.depth
                 val message = Explain.message(label, node, engine?.name ?: "Engine", result)
-                explainTitle = message.lineSequence().first().removePrefix("Explain this position (").removeSuffix(").")
-                explainText = ""
-                explainThinking = ""
-                thinkingSeconds = null
-                explainStatus = "Asking ${ex.model}..."
+                answer.status = "Asking ${ex.model}..."
                 var raw = ""
                 var reasoning = ""
                 var thinkingStart: TimeMark? = null
@@ -200,8 +228,8 @@ class AnalysisState(val trees: Trees = Trees()) {
                 }
                 fun answering() {
                     val start = thinkingStart
-                    if (start != null && thinkingSeconds == null) {
-                        thinkingSeconds = start.elapsedNow().inWholeSeconds.toInt().coerceAtLeast(1)
+                    if (start != null && answer.thinkingSeconds == null) {
+                        answer.thinkingSeconds = start.elapsedNow().inWholeSeconds.toInt().coerceAtLeast(1)
                     }
                 }
                 val finish = ex.stream(
@@ -210,40 +238,47 @@ class AnalysisState(val trees: Trees = Trees()) {
                     onReasoning = { delta ->
                         thinking()
                         reasoning += delta
-                        explainThinking = reasoning
-                        explainStatus = null
+                        answer.thinking = reasoning
+                        answer.status = null
                     },
                     onDelta = { delta ->
                         raw += delta
                         // Some models think inline, in a leading <think> block.
-                        val (inline, answer) = Explain.splitThink(raw)
+                        val (inline, text) = Explain.splitThink(raw)
                         if (inline.isNotEmpty()) {
                             thinking()
-                            explainThinking = inline
+                            answer.thinking = inline
                         }
-                        explainText = answer
-                        if (answer.isNotEmpty()) answering()
-                        if (inline.isNotEmpty() || answer.isNotEmpty()) explainStatus = null
+                        answer.text = text
+                        if (text.isNotEmpty()) answering()
+                        if (inline.isNotEmpty() || text.isNotEmpty()) answer.status = null
                     },
                 )
-                explainStatus = when {
+                answer.status = when {
                     finish == "length" -> "Truncated: the model reached its length limit."
-                    explainText.isBlank() -> "The model returned no text."
+                    answer.text.isBlank() -> "The model returned no text."
                     else -> null
                 }
+                answer.complete = answer.status == null
             } catch (e: ExplainException) {
-                explainStatus = e.message
+                answer.status = e.message
             } catch (e: CancellationException) {
-                explainStatus = "Stopped."
+                answer.status = "Stopped."
                 throw e
             } finally {
-                explaining = false
+                running = null
             }
         }
     }
 
+    /** Stops the one running request, whatever move the board shows. */
     fun stopExplain() {
         explainJob?.cancel()
+    }
+
+    /** Drops the answers of [closed]'s moves. */
+    private fun dropAnswers(closed: GameTree) {
+        answers.keys.filter { rootOf(it) === closed.root }.forEach { answers.remove(it) }
     }
 
     private fun analyzeCurrent() {
@@ -310,7 +345,19 @@ class AnalysisState(val trees: Trees = Trees()) {
     fun promoteToMainLine() { tree.promoteToMainLine(tree.current); changed() }
 
     fun selectTree(index: Int) { trees.select(index); changed() }
-    fun closeTree() { trees.close(trees.currentIndex); changed() }
+    /** Closes the current tree, dropping its answers; a request running
+     * for one of its moves is stopped (no one could ever see it). */
+    fun closeTree() {
+        if (!trees.canClose) return
+        val closed = tree
+        val runningClosed = running?.let { r -> answers.any { (node, a) -> a === r && rootOf(node) === closed.root } } == true
+        if (runningClosed) stopExplain()
+        trees.close(trees.currentIndex)
+        dropAnswers(closed)
+        changed()
+    }
+
+    private fun rootOf(node: Node): Node = generateSequence(node) { it.parent }.last()
 
     fun open(newTree: GameTree) {
         if (trees.open(newTree) == Trees.OpenResult.Full) notice = Trees.FULL_MESSAGE
@@ -374,7 +421,8 @@ class AnalysisState(val trees: Trees = Trees()) {
     }
 
     companion object {
-        const val NO_ENGINE = "No engine: choose Stockfish in Settings (⚙)."
+        const val NO_ENGINE = "No engine."
+        const val STARTING_ENGINE = "Starting the engine..."
 
         /** The site part of a master game's tree reference. */
         const val MASTER_SITE = "master"

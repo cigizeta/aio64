@@ -16,7 +16,7 @@ val iconGen: Configuration = configurations.create("iconGen")
 dependencies {
     implementation(project(":shared"))
     implementation(compose.desktop.currentOs)
-    // The Settings dialog lives here (it needs the Windows file picker).
+    // The Settings screen lives here.
     implementation(libs.compose.material3)
     iconGen(project(":iconGen"))
 }
@@ -39,8 +39,8 @@ val generateIcons = tasks.register<JavaExec>("generateIcons") {
 }
 
 // The icon lives once, in the repository's assets/ folder; the window loads
-// aio64-icon.svg from the classpath as its icon. Its declared size is 512
-// so that Windows only ever scales it down for the taskbar, staying sharp.
+// aio64-icon.svg from the classpath and renders it at 256 pixels (Main.kt),
+// so Windows only ever scales it down for the taskbar, staying sharp.
 sourceSets.main { resources.srcDir(rootProject.layout.projectDirectory.dir("assets")) }
 
 // In development the app keeps its data in the repository's gitignored
@@ -78,6 +78,11 @@ compose.desktop {
             targetFormats(TargetFormat.Deb, TargetFormat.Msi, TargetFormat.Dmg)
             packageName = "Aio64"
             packageVersion = project.version.toString()
+            // The bundled Stockfish (fetchStockfish in the root build), as an app
+            // resource: windows/stockfish.exe lands in the app's resources folder,
+            // found at run time through compose.application.resources.dir, both
+            // under `run` and in the installed app.
+            appResourcesRootDir.set(rootProject.layout.buildDirectory.dir("stockfish/appResources"))
             // jpackage needs an .ico; generateIcons renders it from aio64-icon.svg.
             windows {
                 iconFile.set(iconsDir.map { it.file("aio64.ico") })
@@ -89,3 +94,9 @@ compose.desktop {
 // Every task that packages the app needs the .ico first.
 tasks.matching { it.name == "createDistributable" || it.name.startsWith("package") }
     .configureEach { dependsOn(generateIcons) }
+
+// Every task that runs or packages the app needs the engine first.
+tasks.matching {
+    it.name == "run" || it.name.startsWith("prepareAppResources") ||
+        it.name == "createDistributable" || it.name.startsWith("package")
+}.configureEach { dependsOn(":fetchStockfish") }
