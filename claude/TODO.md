@@ -17,6 +17,18 @@ item 3 of the design order, game review (R8), design first. Embedded Stockfish (
 are done; book expansion waits on its open questions
 (book-expansion-v1.md).**
 
+- Done (2026-11-24): the ⋮ app menu (Paste PGN or FEN, Settings, About;
+  app-menu-about-v1.md), Settings sections in a side column, and Paste
+  PGN or FEN (paste-fen-pgn-v1.md: one game only, legality check,
+  pasted trees named "PGN"/"FEN" at the front, tree menu grouped and
+  sorted, numbers without gaps, renames shown on close).
+- **To do: keyboard shortcuts**, design first. Check what already works,
+  then a short design with the full key list. Candidates: Left and
+  Right to step through moves, Home and End for the start and the end,
+  Up and Down for variations, Ctrl+V to open the paste box, F to flip;
+  where they apply (not while typing in a text field), and whether the
+  ⋮ menu lists them.
+
 - Name decided: Mentes became **Aio64** ("aio" is Italian for tutor:
   Aio64 teaches chess with Stockfish, and AI when available); the old
   MCP server Aio64 became **Mcp64** (done in its repository). Rename
