@@ -207,6 +207,13 @@ resume, read this file, then mentes-v1-design.md.
   So the Store's free MSIX signing is the way; a WinGet package of our
   own would be unsigned.
 
+- Opening PGN files: considered and deliberately not done (developer,
+  2026-11-24). Files can be huge (memory, freezes, hostile input) and
+  invite scope creep (picker, search, import). Outside games come in
+  only through Paste PGN or FEN, one game at a time
+  (paste-fen-pgn-v1.md). Revisit only with new reasons; if ever, a size
+  cap, headers-only scan for a picker, open never import.
+
 - All Games: your own rating is now shown, as both players' ratings
   are in the neutral row (game-rows-v1.md).
 

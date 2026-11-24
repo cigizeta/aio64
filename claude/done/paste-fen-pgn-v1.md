@@ -1,6 +1,7 @@
 # Paste PGN or FEN -- Design
 
-Status: approved (2026-11-24) and implemented by Claude, not yet built.
+Status: approved (2026-11-24), implemented, built and checked by the
+developer.
 Castling and en passant are sanitized for a pasted FEN only; a PGN's
 `FEN` header gets the legality check, not the sanitizing (its moves were
 already read with those rights). Follows the menu item
