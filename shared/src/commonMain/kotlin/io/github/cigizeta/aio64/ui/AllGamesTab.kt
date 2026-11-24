@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -49,6 +51,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.SelectableDates
@@ -309,9 +312,9 @@ private fun OpponentField(
 private const val SUGGESTIONS = 10
 private const val SUGGEST_FROM = 3
 
-private fun GameFilter.activeCount(): Int = listOfNotNull(
-    account, opponent.takeIf { it.isNotBlank() }, playedWhite, outcome, termination, speed, rated, from, to, thematic,
-).size
+private fun GameFilter.activeCount(): Int =
+    listOf(accounts, playedWhite, outcomes, terminations, speeds, rated, thematic).count { it.isNotEmpty() } +
+        listOfNotNull(opponent.takeIf { it.isNotBlank() }, from, to).size
 
 /** The filter controls; each change narrows the list at once. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -323,31 +326,91 @@ private fun Filters(
     onChange: (GameFilter) -> Unit,
 ) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Choice(
-            "Account", filter.account, listOf(null) + accounts.map { it.account },
-            { it?.label ?: "All" },
-        ) { onChange(filter.copy(account = it)) }
-        Choice("Color", filter.playedWhite, listOf(null, true, false), {
-            when (it) { null -> "Any"; true -> "White"; false -> "Black" }
-        }) { onChange(filter.copy(playedWhite = it)) }
-        Choice("Result", filter.outcome, listOf(null) + Outcome.entries, { it?.title ?: "Any" }) {
-            onChange(filter.copy(outcome = it))
+        Checks("Account", accounts.map { it.account }, filter.accounts, { it.label }) { onChange(filter.copy(accounts = it)) }
+        Checks("Color", listOf(true, false), filter.playedWhite, { if (it) "White" else "Black" }) {
+            onChange(filter.copy(playedWhite = it))
         }
-        Choice("Speed", filter.speed, listOf(null) + Speed.entries, { it?.title ?: "Any" }) {
-            onChange(filter.copy(speed = it))
+        Checks("Result", Outcome.entries, filter.outcomes, { it.title }) { onChange(filter.copy(outcomes = it)) }
+        Checks("Speed", Speed.entries, filter.speeds, { it.title }) { onChange(filter.copy(speeds = it)) }
+        Checks("Termination", TERMINATIONS.map { it.first }, filter.terminations, { key ->
+            TERMINATIONS.first { it.first == key }.second
+        }) { onChange(filter.copy(terminations = it)) }
+        Checks("Rated", listOf(true, false), filter.rated, { if (it) "Rated" else "Casual" }) {
+            onChange(filter.copy(rated = it))
         }
-        Choice("Termination", filter.termination, listOf(null) + TERMINATIONS.map { it.first }, { key ->
-            key?.let { k -> TERMINATIONS.first { it.first == k }.second } ?: "Any"
-        }) { onChange(filter.copy(termination = it)) }
-        Choice("Rated", filter.rated, listOf(null, true, false), {
-            when (it) { null -> "Any"; true -> "Rated"; false -> "Casual" }
-        }) { onChange(filter.copy(rated = it)) }
-        Choice("Start", filter.thematic, listOf(null, false, true), {
-            when (it) { null -> "Any"; false -> "Standard"; true -> "Thematic" }
-        }) { onChange(filter.copy(thematic = it)) }
+        Checks("Initial position", listOf(false, true), filter.thematic, { if (it) "Thematic" else "Standard" }) {
+            onChange(filter.copy(thematic = it))
+        }
         DatesChoice(filter.from, filter.to) { from, to -> onChange(filter.copy(from = from, to = to)) }
     }
     OpponentField(filter, suggest, onChange, Modifier.fillMaxWidth())
+}
+
+/**
+ * "Label: summary ▾" (summary "Any" when everything is checked, else the
+ * checked options), opening a list of checkboxes as spreadsheet filters
+ * do. Changes are a draft: OK applies them (the games list reloads once),
+ * Cancel, Escape or a click outside discards them. All, None and Invert
+ * act on the draft; "only" keeps one option alone. OK is disabled while
+ * nothing is checked. [kept] is the filter's set, empty meaning all.
+ */
+@Composable
+private fun <T> Checks(label: String, options: List<T>, kept: Set<T>, text: (T) -> String, onChange: (Set<T>) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val applied = kept.ifEmpty { options.toSet() }
+    val summary = when {
+        applied.containsAll(options) -> "Any"
+        else -> options.filter { it in applied }.joinToString(", ") { text(it) }
+    }
+    Box {
+        TextButton(onClick = { open = true }) {
+            Text("$label: $summary ▾", maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 320.dp))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            // Fresh at each opening (the menu's content leaves composition
+            // when closed): starts from what is applied.
+            var draft by remember { mutableStateOf(applied.filter { it in options }.toSet()) }
+            val muted = MaterialTheme.colorScheme.onSurfaceVariant
+            Row(Modifier.padding(horizontal = 8.dp)) {
+                TextButton(onClick = { draft = options.toSet() }) { Text("All") }
+                TextButton(onClick = { draft = emptySet() }) { Text("None") }
+                TextButton(onClick = { draft = options.toSet() - draft }) { Text("Invert") }
+            }
+            HorizontalDivider()
+            options.forEach { option ->
+                val on = option in draft
+                DropdownMenuItem(
+                    text = { Text(text(option)) },
+                    leadingIcon = { Checkbox(checked = on, onCheckedChange = null) },
+                    trailingIcon = {
+                        Text(
+                            "only",
+                            Modifier.clip(RoundedCornerShape(4.dp)).clickable { draft = setOf(option) }.padding(horizontal = 6.dp, vertical = 2.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = muted,
+                        )
+                    },
+                    onClick = { draft = if (on) draft - option else draft + option },
+                )
+            }
+            HorizontalDivider()
+            Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (draft.isEmpty()) "Nothing selected" else "${draft.size} of ${options.size}",
+                    Modifier.weight(1f).padding(end = 16.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (draft.isEmpty()) MaterialTheme.colorScheme.error else muted,
+                )
+                TextButton(onClick = { open = false }) { Text("Cancel") }
+                TextButton(enabled = draft.isNotEmpty(), onClick = {
+                    open = false
+                    // All checked is stored as empty: no restriction, even
+                    // when options change later (a new account).
+                    onChange(if (draft.containsAll(options)) emptySet() else draft)
+                }) { Text("OK") }
+            }
+        }
+    }
 }
 
 /** The filter's dates as two choices, "From" and "To", each a calendar.
@@ -429,19 +492,3 @@ private fun DayChoice(label: String, day: Long?, allowed: (Long) -> Boolean, onP
 
 private const val DAY_MS = 86_400_000L
 
-/** "Label: value ▾", opening a menu of [options]. */
-@Composable
-private fun <T> Choice(label: String, value: T, options: List<T>, text: (T) -> String, onPick: (T) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        TextButton(onClick = { open = true }) { Text("$label: ${text(value)} ▾") }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            options.forEach { option ->
-                DropdownMenuItem(text = { Text(text(option)) }, onClick = {
-                    open = false
-                    onPick(option)
-                })
-            }
-        }
-    }
-}

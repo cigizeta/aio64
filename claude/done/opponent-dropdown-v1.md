@@ -1,6 +1,7 @@
 # Opponent dropdown -- Design and plan
 
-Status: approved (2026-11-24), implemented by Claude, not yet built.
+Status: done (2026-11-24), checked in the app. Revised after trying it:
+typing only searches, the games list changes only on a pick.
 Changed while implementing: the pick is `opponentSite: Site?` next to
 the existing `opponent` text (set: exact name on that site), rather
 than a separate pair; your own accounts are excluded per site, like

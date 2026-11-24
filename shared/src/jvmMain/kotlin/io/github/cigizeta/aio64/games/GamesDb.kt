@@ -133,11 +133,14 @@ class GamesDb(val file: Path) : AutoCloseable {
     fun games(filter: GameFilter, accounts: List<Account>, offset: Int, limit: Int): List<GameSummary> {
         val where = mutableListOf<String>()
         val args = mutableListOf<Any>()
-        accountsClause(filter.account?.let(::listOf) ?: accounts, where, args)
+        // Checked accounts, among those in Settings.
+        accountsClause(if (filter.accounts.isEmpty()) accounts else accounts.filter { it in filter.accounts }, where, args)
         // The account's side: its username is White's or Black's name.
         val isWhite = "g.white = a.username"
         val isBlack = "g.black = a.username"
-        filter.playedWhite?.let { where += if (it) isWhite else isBlack }
+        // A set of both booleans (or none) is no restriction.
+        fun Set<Boolean>.only(): Boolean? = singleOrNull()
+        filter.playedWhite.only()?.let { where += if (it) isWhite else isBlack }
         val site = filter.opponentSite
         if (site != null && filter.opponent.isNotBlank()) {
             // Picked from the suggestions: that name on that site (names
@@ -150,18 +153,26 @@ class GamesDb(val file: Path) : AutoCloseable {
             val like = "%${filter.opponent.trim()}%"
             args.addAll(listOf(like, like))
         }
-        when (filter.outcome) {
-            Outcome.Won -> where += "(($isWhite AND g.result = '1-0') OR ($isBlack AND g.result = '0-1'))"
-            Outcome.Lost -> where += "(($isWhite AND g.result = '0-1') OR ($isBlack AND g.result = '1-0'))"
-            Outcome.Drawn -> where += "g.result = '1/2-1/2'"
-            null -> {}
+        if (filter.outcomes.isNotEmpty()) {
+            where += filter.outcomes.joinToString(" OR ", "(", ")") {
+                when (it) {
+                    Outcome.Won -> "(($isWhite AND g.result = '1-0') OR ($isBlack AND g.result = '0-1'))"
+                    Outcome.Lost -> "(($isWhite AND g.result = '0-1') OR ($isBlack AND g.result = '1-0'))"
+                    Outcome.Drawn -> "g.result = '1/2-1/2'"
+                }
+            }
         }
-        filter.termination?.let { where += "g.termination = ?"; args += it }
-        filter.speed?.let { where += "g.speed = ?"; args += it.key }
-        filter.rated?.let { where += "g.rated = ?"; args += if (it) 1 else 0 }
+        fun inList(column: String, values: Collection<String>) {
+            if (values.isEmpty()) return
+            where += values.joinToString(", ", "$column IN (", ")") { "?" }
+            args.addAll(values)
+        }
+        inList("g.termination", filter.terminations)
+        inList("g.speed", filter.speeds.map { it.key })
+        filter.rated.only()?.let { where += "g.rated = ?"; args += if (it) 1 else 0 }
         filter.from?.let { where += "g.ended_at >= ?"; args += it }
         filter.to?.let { where += "g.ended_at < ?"; args += it }
-        filter.thematic?.let { where += if (it) "g.initial_fen IS NOT NULL" else "g.initial_fen IS NULL" }
+        filter.thematic.only()?.let { where += if (it) "g.initial_fen IS NOT NULL" else "g.initial_fen IS NULL" }
 
         val sql = buildString {
             append("SELECT $SUMMARY FROM games g JOIN accounts a ON a.id = g.account_id")

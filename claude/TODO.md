@@ -1,8 +1,12 @@
 # TODO
 
 **Resume here (2026-11-24): All Games UX first (developer feedback),
-starting with one games database (one-games-db-v1.md, done), then the
-opponent dropdown. Done meanwhile (developer, 2026-11-24): two-line game
+done: one games database (one-games-db-v1.md), the opponent dropdown
+(opponent-dropdown-v1.md), From and To date pickers (Material 3, local
+time zone, weeks from Monday, no typing mode, Today button), and every
+other filter as a checkbox menu (draft with OK and Cancel; All, None,
+Invert, "only"; filters hold sets, empty meaning any). Next: game review
+(R8), design first; its button is a placeholder in the controls row. Done meanwhile (developer, 2026-11-24): two-line game
 rows, sync status with totals and last sync time, Raise removed (a
 played game's main line is always the moves played), Copy FEN in the
 controls and Copy PGN in the PGN tab (Share later, at the Android

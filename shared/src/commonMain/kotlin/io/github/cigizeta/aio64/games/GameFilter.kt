@@ -48,13 +48,14 @@ val TERMINATIONS: List<Pair<String, String>> = listOf(
 )
 
 /**
- * The All Games filters; each set field narrows the list. Colors and
+ * The All Games filters; each narrows the list. The sets list the values
+ * kept (checked); an empty set means any (all checked). Colors and
  * outcomes are from the account's side (the game's player whose name is the
  * account's username). Dates are epoch milliseconds (moments: the start
  * of a local day), [to] exclusive.
  */
 data class GameFilter(
-    val account: Account? = null,
+    val accounts: Set<Account> = emptySet(),
     /** Part of the opponent's name ("contains", ignoring case); with
      * [opponentSite], the exact name of an opponent picked from the
      * suggestions. */
@@ -63,15 +64,16 @@ data class GameFilter(
      * same name on two sites is usually two people). */
     val opponentSite: Site? = null,
     /** True: the account played White; false: Black. */
-    val playedWhite: Boolean? = null,
-    val outcome: Outcome? = null,
-    val termination: String? = null,
-    val speed: Speed? = null,
-    val rated: Boolean? = null,
+    val playedWhite: Set<Boolean> = emptySet(),
+    val outcomes: Set<Outcome> = emptySet(),
+    val terminations: Set<String> = emptySet(),
+    val speeds: Set<Speed> = emptySet(),
+    /** True: rated; false: casual. */
+    val rated: Set<Boolean> = emptySet(),
     val from: Long? = null,
     val to: Long? = null,
-    /** True: only games from a custom start position. */
-    val thematic: Boolean? = null,
+    /** True: from a custom start position (thematic); false: standard. */
+    val thematic: Set<Boolean> = emptySet(),
 ) {
     val isEmpty: Boolean get() = this == GameFilter()
 }

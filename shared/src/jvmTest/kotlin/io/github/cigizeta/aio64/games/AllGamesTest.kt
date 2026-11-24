@@ -71,11 +71,15 @@ class AllGamesTest {
             fun ids(filter: GameFilter) = db.games(filter, listOf(me), 0, 10).map { it.siteId }
 
             assertEquals(listOf("g3", "g2", "g1"), ids(GameFilter()))
-            assertEquals(listOf("g1"), ids(GameFilter(outcome = Outcome.Won)))
-            assertEquals(listOf("g2"), ids(GameFilter(outcome = Outcome.Lost)))
-            assertEquals(listOf("g2"), ids(GameFilter(playedWhite = false)))
+            assertEquals(listOf("g1"), ids(GameFilter(outcomes = setOf(Outcome.Won))))
+            assertEquals(listOf("g2"), ids(GameFilter(outcomes = setOf(Outcome.Lost))))
+            assertEquals(listOf("g3", "g1"), ids(GameFilter(outcomes = setOf(Outcome.Won, Outcome.Drawn))))
+            assertEquals(listOf("g2"), ids(GameFilter(playedWhite = setOf(false))))
+            // Both colors: no restriction.
+            assertEquals(listOf("g3", "g2", "g1"), ids(GameFilter(playedWhite = setOf(true, false))))
             assertEquals(listOf("g3", "g1"), ids(GameFilter(opponent = "bob")))
-            assertEquals(listOf("g3"), ids(GameFilter(speed = Speed.Rapid)))
+            assertEquals(listOf("g3"), ids(GameFilter(speeds = setOf(Speed.Rapid))))
+            assertEquals(listOf("g3", "g2", "g1"), ids(GameFilter(speeds = setOf(Speed.Rapid, Speed.Blitz))))
             assertEquals(listOf("g2"), ids(GameFilter(from = 1500, to = 2500)))
 
             val loaded = assertNotNull(db.game(me, "g2"))
@@ -153,9 +157,9 @@ class AllGamesTest {
             assertEquals(listOf("g4", "g4", "g3", "g2", "g1"), ids(GameFilter()))
             assertEquals(listOf("g3", "g2"), ids(GameFilter(), offset = 2, limit = 2))
             // The account filter, and each account's own side.
-            assertEquals(listOf("g4", "g2"), ids(GameFilter(account = alt)))
-            assertEquals(listOf("g4", "g3", "g1"), ids(GameFilter(account = me, outcome = Outcome.Won)))
-            assertEquals(listOf("g4", "g2"), ids(GameFilter(account = alt, outcome = Outcome.Lost)))
+            assertEquals(listOf("g4", "g2"), ids(GameFilter(accounts = setOf(alt))))
+            assertEquals(listOf("g4", "g3", "g1"), ids(GameFilter(accounts = setOf(me), outcomes = setOf(Outcome.Won))))
+            assertEquals(listOf("g4", "g2"), ids(GameFilter(accounts = setOf(alt), outcomes = setOf(Outcome.Lost))))
             // Only the accounts in Settings are listed.
             assertEquals(listOf("g4", "g3", "g1"), db.games(GameFilter(), listOf(me), 0, 10).map { it.siteId })
             assertEquals(emptyList(), db.games(GameFilter(), emptyList(), 0, 10))
