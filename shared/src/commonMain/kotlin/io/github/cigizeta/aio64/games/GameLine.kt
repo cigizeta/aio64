@@ -31,7 +31,7 @@ fun GameSummary.toLine(): GameLine {
         black = black,
         blackElo = blackRating,
         result = result,
-        where = "${account.site.title} · ${speed.title}" + if (thematic) " · thematic" else "",
+        where = "${account.site.title} · ${speed.title}",
         mine = when {
             whiteIsYou -> outcomeFor(result, white = true)
             blackIsYou -> outcomeFor(result, white = false)

@@ -112,9 +112,11 @@ fun ExplorerTab(state: AnalysisState, modifier: Modifier) {
                             EXPLORER_GAMES -> "Most recent $shown games reaching this position"
                             else -> "$shown games reaching this position"
                         },
-                        Modifier.padding(top = 12.dp, bottom = 4.dp),
-                        style = MaterialTheme.typography.titleSmall,
+                        Modifier.padding(top = 12.dp, bottom = 6.dp),
+                        // As All Games' count line.
+                        color = muted,
                     )
+                    HorizontalDivider()
                 }
                 when {
                     found == null -> item { Text("Reading...", color = muted) }
