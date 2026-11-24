@@ -7,17 +7,20 @@
   MCP server Aio64 becomes **Mcp64**. Rename plan, not yet applied:
   rename-to-aio64-v1.md. Pending: update the Goal of
   mentes-desiderata.md to "teaches you chess".
-- Logo: `assets/logo.svg`, a 2x2 board (#E3EAF0 / #7B9CB8) with "64"
-  in deep navy (#1E2B3A), drawn as filled shapes in a Helvetica style
-  (no fonts: Skia drops SVG text). The 6 is centred on the left column,
-  the 4 on the right one. Shape accepted for now.
-- The desktop window uses it as its icon (`desktopApp` adds `assets/`
-  to its resources; Main.kt loads `logo.svg`). The title is still
-  "Mentes".
-- **Next for the logo:** 1. check it at 24 and 48 px; 2. an Android
-  adaptive-icon variant with the "64" inside the central 66% safe zone;
-  3. the `.ico` for the Windows installer (developer runs a converter);
-  4. delete `assets/logo-text.svg` (Arial draft, no longer needed).
+- Icon (2026-11-24): new icons designed with Claude.ai, in `assets/`:
+  `aio64-icon-light-theme.svg` and `aio64-icon-dark-theme.svg` (16 px),
+  plus `-512` versions (same drawing, declared size 512). A 2x2 board
+  with a slanted "6" and an accented "4", shapes only (Skia drops SVG
+  text). Light: beige board, near-black 6, brown 4. Dark: charcoal
+  board, cream 6, amber 4.
+- The desktop window uses `aio64-icon-light-theme-512.svg` (Main.kt);
+  tried by the developer, better than the old logo. The old
+  `logo.svg` and `logo-text.svg` go to `design/archived/` (developer
+  moves them). The title is still "Mentes".
+- **Next for the icon:** 1. an Android adaptive-icon variant with the
+  "64" inside the central 66% safe zone; 2. the `.ico` for the Windows
+  installer (developer runs a converter); 3. whether the dark variant
+  is used anywhere (e.g. following the system theme).
 
 **Resume here (2026-11-17): the goal of Mentes has changed.** Start
 from mentes-desiderata.md: a free, phone-first (Android, Windows too)
@@ -176,6 +179,10 @@ resume, read this file, then mentes-v1-design.md.
   keep the clone near the drive root.
 
 ## Build
+
+- Address the warning (2026-11-24): `loadSvgPainter(InputStream,
+  Density)` in Main.kt (window icon) is deprecated; Compose asks to
+  migrate to the Compose resources library.
 
 - Gradle 10 deprecations (checked 2026-10-05): none in our scripts. Both
   come from the `org.jetbrains.compose.hot-reload` plugin, applied by

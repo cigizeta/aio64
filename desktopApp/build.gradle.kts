@@ -17,8 +17,8 @@ dependencies {
     implementation(libs.compose.material3)
 }
 
-// The logo lives once, in the repository's assets/ folder; the window loads
-// it from the classpath as its icon.
+// The icons live once, in the repository's assets/ folder; the window loads
+// aio64-icon-light-theme-512.svg from the classpath as its icon.
 sourceSets.main { resources.srcDir(rootProject.layout.projectDirectory.dir("assets")) }
 
 // In development the app keeps its data in the repository's gitignored
