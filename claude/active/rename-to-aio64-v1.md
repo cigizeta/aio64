@@ -1,6 +1,13 @@
 # Rename: Mentes becomes Aio64, old Aio64 becomes Mcp64
 
-Status: plan, not applied.
+Status (2026-11-24): step B partly done by the developer: the local
+folder is `aio64` and the GitHub remote is `cigizeta/aio64`. Step B in
+code and docs not applied yet. Step A (old Aio64 to Mcp64) lives in
+the other repository; check its state there.
+
+Addition to step B: the Zobrist seed in Zobrist.kt spells "MentesZb".
+It stays, because changing it changes every position hash and
+invalidates the master and account databases; its comment says why.
 
 ## Decision
 

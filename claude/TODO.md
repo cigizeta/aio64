@@ -4,9 +4,19 @@
 
 - Name decided: Mentes becomes **Aio64** ("aio" is Italian for tutor:
   Mentes teaches chess with Stockfish, and AI when available); the old
-  MCP server Aio64 becomes **Mcp64**. Rename plan, not yet applied:
+  MCP server Aio64 becomes **Mcp64**. Rename plan:
   rename-to-aio64-v1.md. Pending: update the Goal of
   mentes-desiderata.md to "teaches you chess".
+- **Rename status (2026-11-24):** the local folder is `aio64` and the
+  GitHub remote is `cigizeta/aio64` (done). Step B in the code and docs
+  is NOT applied: package, Gradle names, data folder, credential
+  target, window title, docs all still say Mentes. A first attempt was
+  reverted before it went further. Resume by applying step B of
+  rename-to-aio64-v1.md, after checking the "Status" line there. Keep
+  the Zobrist seed "MentesZb" in Zobrist.kt unchanged (changing it
+  invalidates every existing database); only its comment changes. The
+  directory moves of `io/github/cigizeta/mentes/` are for the
+  developer (`git mv`).
 - Icon (2026-11-24): new icons designed with Claude.ai, in `assets/`:
   `aio64-icon-light-theme.svg` and `aio64-icon-dark-theme.svg` (16 px),
   plus `-512` versions (same drawing, declared size 512). A 2x2 board
