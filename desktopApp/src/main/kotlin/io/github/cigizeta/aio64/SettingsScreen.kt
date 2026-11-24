@@ -143,142 +143,141 @@ fun SettingsScreen(
                     // content on the right: a column grows downward, where a
                     // tab row would run out of width as sections are added.
                     Row(Modifier.weight(1f).fillMaxWidth()) {
-                    Column(
-                        Modifier.width(160.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        SettingsTab.entries.forEach {
-                            NavigationDrawerItem(
-                                label = { Text(it.title) },
-                                selected = tab == it,
-                                onClick = { tab = it },
-                            )
-                        }
-                    }
-                    VerticalDivider()
-
-                    Column(
-                        Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        when (tab) {
-                            SettingsTab.Engine -> EngineTab(engine, onChange = { engine = it.normalized(cpuCores) })
-
-                            SettingsTab.Explain -> {
-                                Text(
-                                    "A model on this PC, such as Ollama or LM Studio. No API keys.",
-                                    Modifier.padding(bottom = 6.dp),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = muted,
+                        Column(
+                            Modifier.width(160.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            SettingsTab.entries.forEach {
+                                NavigationDrawerItem(
+                                    label = { Text(it.title) },
+                                    selected = tab == it,
+                                    onClick = { tab = it },
                                 )
-                                val refused = baseUrl.isNotBlank() && ChatCompletions.refusal(baseUrl) != null
-                                OutlinedTextField(
-                                    value = baseUrl,
-                                    onValueChange = { baseUrl = it; explainMessage = null },
-                                    label = { Text("Base URL (e.g. http://localhost:11434/v1)") },
-                                    singleLine = true,
-                                    isError = refused,
-                                    supportingText = if (refused) {
-                                        { Text(ChatCompletions.refusal(baseUrl).orEmpty()) }
-                                    } else {
-                                        null
-                                    },
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                                OutlinedTextField(
-                                    value = model,
-                                    onValueChange = { model = it; explainMessage = null },
-                                    label = { Text("Model") },
-                                    singleLine = true,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedButton(
-                                        enabled = baseUrl.isNotBlank() && !refused && !busy,
-                                        onClick = {
-                                            busy = true
-                                            explainMessage = "Testing..."
-                                            explainError = false
-                                            scope.launch {
-                                                try {
-                                                    explainMessage = testExplain(baseUrl.trim(), model.trim())
-                                                } catch (e: ExplainException) {
-                                                    explainMessage = e.message
-                                                    explainError = true
-                                                } finally {
-                                                    busy = false
-                                                }
-                                            }
-                                        },
-                                    ) { Text("Test") }
-                                    explainMessage?.let {
-                                        Text(it, style = MaterialTheme.typography.bodySmall, color = if (explainError) error else muted)
-                                    }
-                                }
                             }
+                        }
+                        VerticalDivider()
 
-                            SettingsTab.Accounts -> {
-                                Text(
-                                    "Max $MAX_ACCOUNTS accounts. Max $MAX_GAMES_PER_ACCOUNT games per account.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = muted,
-                                )
-                                if (accounts.isEmpty()) Text("No accounts yet.", color = muted)
-                                // Each account once, with a red Delete (confirmed: it deletes
-                                // the account's games from this PC).
-                                accounts.forEach { account ->
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(account.label, Modifier.weight(1f))
-                                        OutlinedButton(onClick = { toDelete = account }) { Text("Delete", color = error) }
-                                    }
-                                }
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Site.entries.forEach { site ->
-                                        Row(Modifier.clickable { newSite = site }, verticalAlignment = Alignment.CenterVertically) {
-                                            RadioButton(selected = newSite == site, onClick = { newSite = site })
-                                            Text(site.title)
+                        Column(
+                            Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            when (tab) {
+                                SettingsTab.Engine -> EngineTab(engine, onChange = { engine = it.normalized(cpuCores) })
+
+                                SettingsTab.Explain -> {
+                                    Text(
+                                        "A model on this PC, such as Ollama or LM Studio. No API keys.",
+                                        Modifier.padding(bottom = 6.dp),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = muted,
+                                    )
+                                    val refused = baseUrl.isNotBlank() && ChatCompletions.refusal(baseUrl) != null
+                                    OutlinedTextField(
+                                        value = baseUrl,
+                                        onValueChange = { baseUrl = it; explainMessage = null },
+                                        label = { Text("Base URL (e.g. http://localhost:11434/v1)") },
+                                        singleLine = true,
+                                        isError = refused,
+                                        supportingText = if (refused) {
+                                            { Text(ChatCompletions.refusal(baseUrl).orEmpty()) }
+                                        } else {
+                                            null
+                                        },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                    OutlinedTextField(
+                                        value = model,
+                                        onValueChange = { model = it; explainMessage = null },
+                                        label = { Text("Model") },
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        OutlinedButton(
+                                            enabled = baseUrl.isNotBlank() && !refused && !busy,
+                                            onClick = {
+                                                busy = true
+                                                explainMessage = "Testing..."
+                                                explainError = false
+                                                scope.launch {
+                                                    try {
+                                                        explainMessage = testExplain(baseUrl.trim(), model.trim())
+                                                    } catch (e: ExplainException) {
+                                                        explainMessage = e.message
+                                                        explainError = true
+                                                    } finally {
+                                                        busy = false
+                                                    }
+                                                }
+                                            },
+                                        ) { Text("Test") }
+                                        explainMessage?.let {
+                                            Text(it, style = MaterialTheme.typography.bodySmall, color = if (explainError) error else muted)
                                         }
                                     }
-                                    OutlinedTextField(
-                                        value = newUser,
-                                        onValueChange = { newUser = it; accountMessage = null },
-                                        label = { Text("Username") },
-                                        singleLine = true,
-                                        modifier = Modifier.weight(1f),
+                                }
+
+                                SettingsTab.Accounts -> {
+                                    Text(
+                                        "Max $MAX_ACCOUNTS accounts. Max $MAX_GAMES_PER_ACCOUNT games per account.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = muted,
                                     )
-                                    OutlinedButton(
-                                        enabled = newUser.isNotBlank() && !busy && accounts.size < MAX_ACCOUNTS,
-                                        onClick = {
-                                            val account = Account(newSite, newUser.trim())
-                                            if (accounts.any { it.site == account.site && it.username.equals(account.username, ignoreCase = true) }) {
-                                                accountMessage = "Already in the list."
-                                                return@OutlinedButton
+                                    if (accounts.isEmpty()) Text("No accounts yet.", color = muted)
+                                    // Each account once, with a red Delete (confirmed: it deletes
+                                    // the account's games from this PC).
+                                    accounts.forEach { account ->
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(account.label, Modifier.weight(1f))
+                                            OutlinedButton(onClick = { toDelete = account }) { Text("Delete", color = error) }
+                                        }
+                                    }
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Site.entries.forEach { site ->
+                                            Row(Modifier.clickable { newSite = site }, verticalAlignment = Alignment.CenterVertically) {
+                                                RadioButton(selected = newSite == site, onClick = { newSite = site })
+                                                Text(site.title)
                                             }
-                                            busy = true
-                                            accountMessage = "Checking..."
-                                            scope.launch {
-                                                val problem = withContext(Dispatchers.IO) { checkAccount(account) }
-                                                busy = false
-                                                if (problem == null) {
-                                                    onAddAccount(account)
-                                                    newUser = ""
-                                                    accountMessage = null
-                                                } else {
-                                                    accountMessage = problem
+                                        }
+                                        OutlinedTextField(
+                                            value = newUser,
+                                            onValueChange = { newUser = it; accountMessage = null },
+                                            label = { Text("Username") },
+                                            singleLine = true,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        OutlinedButton(
+                                            enabled = newUser.isNotBlank() && !busy && accounts.size < MAX_ACCOUNTS,
+                                            onClick = {
+                                                val account = Account(newSite, newUser.trim())
+                                                if (accounts.any { it.site == account.site && it.username.equals(account.username, ignoreCase = true) }) {
+                                                    accountMessage = "Already in the list."
+                                                    return@OutlinedButton
                                                 }
-                                            }
-                                        },
-                                    ) { Text("Add") }
+                                                busy = true
+                                                accountMessage = "Checking..."
+                                                scope.launch {
+                                                    val problem = withContext(Dispatchers.IO) { checkAccount(account) }
+                                                    busy = false
+                                                    if (problem == null) {
+                                                        onAddAccount(account)
+                                                        newUser = ""
+                                                        accountMessage = null
+                                                    } else {
+                                                        accountMessage = problem
+                                                    }
+                                                }
+                                            },
+                                        ) { Text("Add") }
+                                    }
+                                    if (accounts.size >= MAX_ACCOUNTS) {
+                                        Text("$MAX_ACCOUNTS accounts: delete one to add another.", style = MaterialTheme.typography.bodySmall, color = muted)
+                                    }
+                                    accountMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = error) }
                                 }
-                                if (accounts.size >= MAX_ACCOUNTS) {
-                                    Text("$MAX_ACCOUNTS accounts: delete one to add another.", style = MaterialTheme.typography.bodySmall, color = muted)
-                                }
-                                accountMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = error) }
                             }
                         }
                     }
-                    }
-
                 }
             }
 
