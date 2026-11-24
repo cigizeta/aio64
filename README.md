@@ -1,4 +1,12 @@
+<div align="center">
+
+<img src="assets/aio64-icon.svg" alt="Aio64's icon: a 2x2 chessboard with a slanted 6 and an accented 4" width="160">
+
+<br>
+
 # Aio64
+
+</div>
 
 **Aio64** is a chess analysis app that teaches you chess ("aio" is Italian for tutor), for the
 Windows desktop, written in Kotlin with Compose Multiplatform.
