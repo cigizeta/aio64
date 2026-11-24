@@ -236,7 +236,9 @@ resume, read this file, then mentes-v1-design.md.
   comments and annotations in PGN (read, written or edited; pasted
   comments are dropped), undo and redo (ambitious for what it gives;
   the confirmations prevent the accidents; Lichess's analysis board has
-  none). Game review shows its verdicts in the app, not as PGN comments.
+  none). Annotations come from game review, never from the user: the
+  user does not type comments or glyphs; game review writes its own
+  (shown in the app only: Copy PGN always strips annotations).
   Still worth doing when publishing becomes real: a first-run welcome
   (accounts, Explain) and errors the user can act on.
 - Opening PGN files: considered and deliberately not done (developer,
