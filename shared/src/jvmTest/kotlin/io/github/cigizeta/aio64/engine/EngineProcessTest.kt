@@ -51,6 +51,6 @@ class EngineProcessTest {
 
     private fun assertNotNullFile(file: File?): File {
         assertTrue(file != null && file.isFile, "Stockfish not found; run through Gradle (aio64.stockfish = $file)")
-        return file!!
+        return file
     }
 }

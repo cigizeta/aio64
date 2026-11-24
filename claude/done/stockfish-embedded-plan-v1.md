@@ -1,8 +1,11 @@
 # Stockfish embedded -- Implementation plan (Windows)
 
-Status: approved (2026-11-24). Steps 0 to 7 implemented by Claude
-(checksum pinned from the developer's first run); step 8, the
-developer's build and checks, pending.
+Status: done (2026-11-24). Steps 0 to 7 implemented by Claude
+(checksum pinned from the developer's first run); step 8 checked by
+the developer: tests pass (the Stockfish test reaches depth 20), the
+app analyses with no engine configured, the installer builds.
+Settings > Engine was simplified after review (no grey defaults, no
+source link; the GPL source offer goes into the future About dialog).
 
 Additions made while implementing: known results are dropped when the
 engine restarts (they had the old options, e.g. fewer lines); a search

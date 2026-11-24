@@ -23,7 +23,7 @@ class ExplorerTest {
     }
 
     @Test
-    fun movesAndGamesFromAPosition() {
+    fun gamesReachingAPosition() {
         val dir = Files.createTempDirectory("aio64-explorer-test")
         val me = Account(Site.Lichess, "me")
         AccountDb(me, dir).use { db ->
@@ -33,17 +33,12 @@ class ExplorerTest {
             // Knights out and back: the start position occurs twice in this game.
             db.storeGame(record("g4", "me", "d", "1-0", 4, "g1f3", "g8f6", "f3g1", "f6g8", "e2e4"))
 
-            val start = Position.start().zobrist
-            val fromStart = db.moveStats(start).associateBy { it.uci }
-            // g4 counts once for each move it played from the start (g1f3 and e2e4).
-            assertEquals(MoveStat("e2e4", 2, 1, 1), fromStart["e2e4"])
-            assertEquals(MoveStat("g1f3", 1, 0, 0), fromStart["g1f3"])
+            // The start position occurs twice in g4, but g4 is listed once.
+            assertEquals(listOf("g4", "g3", "g2", "g1"), db.gamesAt(Position.start().zobrist, 10).map { it.game.siteId })
+            // The limit keeps the newest.
+            assertEquals(listOf("g4", "g3"), db.gamesAt(Position.start().zobrist, 2).map { it.game.siteId })
 
             val afterE4 = after("e2e4").zobrist
-            val replies = db.moveStats(afterE4).associateBy { it.uci }
-            assertEquals(MoveStat("e7e5", 1, 1, 0), replies["e7e5"])
-            assertEquals(MoveStat("c7c5", 0, 0, 1), replies["c7c5"])
-
             // Games reaching 1. e4, newest first, each once, at its first ply
             // there. g4 reaches it by transposition, at its last ply.
             val at = db.gamesAt(afterE4, 10)

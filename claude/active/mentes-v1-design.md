@@ -212,6 +212,10 @@ neutral row rather than one per source.
 
 ## Master database
 
+Superseded (2026-11-24) by master-book-v1.md: the master database, its
+build tasks and master games are removed; the Explorer's Book source
+reads an engine book instead. The text below is v1 history.
+
 - **Every game kept, indexed at every ply**: the Explorer works at any
   position, and any game can be listed and opened. Estimated 3-4 GB
   and about an hour to build for a collection of about 864k games.

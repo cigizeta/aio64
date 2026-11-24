@@ -57,10 +57,13 @@ how). Discussion only so far: no design, no plan yet.
   request at a time. Also done: drawn tree-row icons and count badge,
   the window icon rendered with Skia (no deprecated API).
 - **Design order (developer, 2026-11-24):** 1. embedded Stockfish
-  (stockfish-embedded-v1.md, designed, phone included; Windows plan
-  stockfish-embedded-plan-v1.md, approved 2026-11-24, implemented by
-  Claude, awaiting the developer's build and checks), 2.
-  removing v1 code (master database etc.), 3. game review (R8). Each:
+  (stockfish-embedded-v1.md and stockfish-embedded-plan-v1.md: Windows
+  done 2026-11-24; the phone part waits for the Android milestone), 2.
+  the master book replacing v1's master database (master-book-v1.md,
+  designed: an engine book over Lichess's CC0 openings, Explorer source
+  "Book"; plan master-book-plan-v1.md, approved, steps 1 to 7 and 9
+  implemented by Claude, step 8 (first book, pin, checks) pending;
+  expansion in discussion, book-expansion-v1.md), 3. game review (R8). Each:
   design, one question at a time, then a plan in `active/`, then
   implementation after approval.
 
@@ -91,7 +94,8 @@ resume, read this file, then mentes-v1-design.md.
 - Database formats: only the current one is known to the code. After a
   format change, the developer deletes `data/accounts/` and syncs again
   (no versions, no migration, no stored source records).
-- **Step 9 split:** 9a (build tasks) done and committed. 9b
+- **Step 9 split** (superseded 2026-11-24: the master database is
+  removed, replaced by the engine book, master-book-v1.md): 9a (build tasks) done and committed. 9b
   (Explorer's Master source) done.
   - 9a: MasterBuild.kt; tasks `buildMaster` / `appendMaster`, file
     passed with `--args` (Git Bash `/g/...` paths accepted). Resumable

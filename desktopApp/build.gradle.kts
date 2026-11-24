@@ -51,20 +51,22 @@ tasks.withType<JavaExec>().configureEach {
     if (name == "run") systemProperty("aio64.dataDir", devDataDir)
 }
 
-// The master database, built offline while the app is closed. Resumable:
-// running the same command again continues where it stopped. Files are
-// given on the command line, e.g.
-//   ./gradlew :desktopApp:buildMaster --args="games.pgn.zst"
-// (the task appends the mode, build or append, after them).
-listOf("buildMaster" to "build", "appendMaster" to "append").forEach { (taskName, mode) ->
-    tasks.register<JavaExec>(taskName) {
-        group = "aio64"
-        description = "${mode.replaceFirstChar { it.uppercase() }} the master database from PGN files (resumable)."
-        classpath = sourceSets["main"].runtimeClasspath
-        mainClass = "io.github.cigizeta.aio64.games.MasterBuildKt"
-        systemProperty("aio64.dataDir", devDataDir)
-        jvmArgs("--enable-native-access=ALL-UNNAMED", "-Xmx2g")
-        argumentProviders += CommandLineArgumentProvider { listOf(mode) }
+// A release always carries the engine book: packaging fails without it (a plain
+// build or `run` without the book folder still works, without the Book source).
+// A plain string, so the configuration cache can store it.
+val embeddedBook: String =
+    project(":shared").layout.buildDirectory.file("generated/book/book/aio64-book.bin").get().asFile.absolutePath
+val requireBook = tasks.register("requireBook") {
+    description = "Fails unless the pinned engine book is embedded."
+    dependsOn(":shared:copyBook")
+    val book = embeddedBook
+    doLast {
+        if (!File(book).isFile) {
+            throw GradleException(
+                "A release needs the engine book: set aio64.bookDir in local.properties and pin " +
+                    "aio64.book.version / aio64.book.sha256 in gradle.properties.",
+            )
+        }
     }
 }
 
@@ -91,9 +93,9 @@ compose.desktop {
     }
 }
 
-// Every task that packages the app needs the .ico first.
+// Every task that packages the app needs the .ico and the engine book first.
 tasks.matching { it.name == "createDistributable" || it.name.startsWith("package") }
-    .configureEach { dependsOn(generateIcons) }
+    .configureEach { dependsOn(generateIcons, requireBook) }
 
 // Every task that runs or packages the app needs the engine first.
 tasks.matching {

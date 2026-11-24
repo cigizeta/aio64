@@ -52,6 +52,16 @@ review without AI (R8).
   read locally; no master games are stored or shown.
 - **Rationale:** using the Lichess API as the source of master opening
   statistics would not be ethical, so the data must ship with the app.
+- **Revised 2026-11-24 (developer):** Aio64 generates its master book
+  itself, with a build-time tool reworked from v1's MasterBuild (the
+  book is not a Fattorini feature: Fattorini needs no book for CCRL or
+  TCEC). Licensing comes first: the source games must allow shipping
+  derived statistics in an AGPL app, commercial redistribution by
+  others included. **Lumbra's Gigabase is ruled out** (its terms are
+  non-commercial, CC BY-NC or BY-NC-SA, contradicting each other, and
+  would clash with AGPL). Chosen instead (2026-11-24): an engine book,
+  Stockfish 19's evaluations of the positions in Lichess's CC0
+  chess-openings files; no game data at all. Details: master-book-v1.md.
 
 ### R4. Stockfish lite embedded in the release
 
@@ -217,10 +227,13 @@ review without AI (R8).
 ### R16. Distribution without spending
 
 - **Requirement:** the phone app goes to the Play Store; the Windows app
-  goes to the Microsoft Store when ready. These stores are the only
-  distribution channels (2026-11-24): they host the package, with the
-  embedded Stockfish network (R4), for free. No WinGet, no downloads
-  from GitHub releases. No money is spent, except the
+  goes to the Microsoft Store when ready. These stores are the
+  eventual distribution channels: they host the package, with the
+  embedded Stockfish network (R4), for free. No WinGet. Revised
+  2026-11-24 (developer): the first releases are not in the stores;
+  they are published on this repository's GitHub Releases, as
+  Fattorini's are (free for a public repository), built on the
+  developer's machine. No money is spent, except the
   Play Store developer registration if it is unavoidable.
 - **Explanation:** the Play Store charges a one-time developer
   registration fee. Microsoft has reportedly made registration free for

@@ -42,19 +42,6 @@ fun GameSummary.toLine(): GameLine {
     )
 }
 
-fun MasterGame.toLine(): GameLine = GameLine(
-    date = pgnDate(date),
-    white = white,
-    whiteElo = whiteElo,
-    black = black,
-    blackElo = blackElo,
-    result = result,
-    where = event.orEmpty(),
-    mine = null,
-    whiteIsYou = false,
-    blackIsYou = false,
-)
-
 /** The result for the side that played [white] (true) or Black; null
  * for an unfinished game. */
 fun outcomeFor(result: String, white: Boolean): Outcome? = when (result) {

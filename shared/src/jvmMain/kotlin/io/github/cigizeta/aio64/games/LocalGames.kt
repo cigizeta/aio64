@@ -6,9 +6,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.nio.file.Path
 
-/** How many games reaching a position the Explorer lists. */
-private const val EXPLORER_GAMES = 50
-
 /**
  * The account databases in the data folder's accounts/, for the accounts
  * in Settings (read through [accounts] each time, so changes in Settings
@@ -54,23 +51,11 @@ class LocalGames(
         AccountDb(account, dir).use { it.game(siteId) }
     }
 
-    override suspend fun explore(hash: Long): ExplorerResult = withContext(Dispatchers.IO) {
-        val moves = linkedMapOf<String, MoveStat>()
-        val games = mutableListOf<GameAt>()
-        for (account in accounts()) {
-            AccountDb(account, dir).use { db ->
-                for (m in db.moveStats(hash)) {
-                    val known = moves[m.uci]
-                    moves[m.uci] = if (known == null) m else
-                        MoveStat(m.uci, known.whiteWins + m.whiteWins, known.draws + m.draws, known.blackWins + m.blackWins)
-                }
-                games += db.gamesAt(hash, EXPLORER_GAMES)
-            }
-        }
-        ExplorerResult(
-            moves.values.sortedByDescending { it.games },
-            games.sortedByDescending { it.game.endedAt }.take(EXPLORER_GAMES),
-        )
+    override suspend fun gamesAt(hash: Long, limit: Int): List<GameAt> = withContext(Dispatchers.IO) {
+        accounts()
+            .flatMap { account -> AccountDb(account, dir).use { it.gamesAt(hash, limit) } }
+            .sortedByDescending { it.game.endedAt }
+            .take(limit)
     }
 
     /** Deletes an account's database (for the Settings danger zone). */

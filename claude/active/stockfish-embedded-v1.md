@@ -1,7 +1,8 @@
 # Stockfish embedded -- Design
 
-Status: designed (2026-11-24); Windows plan:
-stockfish-embedded-plan-v1.md. Item 1 of the design
+Status: Windows part done (2026-11-24), see
+stockfish-embedded-plan-v1.md. The phone part below is for the Android
+milestone. Item 1 of the design
 order (then 2: removing v1 code, 3: game review). Requirements: R4 and
 its 2026-11-24 revisions in mentes-desiderata.md. Windows only for now
 (R18), but the phone is designed here too, so that nothing surprises
@@ -16,10 +17,11 @@ the facts in "Verified" settled it. Only the outcome is kept here.
 - **One engine:** official Stockfish only. No custom engines, on
   Windows either; the found-engines list in Settings goes. No third
   parties (no Lichess builds or patches).
-- **Distribution through the stores only (developer, 2026-11-24):**
-  the Play Store and the Microsoft Store (R16). They host the package
-  for free, so the network can be embedded: no download from any
-  repository, no hosting, nobody's bandwidth quota used.
+- **Distribution (developer, 2026-11-24):** eventually the Play Store
+  and the Microsoft Store (R16); the first releases on this
+  repository's GitHub Releases (revised the same day). Both host the
+  package for free, so the network can be embedded: nothing is
+  downloaded by the app, and nobody's bandwidth quota is used.
 - **The official release binaries, as they are (developer,
   2026-11-24):** no build from source, in development or release. A
   Gradle task downloads the pinned Stockfish release file, checks it
@@ -40,8 +42,10 @@ the facts in "Verified" settled it. Only the outcome is kept here.
 - **License:** Stockfish is GPLv3. Aio64 offers the matching source by
   pointing to the pinned tag on Stockfish's GitHub, in About and in the
   README (compatible with AGPL-3.0-only, R11).
-- **Release builds** run only in GitHub Actions, never on the
-  developer's machine.
+- **Release builds** run on the developer's machine, as in Fattorini
+  (revised 2026-11-24, master-book-v1.md; GitHub Actions is not used).
+  Pinning keeps them reproducible: the Stockfish release file is
+  checked against its SHA-256.
 
 ## Engine options (developer, 2026-11-24)
 

@@ -22,7 +22,7 @@ import io.github.cigizeta.aio64.engine.EngineException
 import io.github.cigizeta.aio64.engine.EngineProcess
 import io.github.cigizeta.aio64.explain.ChatCompletions
 import io.github.cigizeta.aio64.games.LocalGames
-import io.github.cigizeta.aio64.games.MasterDb
+import io.github.cigizeta.aio64.book.ResourceBook
 import io.github.cigizeta.aio64.games.ResourceOpenings
 import io.github.cigizeta.aio64.games.Sync
 import io.github.cigizeta.aio64.settings.CredentialStore
@@ -85,7 +85,7 @@ fun main() {
     var currentSettings = settingsStore.load()
     val localGames = LocalGames(accounts = { currentSettings.accounts })
     state.games = localGames
-    state.master = MasterDb()
+    state.book = ResourceBook.service
     state.openings = ResourceOpenings
 
     // The engine starts in the background so the window opens at once.

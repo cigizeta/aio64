@@ -21,20 +21,14 @@ interface GamesService {
     /** The stored game, to open in a tree; null if it is gone. */
     suspend fun game(account: Account, siteId: String): GameRecord?
 
-    /** What the accounts' games played from the position with [hash]
-     * (see Position.zobrist), both colors together. */
-    suspend fun explore(hash: Long): ExplorerResult
-}
-
-/** One move played from a position, with the games' results. */
-data class MoveStat(val uci: String, val whiteWins: Int, val draws: Int, val blackWins: Int) {
-    val games: Int get() = whiteWins + draws + blackWins
+    /** The [limit] most recent games, across accounts, that reached the
+     * position with [hash] (see Position.zobrist), newest first. Exact: the
+     * newest [limit] overall are among each account's newest [limit]. */
+    suspend fun gamesAt(hash: Long, limit: Int): List<GameAt>
 }
 
 /** A game that reached a position, at [ply]. */
 data class GameAt(val game: GameSummary, val ply: Int)
-
-data class ExplorerResult(val moves: List<MoveStat>, val games: List<GameAt>)
 
 /** Opening names by position. */
 interface OpeningBook {

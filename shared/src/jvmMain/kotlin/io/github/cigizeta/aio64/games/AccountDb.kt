@@ -180,27 +180,6 @@ class AccountDb(val account: Account, dir: Path) : AutoCloseable {
         }
     }
 
-    /** Moves played from the position [hash], counted once per game. */
-    fun moveStats(hash: Long): List<MoveStat> = conn.prepareStatement(
-        """
-        SELECT p.next, g.result, COUNT(DISTINCT g.id)
-        FROM positions p JOIN games g ON g.id = p.game_id
-        WHERE p.hash = ? AND p.next IS NOT NULL
-        GROUP BY p.next, g.result
-        """.trimIndent(),
-    ).use { st ->
-        st.setLong(1, hash)
-        st.executeQuery().use { rs ->
-            val byMove = linkedMapOf<String, IntArray>()
-            while (rs.next()) {
-                val counts = byMove.getOrPut(rs.getString(1)) { IntArray(3) }
-                val i = when (rs.getString(2)) { "1-0" -> 0; "0-1" -> 2; else -> 1 }
-                counts[i] += rs.getInt(3)
-            }
-            byMove.map { (uci, c) -> MoveStat(uci, c[0], c[1], c[2]) }
-        }
-    }
-
     /** The newest games that reached the position [hash] (first time). */
     fun gamesAt(hash: Long, limit: Int): List<GameAt> = conn.prepareStatement(
         """

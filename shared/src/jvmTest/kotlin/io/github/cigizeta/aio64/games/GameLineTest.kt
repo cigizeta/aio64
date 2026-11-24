@@ -32,12 +32,4 @@ class GameLineTest {
         assertEquals(false, line.whiteIsYou)
         assertEquals(true, line.blackIsYou)
     }
-
-    @Test
-    fun masterGamesAreNotYours() {
-        val line = MasterGame("00", "A", "B", 2700, null, "1-0", "2024.??.??", "Event", 0).toLine()
-        assertEquals(null, line.mine)
-        assertEquals("2024", line.date)
-        assertEquals("Event", line.where)
-    }
 }
