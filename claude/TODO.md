@@ -22,6 +22,13 @@ are done; book expansion waits on its open questions
   PGN or FEN (paste-fen-pgn-v1.md: one game only, legality check,
   pasted trees named "PGN"/"FEN" at the front, tree menu grouped and
   sorted, numbers without gaps, renames shown on close).
+- **To do: a Board section in Settings**, design first; a big feature,
+  only noted for now (developer, 2026-11-24). Candidates to weigh: board
+  colors and piece set, show legal moves on or off, show the last move,
+  coordinates, move input (click, drag, or both), animation, sounds.
+  The board's behaviour now follows Lichess and Chess.com (press
+  selects and shows targets, one gesture for click and drag); the
+  section would make parts of it optional, not change the default.
 - **To do: keyboard shortcuts**, design first. The goal is the whole app
   usable without a mouse, not a few convenience keys: either very good,
   or nothing (developer, 2026-11-24). So the design covers every
