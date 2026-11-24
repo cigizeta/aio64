@@ -17,8 +17,9 @@ dependencies {
     implementation(libs.compose.material3)
 }
 
-// The icons live once, in the repository's assets/ folder; the window loads
-// aio64-icon-light-theme-512.svg from the classpath as its icon.
+// The icon lives once, in the repository's assets/ folder; the window loads
+// aio64-icon.svg from the classpath as its icon. Its declared size is 512
+// so that Windows only ever scales it down for the taskbar, staying sharp.
 sourceSets.main { resources.srcDir(rootProject.layout.projectDirectory.dir("assets")) }
 
 // In development the app keeps its data in the repository's gitignored

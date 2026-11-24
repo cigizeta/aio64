@@ -108,7 +108,7 @@ fun main() {
             state = windowState,
             title = "Mentes",
             icon = remember {
-                Thread.currentThread().contextClassLoader.getResourceAsStream("aio64-icon-light-theme-512.svg")!!
+                Thread.currentThread().contextClassLoader.getResourceAsStream("aio64-icon.svg")!!
                     .use { loadSvgPainter(it, Density(1f)) }
             },
         ) {

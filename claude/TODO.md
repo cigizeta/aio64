@@ -18,18 +18,20 @@
   directory moves of `io/github/cigizeta/mentes/` are for the
   developer (`git mv`).
 - Icon (2026-11-24): new icon designed with Claude.ai, in `assets/`:
-  `aio64-icon-light-theme.svg` (16 px) plus a `-512` version (same
-  drawing, declared size 512). A 2x2 board with a slanted "6" and an
+  `aio64-icon.svg`, a single file drawn on a 16-unit grid with declared
+  size 512 (the window loads it at that size and Windows only scales it
+  down, staying sharp; other sizes are rendered from it). A 2x2 board with a slanted "6" and an
   accented "4", shapes only (Skia drops SVG text): beige board,
-  near-black 6, brown 4.
-- The desktop window uses `aio64-icon-light-theme-512.svg` (Main.kt);
+  near-black 6, brown 4, and a 1-unit dark-brown (`#6b5a3e`) border
+  inset along the rounded tile, so the edge shows on a light taskbar.
+- The desktop window uses `aio64-icon.svg` (Main.kt);
   tried by the developer, better than the old logo. The old
   `logo.svg` and `logo-text.svg` go to `design/archived/` (developer
   moves them). The title is still "Mentes".
 - **Next for the icon:** 1. an Android adaptive-icon variant with the
   "64" inside the central 66% safe zone; 2. the `.ico` for the Windows
   installer (developer runs a converter).
-- Decided (2026-11-24): the light-theme icon (`aio64-icon-light-theme`)
+- Decided (2026-11-24): the light-theme icon (now `aio64-icon`)
   is used everywhere; it reads well on both the light and the dark
   taskbar, so the app does not follow the Windows theme. The dark
   variant was dropped.
