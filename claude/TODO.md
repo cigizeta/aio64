@@ -19,8 +19,11 @@
   moves them). The title is still "Mentes".
 - **Next for the icon:** 1. an Android adaptive-icon variant with the
   "64" inside the central 66% safe zone; 2. the `.ico` for the Windows
-  installer (developer runs a converter); 3. whether the dark variant
-  is used anywhere (e.g. following the system theme).
+  installer (developer runs a converter).
+- Decided (2026-11-24): the cream (light) icon is used everywhere; it
+  reads well on both the light and the dark taskbar, so the app does
+  not follow the Windows theme. The dark variant stays in `assets/`,
+  unused.
 
 **Resume here (2026-11-17): the goal of Mentes has changed.** Start
 from mentes-desiderata.md: a free, phone-first (Android, Windows too)
