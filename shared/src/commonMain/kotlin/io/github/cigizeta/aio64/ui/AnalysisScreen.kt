@@ -174,8 +174,8 @@ private fun BoardColumn(state: AnalysisState, boardSize: Dp, modifier: Modifier)
             selected = state.selected,
             targets = state.targets(),
             dragEnabled = supportsDrag,
-            onTap = state::tap,
-            onDrag = state::drag,
+            onPress = state::press,
+            onRelease = state::release,
             modifier = Modifier.size(boardSize),
         )
         EngineLines(state, Modifier.fillMaxWidth().height(engineHeight(state.engineLines)))

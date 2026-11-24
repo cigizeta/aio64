@@ -349,22 +349,50 @@ class AnalysisState(val trees: Trees = Trees()) {
         return tree.current.position.legalMoves.filter { it.from == from }.map { it.to }.toSet()
     }
 
-    /** A tap on [square]: pick up a piece of the side to move, or move the
-     * picked-up piece there. */
-    fun tap(square: Int) {
-        val position = tree.current.position
+    // The gesture in progress (see press and release).
+    private var pressedPiece: Int? = null
+    private var pressedWasSelected = false
+
+    /**
+     * The pointer went down on [square], as on Lichess and Chess.com: with
+     * a piece selected and [square] one of its targets, the move is played;
+     * on a piece of the side to move, that piece is selected at once, so
+     * its targets show before any dragging; elsewhere the selection clears.
+     */
+    fun press(square: Int) {
+        pressedPiece = null
         val from = selected
         if (from != null && square in targets()) {
             moveTo(from, square)
             return
         }
+        val position = tree.current.position
         val piece = position[square]
-        selected = if (piece != null && piece.color == position.sideToMove && square != from) square else null
+        if (piece != null && piece.color == position.sideToMove) {
+            pressedWasSelected = from == square
+            pressedPiece = square
+            selected = square
+        } else {
+            selected = null
+        }
     }
 
-    fun drag(from: Int, to: Int) {
-        if (tree.current.position.legalMoves.any { it.from == from && it.to == to }) moveTo(from, to)
-        else selected = null
+    /**
+     * The pointer went up over [square] (null: off the board) after a
+     * [press]. After a drag: a legal target plays the move, anywhere else
+     * keeps the piece selected. After a click: the piece stays selected
+     * for click-click, unless it was already selected (a second click
+     * deselects).
+     */
+    fun release(square: Int?, dragged: Boolean) {
+        val from = pressedPiece ?: return
+        pressedPiece = null
+        if (selected != from) return
+        if (dragged) {
+            if (square != null && square != from && square in targets()) moveTo(from, square)
+        } else if (pressedWasSelected) {
+            selected = null
+        }
     }
 
     private fun moveTo(from: Int, to: Int) {

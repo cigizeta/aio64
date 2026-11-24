@@ -2,8 +2,8 @@ package io.github.cigizeta.aio64.ui.board
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -42,9 +42,13 @@ private val HIGHLIGHT = Color(0x669BC700)
 private val TARGET = Color(0x4D000000)
 
 /**
- * A board showing [position]. Squares are reported through [onTap] and,
- * when [dragEnabled], [onDrag]. No material balance or captured pieces:
- * the board shows the position and nothing else.
+ * A board showing [position]. One gesture serves both ways of moving, as
+ * on Lichess and Chess.com: [onPress] when the pointer goes down on a
+ * square, [onRelease] when it goes up (over a square, or null off the
+ * board) with whether the piece was dragged. When [dragEnabled], a piece
+ * of the side to move follows the pointer once it moves past the touch
+ * slop. No material balance or captured pieces: the board shows the
+ * position and nothing else.
  */
 @Composable
 fun Board(
@@ -54,8 +58,8 @@ fun Board(
     selected: Int?,
     targets: Set<Int>,
     dragEnabled: Boolean,
-    onTap: (Int) -> Unit,
-    onDrag: (from: Int, to: Int) -> Unit,
+    onPress: (Int) -> Unit,
+    onRelease: (square: Int?, dragged: Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     BoxWithConstraints(modifier.aspectRatio(1f)) {
@@ -65,8 +69,9 @@ fun Board(
         val squareDp = with(density) { squarePx.toDp() }
 
         // The gesture detectors outlive recompositions; read the latest callbacks.
-        val tap by rememberUpdatedState(onTap)
-        val drag by rememberUpdatedState(onDrag)
+        val press by rememberUpdatedState(onPress)
+        val release by rememberUpdatedState(onRelease)
+        val current by rememberUpdatedState(position)
         var dragFrom by remember { mutableStateOf<Int?>(null) }
         var dragAt by remember { mutableStateOf(Offset.Zero) }
 
@@ -83,33 +88,38 @@ fun Board(
             null
         }
 
-        var input = Modifier.pointerInput(flipped, squarePx) {
-            detectTapGestures { offset -> squareAt(offset)?.let(tap) }
-        }
-        if (dragEnabled) {
-            input = input.pointerInput(flipped, squarePx, position) {
-                detectDragGestures(
-                    onDragStart = { offset ->
-                        val from = squareAt(offset)
-                        if (from != null && position[from]?.color == position.sideToMove) {
-                            dragFrom = from
-                            dragAt = offset
+        // Press, move, release as one gesture: the press selects (so the
+        // targets show at once), the release plays, keeps or deselects.
+        val input = Modifier.pointerInput(flipped, squarePx, dragEnabled) {
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                val start = squareAt(down.position) ?: return@awaitEachGesture
+                val p = current
+                val pickable = p[start]?.color == p.sideToMove
+                press(start)
+                var at = down.position
+                var dragging = false
+                try {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) break
+                        at = change.position
+                        if (!dragging && dragEnabled && pickable &&
+                            (at - down.position).getDistance() > viewConfiguration.touchSlop
+                        ) {
+                            dragging = true
+                            dragFrom = start
                         }
-                    },
-                    onDrag = { change, amount ->
-                        if (dragFrom != null) {
+                        if (dragging) {
                             change.consume()
-                            dragAt += amount
+                            dragAt = at
                         }
-                    },
-                    onDragEnd = {
-                        val from = dragFrom
-                        val to = squareAt(dragAt)
-                        dragFrom = null
-                        if (from != null && to != null && to != from) drag(from, to)
-                    },
-                    onDragCancel = { dragFrom = null },
-                )
+                    }
+                    release(squareAt(at), dragging)
+                } finally {
+                    dragFrom = null
+                }
             }
         }
 
