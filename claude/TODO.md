@@ -1,6 +1,18 @@
 # TODO
 
-**Resume here (2026-11-24): All Games UX first (developer feedback),
+**Resume here (2026-11-24, latest): game review brainstorm, in
+game-review-brainstorm.md.** Branch `corrado` (the previous milestone is
+squash-merged into main). Settled so far: the starting features (move
+classification, move explanation by rules, ACPL, strict accuracy, the
+best move's line as a variation, which needs its own design) and the
+nine move classes with their symbols (`*` for miss; no book class;
+forced moves unannotated; both sides classified). Next, in the
+brainstorm: the review effort setting (ideas listed, not yet
+discussed), then each class's exact definition. Deferred: forced moves
+and accuracy. Other candidates are below (keyboard-only use, Board
+section, book expansion, small polish).
+
+**Earlier (2026-11-24): All Games UX first (developer feedback),
 done: one games database (one-games-db-v1.md), the opponent dropdown
 (opponent-dropdown-v1.md), From and To date pickers (Material 3, local
 time zone, weeks from Monday, no typing mode, Today button), and every

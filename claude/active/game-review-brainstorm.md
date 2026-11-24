@@ -42,6 +42,29 @@ in the controls row, a placeholder today.
    leave, never duplicate), marking (review variations greyed?), and
    Copy PGN (variations are moves, not annotations: kept or stripped?).
 
+## Review effort (setting)
+
+Developer (2026-11-24): a setting for how much effort a review puts in,
+in the spirit of Chess.com but redesigned. Ideas proposed by Claude, not
+yet discussed:
+
+- Levels named for the effort (Quick, Standard, Thorough), each showing
+  its expected cost for this game ("about 1 min"); depth or nodes
+  hidden behind the level.
+- Adaptive effort: a quick pass over every move, then more only where
+  it matters (moves near a class boundary, candidates for `!` and `!!`,
+  critical moments). The level sets how much the second pass digs.
+- Nodes instead of depth or time, one thread per game: the same game
+  gets exactly the same review every time, on any PC (reproducible,
+  research-grade); several games may run in parallel in batch review.
+- Review again, deeper: a stored review records its level; a higher
+  level replaces it, a lower one never overwrites a deeper one.
+- A review setting, separate from the live engine's (perhaps a Review
+  section in Settings).
+
+Open: adaptive or flat; reproducibility worth one thread per game; how
+many levels, and whether one is "no limit" (overnight).
+
 ## Decided
 
 - Annotations come from game review only, never from the user; they are
