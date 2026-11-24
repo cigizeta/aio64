@@ -14,6 +14,9 @@ import io.github.cigizeta.aio64.book.NoBook
 import io.github.cigizeta.aio64.games.OpeningBook
 import io.github.cigizeta.aio64.games.key
 import io.github.cigizeta.aio64.games.title
+import io.github.cigizeta.aio64.games.isoDate
+import io.github.cigizeta.aio64.games.speedOf
+import io.github.cigizeta.aio64.settings.Site
 import io.github.cigizeta.aio64.chess.GameRef
 import io.github.cigizeta.aio64.explain.ExplainException
 import io.github.cigizeta.aio64.explain.Explainer
@@ -201,6 +204,12 @@ class AnalysisState(val trees: Trees = Trees()) {
             answer.status = engineStatus ?: NO_ENGINE
             return
         }
+        // Paused, the depth Explain waits for would never come (unless known).
+        val known = results[fen]?.takeIf { it.depth >= Explain.MIN_DEPTH }
+        if (!gameOver && enginePaused && known == null) {
+            answer.status = "The engine is paused: resume it (the depth square) to explain."
+            return
+        }
 
         running = answer
         explainJob = scope.launch {
@@ -282,10 +291,49 @@ class AnalysisState(val trees: Trees = Trees()) {
         answers.keys.filter { rootOf(it) === closed.root }.forEach { answers.remove(it) }
     }
 
+    /** The engine is paused by the user (the depth square): it searches
+     * nothing until resumed. Not kept across restarts. Known results stay. */
+    var enginePaused by mutableStateOf(false)
+        private set
+
+    fun toggleEnginePause() {
+        enginePaused = !enginePaused
+        analyzeCurrent()
+    }
+
     private fun analyzeCurrent() {
         val engine = engine ?: return
         val position = tree.current.position
-        if (position.legalMoves.isEmpty()) engine.stop() else engine.analyze(position.fen)
+        if (enginePaused || position.legalMoves.isEmpty()) engine.stop() else engine.analyze(position.fen)
+    }
+
+    /** Whether the board's move may be deleted: not the start, and in a
+     * played game not one of the game's own moves (its main line is always
+     * the moves played); variations always. */
+    fun canDeleteHere(): Boolean {
+        revision
+        val node = tree.current
+        return node.parent != null && !(tree.isPlayedGame && node.isMainLine)
+    }
+
+    /** How many moves deleting the board's move removes (it and every move
+     * after it, variations included). */
+    fun movesFromHere(): Int {
+        fun count(n: Node): Int = 1 + n.children.sumOf { count(it) }
+        return count(tree.current)
+    }
+
+    /** Deletes the board's move and every move after it; the board goes to
+     * the move before. Their Explain answers go too, and a request running
+     * on one of them is stopped. */
+    fun deleteFromHere() {
+        if (!canDeleteHere()) return
+        val gone = tree.current
+        fun isGone(n: Node) = generateSequence(n) { it.parent }.any { it === gone }
+        running?.let { r -> if (answers.entries.any { it.value === r && isGone(it.key) }) stopExplain() }
+        answers.keys.filter(::isGone).forEach { answers.remove(it) }
+        tree.delete(gone)
+        changed()
     }
 
     private fun changed() {
@@ -343,7 +391,6 @@ class AnalysisState(val trees: Trees = Trees()) {
     fun forward() { tree.forward(); changed() }
     fun last() { tree.last(); changed() }
     fun flip() { tree.flipped = !tree.flipped; changed() }
-    fun promoteToMainLine() { tree.promoteToMainLine(tree.current); changed() }
 
     fun selectTree(index: Int) { trees.select(index); changed() }
     /** Closes the current tree, dropping its answers; a request running
@@ -365,19 +412,34 @@ class AnalysisState(val trees: Trees = Trees()) {
         changed()
     }
 
+    /** The game's page on its site (Chess.com's IDs are "live/123" or
+     * "daily/123"). */
+    private fun gameUrl(record: GameRecord): String = when (record.site) {
+        Site.Lichess -> "https://lichess.org/${record.siteId}"
+        Site.ChessCom -> "https://www.chess.com/game/${record.siteId}"
+    }
+
     /**
      * Opens a played game in a new tree, at [ply] (null: its final
      * position); if the game is already open, its tree becomes current
      * (and moves to [ply] when given).
      */
     fun openPlayed(record: GameRecord, ply: Int? = null) {
+        // As the sites' own PGN exports write them, so a copied PGN carries
+        // the game's details.
         val headers = buildMap {
+            val speed = speedOf(record.timeControl).title
+            put("Event", "${if (record.rated) "Rated" else "Casual"} $speed game")
+            put("Site", gameUrl(record))
+            put("Date", isoDate(record.startedAt ?: record.endedAt).replace('-', '.'))
+            put("Round", "-")
             put("White", record.white)
             put("Black", record.black)
+            put("Result", record.result)
             record.whiteRating?.let { put("WhiteElo", it.toString()) }
             record.blackRating?.let { put("BlackElo", it.toString()) }
-            put("Result", record.result)
-            put("Site", record.site.title)
+            put("TimeControl", record.timeControl)
+            put("Termination", record.termination)
         }
         openGame(GameTree.fromUci(record.initialFen, record.moves, headers, GameRef(record.site.key, record.siteId)), ply)
     }

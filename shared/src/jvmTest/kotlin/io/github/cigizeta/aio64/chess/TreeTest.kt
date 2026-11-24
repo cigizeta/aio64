@@ -29,18 +29,22 @@ class TreeTest {
     }
 
     @Test
-    fun promoteToMainLineAtEveryLevel() {
+    fun deleteFromHere() {
         val tree = GameTree()
         tree.playSan("e4", "e5", "Nf3")
-        tree.first()
-        tree.playSan("d4")
         tree.back()
-        tree.playSan("d4") // same node
-        tree.playSan("d5", "c4")
-        val c4 = tree.current
-        tree.promoteToMainLine(c4)
-        assertTrue(c4.isMainLine)
-        assertEquals(listOf("d4", "d5", "c4"), tree.end.path().map { it.san })
+        tree.playSan("f4", "exf4") // a variation at move 2
+        val f4 = tree.current.parent!!
+        tree.goTo(f4.children.first()) // exf4: current is inside the deleted line
+        tree.delete(f4)
+        // The board goes to the move before; the main line is untouched.
+        assertEquals("e5", tree.current.san)
+        assertEquals(listOf("Nf3"), tree.current.children.map { it.san })
+        // Deleting a main-line move with the current elsewhere keeps the current.
+        tree.first()
+        tree.delete(tree.root.children.first())
+        assertSame(tree.root, tree.current)
+        assertEquals(emptyList(), tree.root.children)
     }
 
     @Test

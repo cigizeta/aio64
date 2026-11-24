@@ -14,6 +14,13 @@ actual val cpuCores: Int = Runtime.getRuntime().availableProcessors()
 actual fun defaultEngineOptions(): io.github.cigizeta.aio64.settings.EngineOptions =
     io.github.cigizeta.aio64.settings.EngineOptions.desktopDefaults(cpuCores)
 
+actual fun copyToClipboard(text: String) {
+    // AWT's clipboard: Compose's own clipboard API needs a platform-specific
+    // clip entry anyway, and this one is not deprecated.
+    java.awt.Toolkit.getDefaultToolkit().systemClipboard
+        .setContents(java.awt.datatransfer.StringSelection(text), null)
+}
+
 @Composable
 actual fun VerticalScrollbarFor(state: ScrollState, modifier: Modifier) {
     VerticalScrollbar(rememberScrollbarAdapter(state), modifier)

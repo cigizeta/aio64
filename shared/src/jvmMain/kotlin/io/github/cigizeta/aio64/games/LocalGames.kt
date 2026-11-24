@@ -43,6 +43,8 @@ class LocalGames(
                 } catch (e: SyncException) {
                     problems += "${account.label}: ${e.message}"
                 }
+                // Also after a failed sync: the batches stored before it count.
+                db.transaction { db.keepMostRecent(account, MAX_GAMES_PER_ACCOUNT) }
             }
         }
         // Remembered across restarts: the All Games header always shows it.

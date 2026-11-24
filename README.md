@@ -9,8 +9,8 @@ Compose Multiplatform.
   restored on the next start.
 - **Live engine:** Stockfish, embedded in the app, ready right after install, offline too. Lines,
   depth (or infinite), threads and memory are set in Settings.
-- **Explain:** asks a language model about the current position through any OpenAI-compatible
-  endpoint, local (such as Ollama) or remote, with streamed Markdown answers.
+- **Explain:** asks a language model on your PC (such as Ollama or LM Studio) about the current
+  position, with streamed Markdown answers. No API keys, no paid services.
 - **Your games:** syncs your Lichess and Chess.com games into a local database, listed in
   All Games with filters.
 - **Explorer:** for the current position, the engine book's moves (Stockfish's evaluation of each
@@ -21,7 +21,7 @@ Compose Multiplatform.
 - Windows, with Git Bash as the shell for the commands below.
 - Java 17 or later on the path, only to start the Gradle wrapper. The build itself runs on
   JDK 25, downloaded automatically when missing.
-- Optionally, an OpenAI-compatible endpoint for Explain.
+- Optionally, for Explain, a local model server with an OpenAI-compatible API (Ollama, LM Studio).
 
 The build downloads the official Stockfish release it embeds (see below), about 80 MB, once.
 
@@ -61,9 +61,10 @@ inside. Stockfish is free software under the GNU General Public License version 
 at <https://github.com/official-stockfish/Stockfish/tree/sf_19>. The build downloads the release
 file from Stockfish's GitHub releases and checks it against a pinned SHA-256.
 
-## Credentials
+## No API keys
 
-Tokens and API keys are stored in the Windows Credential Manager, never in files.
+Aio64 never accepts an API key or a paid service: no setting can run up a bill. Explain talks only
+to a model on the same PC (`localhost` or `127.0.0.1`), such as Ollama or LM Studio.
 
 ## Version
 

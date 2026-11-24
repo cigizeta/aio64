@@ -72,10 +72,14 @@ fun main() {
         }
     }
 
-    // Explain needs a base URL and a model; the key may be absent (local servers).
+    // Aio64 no longer accepts API keys: one saved by an earlier version is
+    // deleted from the Credential Manager.
+    runCatching { secretStore.delete() }
+
+    // Explain needs a base URL on this machine and a model; no key, ever.
     fun configureExplain(s: Settings) {
-        state.explainer = if (s.explainBaseUrl.isNotBlank() && s.explainModel.isNotBlank()) {
-            ChatCompletions(s.explainBaseUrl, s.explainModel, secretStore.load())
+        state.explainer = if (s.explainModel.isNotBlank() && ChatCompletions.refusal(s.explainBaseUrl) == null) {
+            ChatCompletions(s.explainBaseUrl, s.explainModel)
         } else {
             null
         }
@@ -132,16 +136,12 @@ fun main() {
             App(state, settings = {
             SettingsScreen(
                 settings = settings,
-                hasKey = secretStore.load() != null,
                 onEngineOptions = { options ->
                     updateSettings(settings.copy(engine = options))
                     startEngine(options)
                 },
-                testExplain = { url, model, typedKey ->
-                    ChatCompletions(url, model, typedKey ?: secretStore.load()).testConnection()
-                },
-                onExplainChanged = { url, model, newKey ->
-                    newKey?.let { secretStore.save(it) }
+                testExplain = { url, model -> ChatCompletions(url, model).testConnection() },
+                onExplainChanged = { url, model ->
                     val updated = settings.copy(explainBaseUrl = url, explainModel = model)
                     updateSettings(updated)
                     configureExplain(updated)

@@ -36,9 +36,16 @@ Left, top to bottom:
    tree), close button.
 2. **Board,** as tall as fits.
 3. **Engine lines:** three lines, every depth shown as it is reached.
-4. **Controls:** flip; first, back, the depth reached (in a small
-   square), forward, last; Raise (makes the line through the current
-   move the main line).
+4. **Controls** (revised 2026-11-24): game review (a placeholder
+   until R8: "not implemented yet"), flip, first, back; the depth square
+   in the middle, which also pauses and resumes the engine (as Lichess's
+   mobile app); forward, last, delete from here (confirmed; not a played
+   game's own moves), copy FEN. Two equal halves keep the square
+   centered. (Raise, which made the line through the
+   current move the main line, was removed on 2026-11-24 by the
+   developer: a played game's main line must always be the moves played.
+   Variations stay, in memory and in the session file, never in the
+   games database.)
 
 Right: **tabs at full height** (revised 2026-11-12: Explain was a pane
 below the tabs, which left too little room for either): PGN, Explorer,

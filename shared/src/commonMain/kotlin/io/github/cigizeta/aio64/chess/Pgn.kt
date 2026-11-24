@@ -101,7 +101,12 @@ object Pgn {
     /** The tree as PGN: headers, then the moves with variations in
      * parentheses, then the result. */
     fun write(tree: GameTree): String = buildString {
-        val headers = LinkedHashMap(tree.headers)
+        // The Seven Tag Roster first, in the standard's order, with its
+        // "unknown" values when the tree lacks one (an analysis tree has
+        // none), as other programs expect; then the tree's other headers.
+        val headers = LinkedHashMap<String, String>()
+        for ((tag, unknown) in SEVEN_TAG_ROSTER) headers[tag] = tree.headers[tag] ?: unknown
+        headers.putAll(tree.headers)
         val startFen = tree.root.position.fen
         if (startFen != START_FEN) {
             headers["SetUp"] = "1"
@@ -193,6 +198,11 @@ object Pgn {
         val value = rest.substring(1, rest.length - 1).replace("\\\"", "\"").replace("\\\\", "\\")
         return key to value
     }
+
+    private val SEVEN_TAG_ROSTER = listOf(
+        "Event" to "?", "Site" to "?", "Date" to "????.??.??", "Round" to "-",
+        "White" to "?", "Black" to "?", "Result" to "*",
+    )
 
     private fun describe(headers: Map<String, String>): String =
         listOfNotNull(headers["White"], headers["Black"]).joinToString(" - ").ifEmpty { "a game" }

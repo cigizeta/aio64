@@ -63,6 +63,10 @@ class EngineProcess private constructor(
             line.startsWith("info ") -> {
                 val info = Uci.parseInfo(line) ?: return
                 val (fen, lines) = synchronized(lock) {
+                    // After `stop`, Stockfish reports the depth it was in the
+                    // middle of: an unfinished one. Ignored, so a pause (or a
+                    // move) never shows a deeper result than really completed.
+                    if (stopping) return
                     val fen = searching ?: return
                     current[info.multipv] = info
                     fen to current.values.toList()

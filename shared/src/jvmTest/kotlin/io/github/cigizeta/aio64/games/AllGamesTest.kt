@@ -84,6 +84,23 @@ class AllGamesTest {
     }
 
     @Test
+    fun keepsTheMostRecentGames() {
+        val file = Files.createTempDirectory("aio64-keep-test").resolve(GamesDb.FILE_NAME)
+        val me = Account(Site.Lichess, "me")
+        val other = Account(Site.Lichess, "other")
+        GamesDb(file).use { db ->
+            (1..5).forEach { db.of(me).storeGame(record("g$it", "me", "Bob", "1-0", it * 1000L)) }
+            db.of(other).storeGame(record("o1", "other", "Bob", "1-0", 1))
+            assertEquals(2, db.keepMostRecent(me, 3))
+            assertEquals(listOf("g5", "g4", "g3"), db.games(GameFilter(), listOf(me), 0, 10).map { it.siteId })
+            // The removed games' positions go too; the other account is untouched.
+            assertEquals(listOf("g5", "g4", "g3"), db.gamesAt(Position.start().zobrist, listOf(me), 10).map { it.game.siteId })
+            assertEquals(1, db.countGames(other))
+            assertEquals(0, db.keepMostRecent(me, 3))
+        }
+    }
+
+    @Test
     fun accountsInOneFile() {
         val file = Files.createTempDirectory("aio64-accounts-test").resolve(GamesDb.FILE_NAME)
         val me = Account(Site.Lichess, "me")

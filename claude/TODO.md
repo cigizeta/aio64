@@ -1,8 +1,14 @@
 # TODO
 
 **Resume here (2026-11-24): All Games UX first (developer feedback),
-starting with one games database (one-games-db-v1.md, plan approved,
-implemented, checks pending), then the opponent dropdown. After that,
+starting with one games database (one-games-db-v1.md, done), then the
+opponent dropdown. Done meanwhile (developer, 2026-11-24): two-line game
+rows, sync status with totals and last sync time, Raise removed (a
+played game's main line is always the moves played), Copy FEN in the
+controls and Copy PGN in the PGN tab (Share later, at the Android
+milestone), the Seven Tag Roster in written PGN, and limits: at most 10
+accounts, each keeping its 5,000 most recent games (about 3 to 4 KB a
+game; 50,000 would be up to 2 GB for 10 accounts). After that,
 item 3 of the design order, game review (R8), design first. Embedded Stockfish (Windows) and the engine book
 are done; book expansion waits on its open questions
 (book-expansion-v1.md).**
@@ -43,6 +49,11 @@ game review without AI as the research core. It supersedes the v1
 direction below where they disagree (its "What changes from v1" lists
 how). Discussion only so far: no design, no plan yet.
 
+- Done (2026-11-24, first step of the no-API-keys rule): the API key
+  field is gone, a saved key is deleted from the Credential Manager at
+  startup, and Explain accepts only a base URL on this machine
+  (localhost, 127.0.0.1, [::1]); remote URLs are refused in Settings and
+  on every request. Sign in with ChatGPT is still to come.
 - The Explain plan (mentes_explain_no_api_keys_plan.md) is paused: it
   must be revised against R7 (ChatGPT on both platforms, a local
   keyless model on Windows only) before the pending decisions 4 to 9.

@@ -99,6 +99,25 @@ class GamesDb(val file: Path) : AutoCloseable {
         conn.createStatement().use { it.execute("VACUUM") }
     }
 
+    /** Removes the account's games beyond its [keep] most recent (by end
+     * time), with their positions; returns how many were removed. They are
+     * not fetched again: the Lichess cursor only moves forward, and a
+     * complete Chess.com month is never fetched again. */
+    fun keepMostRecent(account: Account, keep: Int): Int {
+        val id = existingId(account) ?: return 0
+        return conn.prepareStatement(
+            """
+            DELETE FROM games WHERE id IN (
+              SELECT id FROM games WHERE account_id = ? ORDER BY ended_at DESC, id DESC LIMIT -1 OFFSET ?
+            )
+            """.trimIndent(),
+        ).use { st ->
+            st.setLong(1, id)
+            st.setInt(2, keep)
+            st.executeUpdate()
+        }
+    }
+
     fun countGames(account: Account): Int {
         val id = existingId(account) ?: return 0
         return conn.prepareStatement("SELECT count(*) FROM games WHERE account_id = ?").use { st ->

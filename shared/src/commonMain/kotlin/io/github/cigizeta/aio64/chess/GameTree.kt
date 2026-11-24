@@ -33,8 +33,8 @@ class Node internal constructor(
         _children.firstOrNull { it.move == move }
             ?: Node(this, move, position.san(move), position.play(move)).also { _children += it }
 
-    internal fun moveToFront(child: Node) {
-        if (_children.remove(child)) _children.add(0, child)
+    internal fun remove(child: Node) {
+        _children.remove(child)
     }
 
     /** Moves from the root to this node, in order. */
@@ -85,14 +85,14 @@ class GameTree(
     fun first() { current = root }
     fun last() { current = current.mainContinuation().last() }
 
-    /** Makes [node]'s line the main line, at every level up to the root. */
-    fun promoteToMainLine(node: Node) {
-        var child = node
-        while (true) {
-            val p = child.parent ?: return
-            p.moveToFront(child)
-            child = p
-        }
+    /** Removes [node] and everything after it; its parent becomes current
+     * if the current node was among the removed. The root stays. */
+    fun delete(node: Node) {
+        val parent = node.parent ?: return
+        require(node.root() === root) { "node from another tree" }
+        val currentGone = generateSequence(current) { it.parent }.any { it === node }
+        parent.remove(node)
+        if (currentGone) current = parent
     }
 
     /** The main line's last node (the game's final position). */

@@ -55,7 +55,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.clip
+import androidx.compose.runtime.CompositionLocalProvider
+import io.github.cigizeta.aio64.copyToClipboard
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -76,6 +81,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.cigizeta.aio64.chess.GameTree
 import io.github.cigizeta.aio64.chess.Pgn
+import io.github.cigizeta.aio64.chess.Node
 import io.github.cigizeta.aio64.supportsDrag
 import io.github.cigizeta.aio64.ui.board.Board
 
@@ -188,10 +194,13 @@ private fun EngineLines(state: AnalysisState, modifier: Modifier) {
             return@Column
         }
         val result = state.resultFor(position.fen)
+        val paused = state.enginePaused
         if (result == null) {
-            Text("Analyzing...", style = small, color = muted)
+            Text(if (paused) "Engine paused: click the depth square to resume." else "Analyzing...", style = small, color = muted)
             return@Column
         }
+        // Paused: the known lines stay, greyed out.
+        CompositionLocalProvider(LocalContentColor provides if (paused) muted else LocalContentColor.current) {
         result.lines.sortedBy { it.multipv }.take(state.engineLines).forEach { line ->
             Row {
                 Text(
@@ -209,6 +218,7 @@ private fun EngineLines(state: AnalysisState, modifier: Modifier) {
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+        }
         }
     }
 }
@@ -271,17 +281,110 @@ private fun Controls(state: AnalysisState, modifier: Modifier) {
     // Redraw on every change: which buttons are enabled depends on the move.
     state.revision
     val node = state.tree.current
-    Row(modifier, horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = state::flip, contentPadding = COMPACT) { Text("⇅") }
-        TextButton(onClick = state::first, enabled = node.parent != null, contentPadding = COMPACT) { Text("|<") }
-        TextButton(onClick = state::back, enabled = node.parent != null, contentPadding = COMPACT) { Text("<") }
-        DepthBox(state.resultFor(node.position.fen)?.depth)
-        TextButton(onClick = state::forward, enabled = node.children.isNotEmpty(), contentPadding = COMPACT) { Text(">") }
-        TextButton(onClick = state::last, enabled = node.children.isNotEmpty(), contentPadding = COMPACT) { Text(">|") }
-        TextButton(onClick = state::promoteToMainLine, enabled = !node.isMainLine, contentPadding = COMPACT) {
-            // Makes the line through this move the main line.
-            Text("Raise", maxLines = 1)
+    // Two equal halves around the depth square, so it stays in the middle
+    // whatever the number of buttons on each side.
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+            TextButton(
+                onClick = { state.notice = "Game review is not implemented yet." },
+                contentPadding = COMPACT,
+            ) { ReviewIcon() }
+            TextButton(onClick = state::flip, contentPadding = COMPACT) { Text("⇅") }
+            TextButton(onClick = state::first, enabled = node.parent != null, contentPadding = COMPACT) { Text("|<") }
+            TextButton(onClick = state::back, enabled = node.parent != null, contentPadding = COMPACT) { Text("<") }
         }
+        DepthBox(state.resultFor(node.position.fen)?.depth, state.enginePaused, onClick = state::toggleEnginePause)
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = state::forward, enabled = node.children.isNotEmpty(), contentPadding = COMPACT) { Text(">") }
+            TextButton(onClick = state::last, enabled = node.children.isNotEmpty(), contentPadding = COMPACT) { Text(">|") }
+            // Delete from here, after a confirmation naming what goes.
+            var confirmDelete by remember { mutableStateOf(false) }
+            TextButton(onClick = { confirmDelete = true }, enabled = state.canDeleteHere(), contentPadding = COMPACT) { TrashIcon() }
+            if (confirmDelete) {
+                val n = state.movesFromHere()
+                AlertDialog(
+                    onDismissRequest = { confirmDelete = false },
+                    title = { Text("Delete from ${moveLabel(node)}?") },
+                    text = {
+                        Text(
+                            if (n == 1) {
+                                "This move will be deleted."
+                            } else {
+                                "This move and everything after it will be deleted: $n moves, variations included."
+                            },
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            confirmDelete = false
+                            state.deleteFromHere()
+                        }) { Text("Delete") }
+                    },
+                    dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+                )
+            }
+            // Copies the board's FEN; a check mark stays until the board
+            // shows another position (so it says "this position is copied").
+            val fen = node.position.fen
+            var copied by remember(fen) { mutableStateOf(false) }
+            TextButton(
+                onClick = {
+                    copyToClipboard(fen)
+                    copied = true
+                },
+                contentPadding = COMPACT,
+            ) { if (copied) CheckIcon() else CopyIcon() }
+        }
+    }
+}
+
+/** "Game review": a light bulb (a ring for the glass, two short bars for
+ * the base). Same size, stroke and color as [GearIcon]. */
+@Composable
+private fun ReviewIcon() {
+    val color = LocalContentColor.current
+    Canvas(Modifier.size(16.dp)) {
+        val w = size.width
+        val stroke = 2.dp.toPx()
+        drawCircle(color, radius = w * 0.3f, center = Offset(w / 2, w * 0.36f), style = Stroke(stroke))
+        drawLine(color, Offset(w * 0.36f, w * 0.78f), Offset(w * 0.64f, w * 0.78f), stroke, StrokeCap.Round)
+        drawLine(color, Offset(w * 0.4f, w * 0.95f), Offset(w * 0.6f, w * 0.95f), stroke, StrokeCap.Round)
+    }
+}
+
+/** "Copy": two filled sheets, the front one (lower left) set off from the
+ * back one (upper right) by a thin gap in the background color. Same size
+ * and color as [GearIcon]. */
+@Composable
+private fun CopyIcon() {
+    val color = LocalContentColor.current
+    val background = MaterialTheme.colorScheme.background
+    Canvas(Modifier.size(16.dp)) {
+        val w = size.width
+        val sheet = Size(w * 0.62f, w * 0.72f)
+        val corner = CornerRadius(w * 0.1f)
+        val gap = 1.5.dp.toPx()
+        val front = Offset(w * 0.05f, w * 0.23f)
+        drawRoundRect(color, Offset(w * 0.33f, 0f), sheet, corner)
+        drawRoundRect(
+            background,
+            Offset(front.x - gap, front.y - gap),
+            Size(sheet.width + 2 * gap, sheet.height + 2 * gap),
+            CornerRadius(corner.x + gap),
+        )
+        drawRoundRect(color, front, sheet, corner)
+    }
+}
+
+/** A check mark: the FEN was copied. */
+@Composable
+private fun CheckIcon() {
+    val color = LocalContentColor.current
+    Canvas(Modifier.size(16.dp)) {
+        val w = size.width
+        val stroke = 2.dp.toPx()
+        drawLine(color, Offset(w * 0.1f, w * 0.55f), Offset(w * 0.4f, w * 0.85f), stroke, StrokeCap.Round)
+        drawLine(color, Offset(w * 0.4f, w * 0.85f), Offset(w * 0.9f, w * 0.2f), stroke, StrokeCap.Round)
     }
 }
 
@@ -346,21 +449,71 @@ private fun CircledCount(count: Int, modifier: Modifier = Modifier) {
 }
 
 /** The depth reached on the current position, in a small square ("-"
- * without analysis). */
+ * without analysis); a click pauses or resumes the engine, as in Lichess's
+ * mobile app. Paused, it shows a pause mark instead of the depth. */
 @Composable
-private fun DepthBox(depth: Int?) {
+private fun DepthBox(depth: Int?, paused: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(4.dp)
     Box(
         Modifier
             .size(30.dp)
-            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(4.dp)),
+            .clip(shape)
+            .border(1.dp, MaterialTheme.colorScheme.outline, shape)
+            .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            depth?.toString() ?: "-",
-            style = MaterialTheme.typography.labelMedium,
-            fontFamily = FontFamily.Monospace,
-        )
+        if (paused) {
+            PauseIcon()
+        } else {
+            Text(
+                depth?.toString() ?: "-",
+                style = MaterialTheme.typography.labelMedium,
+                fontFamily = FontFamily.Monospace,
+            )
+        }
     }
+}
+
+/** Two bars: the engine is paused. */
+@Composable
+private fun PauseIcon() {
+    val color = LocalContentColor.current
+    Canvas(Modifier.size(12.dp)) {
+        val w = size.width
+        val bar = Size(w * 0.3f, w)
+        drawRect(color, Offset(w * 0.1f, 0f), bar)
+        drawRect(color, Offset(w * 0.6f, 0f), bar)
+    }
+}
+
+/** "Delete from here": a bin with a lid and handle, drawn like [GearIcon]
+ * (same size, stroke and color). */
+@Composable
+private fun TrashIcon() {
+    val color = LocalContentColor.current
+    Canvas(Modifier.size(16.dp)) {
+        val w = size.width
+        val stroke = 2.dp.toPx()
+        // Lid and handle.
+        drawLine(color, Offset(w * 0.08f, w * 0.22f), Offset(w * 0.92f, w * 0.22f), stroke, StrokeCap.Round)
+        drawLine(color, Offset(w * 0.38f, w * 0.06f), Offset(w * 0.62f, w * 0.06f), stroke, StrokeCap.Round)
+        // The bin, slightly narrower at the bottom.
+        val path = androidx.compose.ui.graphics.Path().apply {
+            moveTo(w * 0.2f, w * 0.32f)
+            lineTo(w * 0.27f, w * 0.95f)
+            lineTo(w * 0.73f, w * 0.95f)
+            lineTo(w * 0.8f, w * 0.32f)
+        }
+        drawPath(path, color, style = Stroke(stroke, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+    }
+}
+
+/** "3. Bb5" or "3... a6": a move as the PGN writes it. */
+private fun moveLabel(node: Node): String {
+    // From the position before the move, so custom starts number right too.
+    val before = node.parent?.position ?: return ""
+    val number = before.fullmoveNumber
+    return if (before.sideToMove == Color.WHITE) "$number. ${node.san}" else "$number... ${node.san}"
 }
 
 /** In display order; Explain stays last as tabs are added. */
@@ -398,16 +551,34 @@ private fun PgnText(state: AnalysisState, modifier: Modifier) {
     val tree = state.tree
     val tokens = Pgn.tokens(tree)
     val scroll = rememberScrollState()
-    Box(modifier) {
-        PgnFlow(state, tokens, Modifier.fillMaxSize().padding(end = SCROLLBAR_GAP).verticalScroll(scroll).padding(PADDING))
-        VerticalScrollbarFor(scroll, Modifier.align(Alignment.CenterEnd).fillMaxHeight())
+    Column(modifier) {
+        // Top right: copy the tree's PGN (headers, moves, variations). As with
+        // the FEN, the check mark stays until the PGN changes. Share will go
+        // next to it, at the Android milestone.
+        val pgn = Pgn.write(tree)
+        var copied by remember(pgn) { mutableStateOf(false) }
+        Row(Modifier.fillMaxWidth().padding(end = SCROLLBAR_GAP), horizontalArrangement = Arrangement.End) {
+            TextButton(
+                onClick = {
+                    copyToClipboard(pgn)
+                    copied = true
+                },
+                contentPadding = COMPACT,
+            ) { if (copied) CheckIcon() else CopyIcon() }
+        }
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            PgnFlow(state, tokens, tree.current, Modifier.fillMaxSize().padding(end = SCROLLBAR_GAP).verticalScroll(scroll).padding(PADDING))
+            VerticalScrollbarFor(scroll, Modifier.align(Alignment.CenterEnd).fillMaxHeight())
+        }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PgnFlow(state: AnalysisState, tokens: List<Pgn.Token>, modifier: Modifier) {
-    val tree = state.tree
+private fun PgnFlow(state: AnalysisState, tokens: List<Pgn.Token>, current: Node, modifier: Modifier) {
+    // [current] is a parameter, not read from the tree here: navigating
+    // leaves the tokens equal, and Compose then skipped this function, so the
+    // highlight stayed on the previous move.
     Box(modifier) {
         if (tokens.isEmpty()) {
             Text("Play a move on the board.", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -419,11 +590,11 @@ private fun PgnFlow(state: AnalysisState, tokens: List<Pgn.Token>, modifier: Mod
                     Text(token.text, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     continue
                 }
-                val current = node === tree.current
+                val isCurrent = node === current
                 Text(
                     token.text,
                     modifier = Modifier
-                        .then(if (current) Modifier.background(MaterialTheme.colorScheme.primaryContainer) else Modifier)
+                        .then(if (isCurrent) Modifier.background(MaterialTheme.colorScheme.primaryContainer) else Modifier)
                         .clickable { state.goTo(node) }
                         .padding(horizontal = 2.dp),
                     fontWeight = if (node.isMainLine) FontWeight.SemiBold else FontWeight.Normal,

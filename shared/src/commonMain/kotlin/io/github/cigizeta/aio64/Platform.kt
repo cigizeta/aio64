@@ -10,6 +10,9 @@ expect val cpuCores: Int
  * lower on the phone for heat and battery. */
 expect fun defaultEngineOptions(): io.github.cigizeta.aio64.settings.EngineOptions
 
+/** Puts [text] on the system clipboard. */
+expect fun copyToClipboard(text: String)
+
 /** A vertical scroll bar for [state] (desktop only in Compose). */
 @androidx.compose.runtime.Composable
 expect fun VerticalScrollbarFor(state: androidx.compose.foundation.ScrollState, modifier: androidx.compose.ui.Modifier)

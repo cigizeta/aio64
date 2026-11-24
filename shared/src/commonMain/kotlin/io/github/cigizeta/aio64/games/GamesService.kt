@@ -2,6 +2,15 @@ package io.github.cigizeta.aio64.games
 
 import io.github.cigizeta.aio64.settings.Account
 
+/** At most this many accounts in Settings. */
+const val MAX_ACCOUNTS = 10
+
+/** Each account keeps at most its this many most recent games (older ones
+ * are removed after a sync): about 3 to 4 KB a game with its positions, so
+ * under 20 MB an account and under 200 MB for [MAX_ACCOUNTS], acceptable
+ * on a phone too. */
+const val MAX_GAMES_PER_ACCOUNT = 5_000
+
 /** One configured account and how many games it holds locally. */
 data class AccountSummary(val account: Account, val games: Int)
 

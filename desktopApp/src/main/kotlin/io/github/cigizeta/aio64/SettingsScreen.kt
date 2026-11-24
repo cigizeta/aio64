@@ -34,10 +34,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import io.github.cigizeta.aio64.explain.ChatCompletions
 import io.github.cigizeta.aio64.explain.ExplainException
+import io.github.cigizeta.aio64.games.MAX_ACCOUNTS
+import io.github.cigizeta.aio64.games.MAX_GAMES_PER_ACCOUNT
 import io.github.cigizeta.aio64.games.label
 import io.github.cigizeta.aio64.games.title
 import io.github.cigizeta.aio64.settings.Account
@@ -57,19 +59,18 @@ private const val APPLY_DELAY_MS = 600L
 /**
  * Settings, one tab per section. Every change applies at once; there is no
  * Save. Engine: the bundled Stockfish's four options, applied shortly after
- * the last click (the engine restarts with them). Explain: OpenAI-compatible
- * base URL, model, API key, applied shortly after typing stops (a typed key
- * replaces the saved one). Accounts: add checks the site; delete is in a
- * danger zone.
+ * the last click (the engine restarts with them). Explain: a model on this
+ * PC (base URL and model, no API key: Aio64 never accepts one), applied
+ * shortly after typing stops. Accounts: add checks the site; delete asks
+ * first.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     settings: Settings,
-    hasKey: Boolean,
     onEngineOptions: (EngineOptions) -> Unit,
-    testExplain: suspend (baseUrl: String, model: String, typedKey: String?) -> String,
-    onExplainChanged: (baseUrl: String, model: String, newKey: String?) -> Unit,
+    testExplain: suspend (baseUrl: String, model: String) -> String,
+    onExplainChanged: (baseUrl: String, model: String) -> Unit,
     accounts: List<Account>,
     /** Null if the account exists on its site, else a message. Blocking. */
     checkAccount: (Account) -> String?,
@@ -83,7 +84,6 @@ fun SettingsScreen(
         var engine by remember { mutableStateOf(settings.engineOptions()) }
         var baseUrl by remember { mutableStateOf(settings.explainBaseUrl) }
         var model by remember { mutableStateOf(settings.explainModel) }
-        var key by remember { mutableStateOf("") }
         var explainMessage by remember { mutableStateOf<String?>(null) }
         var explainError by remember { mutableStateOf(false) }
         var newSite by remember { mutableStateOf(Site.Lichess) }
@@ -104,12 +104,12 @@ fun SettingsScreen(
         }
 
         // Explain fields: applied once typing pauses, only when changed.
-        var applied by remember { mutableStateOf(Triple(settings.explainBaseUrl, settings.explainModel, "")) }
-        LaunchedEffect(baseUrl, model, key) {
-            val now = Triple(baseUrl.trim(), model.trim(), key)
+        var applied by remember { mutableStateOf(settings.explainBaseUrl to settings.explainModel) }
+        LaunchedEffect(baseUrl, model) {
+            val now = baseUrl.trim() to model.trim()
             if (now == applied) return@LaunchedEffect
             delay(APPLY_DELAY_MS)
-            onExplainChanged(now.first, now.second, key.ifBlank { null })
+            onExplainChanged(now.first, now.second)
             applied = now
         }
 
@@ -119,8 +119,8 @@ fun SettingsScreen(
         /** Back to the analysis; changes not yet applied (Explain fields,
          * engine options) are applied first. */
         fun back() {
-            val now = Triple(baseUrl.trim(), model.trim(), key)
-            if (now != applied) onExplainChanged(now.first, now.second, key.ifBlank { null })
+            val now = baseUrl.trim() to model.trim()
+            if (now != applied) onExplainChanged(now.first, now.second)
             if (engine != appliedEngine) onEngineOptions(engine)
             onBack()
         }
@@ -151,16 +151,23 @@ fun SettingsScreen(
 
                             SettingsTab.Explain -> {
                                 Text(
-                                    "Any OpenAI-compatible endpoint: OpenAI, OpenRouter, Ollama, LM Studio, " +
-                                        "Google AI Studio's compatible endpoint...",
+                                    "A model on this PC, such as Ollama or LM Studio. No API keys.",
+                                    Modifier.padding(bottom = 6.dp),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = muted,
                                 )
+                                val refused = baseUrl.isNotBlank() && ChatCompletions.refusal(baseUrl) != null
                                 OutlinedTextField(
                                     value = baseUrl,
                                     onValueChange = { baseUrl = it; explainMessage = null },
-                                    label = { Text("Base URL (e.g. https://api.openai.com/v1)") },
+                                    label = { Text("Base URL (e.g. http://localhost:11434/v1)") },
                                     singleLine = true,
+                                    isError = refused,
+                                    supportingText = if (refused) {
+                                        { Text(ChatCompletions.refusal(baseUrl).orEmpty()) }
+                                    } else {
+                                        null
+                                    },
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                                 OutlinedTextField(
@@ -170,24 +177,16 @@ fun SettingsScreen(
                                     singleLine = true,
                                     modifier = Modifier.fillMaxWidth(),
                                 )
-                                OutlinedTextField(
-                                    value = key,
-                                    onValueChange = { key = it; explainMessage = null },
-                                    label = { Text(if (hasKey) "API key (saved; type to replace)" else "API key (none needed for local servers)") },
-                                    singleLine = true,
-                                    visualTransformation = PasswordVisualTransformation(),
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     OutlinedButton(
-                                        enabled = baseUrl.isNotBlank() && !busy,
+                                        enabled = baseUrl.isNotBlank() && !refused && !busy,
                                         onClick = {
                                             busy = true
                                             explainMessage = "Testing..."
                                             explainError = false
                                             scope.launch {
                                                 try {
-                                                    explainMessage = testExplain(baseUrl.trim(), model.trim(), key.ifBlank { null })
+                                                    explainMessage = testExplain(baseUrl.trim(), model.trim())
                                                 } catch (e: ExplainException) {
                                                     explainMessage = e.message
                                                     explainError = true
@@ -205,8 +204,7 @@ fun SettingsScreen(
 
                             SettingsTab.Accounts -> {
                                 Text(
-                                    "Finished games of these Lichess and Chess.com accounts are kept on this PC, " +
-                                        "downloaded when you press Sync in All Games. Public data: no password needed.",
+                                    "Max $MAX_ACCOUNTS accounts. Max $MAX_GAMES_PER_ACCOUNT games per account.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = muted,
                                 )
@@ -234,7 +232,7 @@ fun SettingsScreen(
                                         modifier = Modifier.weight(1f),
                                     )
                                     OutlinedButton(
-                                        enabled = newUser.isNotBlank() && !busy,
+                                        enabled = newUser.isNotBlank() && !busy && accounts.size < MAX_ACCOUNTS,
                                         onClick = {
                                             val account = Account(newSite, newUser.trim())
                                             if (accounts.any { it.site == account.site && it.username.equals(account.username, ignoreCase = true) }) {
@@ -256,6 +254,9 @@ fun SettingsScreen(
                                             }
                                         },
                                     ) { Text("Add") }
+                                }
+                                if (accounts.size >= MAX_ACCOUNTS) {
+                                    Text("$MAX_ACCOUNTS accounts: delete one to add another.", style = MaterialTheme.typography.bodySmall, color = muted)
                                 }
                                 accountMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = error) }
                             }
