@@ -1,6 +1,6 @@
-# Mentes
+# Aio64
 
-**Mentes** is a chess database application for the Windows desktop, written in Kotlin with
+**Aio64** is a chess database application for the Windows desktop, written in Kotlin with
 Compose Multiplatform.
 
 ## Features
@@ -16,7 +16,7 @@ Compose Multiplatform.
 - **Explorer:** move statistics for the current position, from your own games (Personal) or from
   a master database (Master).
 - **Master database:** built locally from a PGN collection by a Gradle task; it is not
-  distributed with Mentes.
+  distributed with Aio64.
 
 ## Requirements
 
@@ -58,4 +58,4 @@ Tokens and API keys are stored in the Windows Credential Manager, never in files
 
 ## Version
 
-Mentes uses calendar versioning, `YY.MM.N`.
+Aio64 uses calendar versioning, `YY.MM.N`.

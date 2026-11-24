@@ -1,4 +1,6 @@
-# Mentes v1 -- Design
+# Aio64 v1 -- Design
+
+Mentes was renamed Aio64 (2026-11-24); the filename keeps the old name.
 
 Status: decisions agreed in discussion (2026-11-12); awaiting the
 developer's review. No implementation plan yet.
@@ -20,7 +22,7 @@ A Windows desktop chess app for analyzing your own games and openings:
 - a **master database** of every game from the PGN collections you
   choose, built and extended by a Gradle task.
 
-Mentes is self-contained: it reads and writes only its own files.
+Aio64 is self-contained: it reads and writes only its own files.
 
 ## Layout
 
@@ -73,18 +75,18 @@ All Games, Explain (always last).
 ## Engine
 
 - **Native Stockfish, installed by the user** (e.g. with winget); not
-  bundled. Mentes talks UCI to it as a child process, started by its
+  bundled. Aio64 talks UCI to it as a child process, started by its
   full executable path (set in Settings), never through a shell.
 - **Engine download** (developer, 2026-11-12, as En Croissant does; to
-  be planned after step 9): Mentes can download Stockfish from its
+  be planned after step 9): Aio64 can download Stockfish from its
   official GitHub releases into `engines/` in the data folder, checked
-  against a SHA-256 kept in Mentes, choosing the fastest build the CPU
+  against a SHA-256 kept in Aio64, choosing the fastest build the CPU
   supports. Offered on first run when no engine is found, and in
   Settings -> Engine. Never bundled (GPLv3: downloading at the user's
   request from the official source is not distribution by us). Other
-  engines possibly later. Pinned: each Mentes release names one
+  engines possibly later. Pinned: each Aio64 release names one
   Stockfish version and its checksums; a newer Stockfish comes with a
-  newer Mentes (for the first version; may be revisited). To check before publication: the Store
+  newer Aio64 (for the first version; may be revisited). To check before publication: the Store
   policy on downloading code.
 - **One engine** for all trees, analyzing only the current position:
   moving or switching trees stops the search and restarts it there.
@@ -107,7 +109,7 @@ All Games, Explain (always last).
   ("Thought for N seconds"), as in DeepSeek's chat.
 - **No history:** each click sends one request (system prompt plus one
   user message) and shows the answer in the Explain pane, replacing the
-  previous one. Mentes is not an MCP client.
+  previous one. Aio64 is not an MCP client.
 - **Depth:** Explain waits until the current position has been analyzed
   to depth 20, or uses a deeper result already computed. The button is
   busy meanwhile.
@@ -140,7 +142,7 @@ separate window; "← Back" returns (developer, 2026-11-12). One tab per
 section (Engine, Explain, Accounts). No Save button: every change
 applies at once; text fields shortly after typing stops.
 
-- **Engine:** chosen from a list of the UCI engines Mentes finds on this
+- **Engine:** chosen from a list of the UCI engines Aio64 finds on this
   PC (PATH, winget's folders, Program Files, Downloads), each shown by
   the name it reports. Only files named like a known engine are
   started, never an arbitrary .exe. "Other..." (the file picker) is a
@@ -198,7 +200,7 @@ next to a mark of your own result makes you translate between the two
 (when you are Black and White won); the square answers "did I win"
 alone, the rest of the row says what happened.
 
-Long-term direction (developer, 2026-11-12, not v1 scope): Mentes
+Long-term direction (developer, 2026-11-12, not v1 scope): Aio64
 becomes a general chess database application; your games will be
 imported into a database you choose, like any other games. Hence one
 neutral row rather than one per source.
@@ -222,8 +224,8 @@ neutral row rather than one per source.
 
 - **Development:** `data/` at the repository root, gitignored. The
   Gradle tasks (`:desktopApp:run`, the master tasks) pass it explicitly
-  as a system property (`-Dmentes.dataDir=...`).
-- **Installed:** with no such property, `%LOCALAPPDATA%\Mentes`. Mentes
+  as a system property (`-Daio64.dataDir=...`).
+- **Installed:** with no such property, `%LOCALAPPDATA%\Aio64`. Aio64
   never guesses whether it is in development.
 - Holds: the account databases, the master database, the saved trees,
   and the settings except the API key.
@@ -234,7 +236,7 @@ neutral row rather than one per source.
   MSI; to verify whether the Store accepts an MSI (believed so), before
   planning packaging. If MSIX is used, Windows redirects writes under
   `%LOCALAPPDATA%` into the package's private folder: no change needed
-  in Mentes.
+  in Aio64.
 
 ## Version
 
@@ -251,7 +253,7 @@ gradle.properties at release; the Store form appends `.0`.
 - FEN input, PGN import into the app, adding your own games to the
   master database.
 - Chat or follow-up questions in Explain.
-- Direction after v1 (developer, 2026-11-12): Mentes becomes a real
+- Direction after v1 (developer, 2026-11-12): Aio64 becomes a real
   database application in the manner of Scid; in v1 the master
   database is built only by a resumable Gradle task.
 

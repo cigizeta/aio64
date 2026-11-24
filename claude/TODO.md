@@ -1,22 +1,18 @@
 # TODO
 
-**Resume here (2026-11-23): naming and logo.**
+**Resume here (2026-11-24): rename and icons.**
 
-- Name decided: Mentes becomes **Aio64** ("aio" is Italian for tutor:
-  Mentes teaches chess with Stockfish, and AI when available); the old
+- Name decided: Mentes became **Aio64** ("aio" is Italian for tutor:
+  Aio64 teaches chess with Stockfish, and AI when available); the old
   MCP server Aio64 becomes **Mcp64**. Rename plan:
   rename-to-aio64-v1.md. Pending: update the Goal of
   mentes-desiderata.md to "teaches you chess".
-- **Rename status (2026-11-24):** the local folder is `aio64` and the
-  GitHub remote is `cigizeta/aio64` (done). Step B in the code and docs
-  is NOT applied: package, Gradle names, data folder, credential
-  target, window title, docs all still say Mentes. A first attempt was
-  reverted before it went further. Resume by applying step B of
-  rename-to-aio64-v1.md, after checking the "Status" line there. Keep
-  the Zobrist seed "MentesZb" in Zobrist.kt unchanged (changing it
-  invalidates every existing database); only its comment changes. The
-  directory moves of `io/github/cigizeta/mentes/` are for the
-  developer (`git mv`).
+- **Rename status (2026-11-24):** step B done and verified (tests pass,
+  installer built with the generated `.ico`). What changed: package `io.github.cigizeta.aio64`,
+  Gradle names, `aio64.dataDir`, `%LOCALAPPDATA%\Aio64`, credential
+  target `Aio64/ExplainKey`, window title, User-Agent, README and
+  active docs. The Zobrist seed "MentesZb" stays (only its comment
+  changed). Directories moved by the developer.
 - Icon (2026-11-24): new icon designed with Claude.ai, in `assets/`:
   `aio64-icon.svg`, a single file drawn on a 16-unit grid with declared
   size 512 (the window loads it at that size and Windows only scales it
@@ -26,16 +22,16 @@
   inset along the rounded tile, so the edge shows on a light taskbar.
 - The desktop window uses `aio64-icon.svg` (Main.kt);
   tried by the developer, better than the old logo, which was deleted.
-  The title is still "Mentes".
-- **Next for the icon:** 1. an Android adaptive-icon variant with the
-  "64" inside the central 66% safe zone; 2. the `.ico` for the Windows
-  installer (developer runs a converter).
+- Platform icons (2026-11-24, rename-to-aio64-v1.md, "Icons"): the
+  installer's `aio64.ico` is rendered at build time by the `iconGen`
+  module (`generateIcons` task, as in alfiere), never committed; Android layers `aio64-icon-android-background.svg` and
+  `-foreground.svg` are prepared for the future Android module.
 - Decided (2026-11-24): the light-theme icon (now `aio64-icon`)
   is used everywhere; it reads well on both the light and the dark
   taskbar, so the app does not follow the Windows theme. The dark
   variant was dropped.
 
-**Resume here (2026-11-17): the goal of Mentes has changed.** Start
+**Resume here (2026-11-17): the goal of Aio64 has changed.** Start
 from mentes-desiderata.md: a free, phone-first (Android, Windows too)
 analysis and game-review app for the developer, AGPL-3.0-only, with
 game review without AI as the research core. It supersedes the v1
@@ -89,7 +85,7 @@ resume, read this file, then mentes-v1-design.md.
   - 9a: MasterBuild.kt; tasks `buildMaster` / `appendMaster`, file
     passed with `--args` (Git Bash `/g/...` paths accepted). Resumable
     phases: load, positions, indexes (one covering index ordered by
-    position then stronger player's rating), stats (Aio64-style move
+    position then stronger player's rating), stats (Mcp64-style move
     totals for positions with 50+ games). Ctrl+C safe; re-run the same
     command to resume.
   - Source: the developer's full Lumbra OTB 2400+ collection (.zst),
@@ -113,12 +109,12 @@ resume, read this file, then mentes-v1-design.md.
   goes.
 - Done (2026-11-12): game-rows-v1.md (in `done/`), one neutral row in
   all game lists, your result as a colored square. Long-term direction
-  recorded in mentes-v1-design.md, "Game rows": Mentes becomes a
+  recorded in mentes-v1-design.md, "Game rows": Aio64 becomes a
   general chess database; your games will be imported like any others.
 - **Superseded on 2026-11-17 (see the top of this file):**
   nothing in progress. Next, chosen by the developer (2026-11-14):
   - **1. Explain without API keys** (developer, 2026-11-14, branch
-    `barnaba`): Mentes never accepts an API key, free or metered, since
+    `barnaba`): Aio64 never accepts an API key, free or metered, since
     an app given to the world must not be able to financially ruin its
     users. Explain uses Sign in with ChatGPT (plan usage) or a model on
     this machine only (127.0.0.1 or localhost, no key). Spec:
@@ -130,7 +126,7 @@ resume, read this file, then mentes-v1-design.md.
     after approval. Before step 1: the developer deletes the old
     `Mentes/ExplainKey` credential manually. Dropped: free-key endpoints (Google AI Studio, OpenRouter),
     since such keys can move to paid billing.
-  - **2. Then brainstorm the future of Mentes:** how to make it
+  - **2. Then brainstorm the future of Aio64:** how to make it
     competitive with SCID-like apps. Discussion first, no plan yet.
   Other candidates, not chosen:
   - Stockfish download (mentes-v1-design.md, "Engine"): needs its own
@@ -171,8 +167,8 @@ resume, read this file, then mentes-v1-design.md.
   and AI disclosure. Hosting: the Store hosts and signs an MSIX for
   free; WinGet needs a public download URL (GitHub Releases of a public
   repository, or a separate public releases-only repository). The name
-  Mentes was free on both on 2026-11-12.
-  Mentes is free, with no income of any kind, and no money is spent on
+  Mentes was free on both on 2026-11-12; Aio64 is not checked yet.
+  Aio64 is free, with no income of any kind, and no money is spent on
   it: no certificate, no paid signing service (developer, 2026-11-12).
   So the Store's free MSIX signing is the way; a WinGet package of our
   own would be unsigned.

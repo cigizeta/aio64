@@ -1,0 +1,96 @@
+package io.github.cigizeta.aio64.engine
+
+import io.github.cigizeta.aio64.chess.Color
+import io.github.cigizeta.aio64.chess.Position
+import kotlin.math.abs
+
+/** One `info` line with a principal variation. Scores are as UCI sends
+ * them: from the side to move's point of view. */
+data class InfoLine(
+    val multipv: Int,
+    val depth: Int,
+    val cp: Int?,
+    val mate: Int?,
+    val pv: List<String>,
+)
+
+/** The best analysis known for a position: its depth and lines by rank. */
+data class EngineResult(val depth: Int, val lines: List<InfoLine>)
+
+/** Something that analyzes positions and reports through a callback given
+ * at construction. */
+interface Analyzer {
+    /** The name the engine reports, e.g. "Stockfish 17.1". */
+    val name: String
+
+    /** Analyzes [fen] until told otherwise; same FEN again is a no-op. */
+    fun analyze(fen: String)
+    fun stop()
+    fun close()
+}
+
+object Uci {
+    /** The `info` line's PV data, or null for lines without a usable PV,
+     * bound scores (lowerbound/upperbound), or `info string`. */
+    fun parseInfo(line: String): InfoLine? {
+        if (!line.startsWith("info ")) return null
+        val t = line.split(' ').filter { it.isNotEmpty() }
+        var depth: Int? = null
+        var multipv = 1
+        var cp: Int? = null
+        var mate: Int? = null
+        var pv: List<String>? = null
+        var i = 1
+        while (i < t.size) {
+            when (t[i]) {
+                "string" -> return null
+                "depth" -> { depth = t.getOrNull(i + 1)?.toIntOrNull(); i += 2 }
+                "multipv" -> { multipv = t.getOrNull(i + 1)?.toIntOrNull() ?: 1; i += 2 }
+                "score" -> {
+                    when (t.getOrNull(i + 1)) {
+                        "cp" -> cp = t.getOrNull(i + 2)?.toIntOrNull()
+                        "mate" -> mate = t.getOrNull(i + 2)?.toIntOrNull()
+                    }
+                    i += 3
+                    if (t.getOrNull(i) == "lowerbound" || t.getOrNull(i) == "upperbound") return null
+                }
+                "pv" -> { pv = t.subList(i + 1, t.size); i = t.size }
+                else -> i++
+            }
+        }
+        if (depth == null || pv.isNullOrEmpty() || (cp == null && mate == null)) return null
+        return InfoLine(multipv, depth, cp, mate, pv)
+    }
+
+    /** The score from White's point of view: "+0.42", "-1.30", "0.00",
+     * "#3" (White mates in 3), "#-2" (Black mates in 2). */
+    fun whiteScore(line: InfoLine, sideToMove: Color): String {
+        val sign = if (sideToMove == Color.WHITE) 1 else -1
+        line.mate?.let { m -> return "#${m * sign}" }
+        val cp = (line.cp ?: 0) * sign
+        val text = "${abs(cp) / 100}.${(abs(cp) % 100).toString().padStart(2, '0')}"
+        return when {
+            cp > 0 -> "+$text"
+            cp < 0 -> "-$text"
+            else -> text
+        }
+    }
+
+    /** The PV in numbered SAN from [position] ("12... Nf6 13. Bd3"), at most
+     * [maxPlies] moves; stops early at a move our rules reject. */
+    fun pvSan(position: Position, pv: List<String>, maxPlies: Int = Int.MAX_VALUE): String {
+        val out = mutableListOf<String>()
+        var p = position
+        for ((index, uci) in pv.take(maxPlies).withIndex()) {
+            val move = p.moveFromUci(uci) ?: break
+            val san = p.san(move)
+            out += when {
+                p.sideToMove == Color.WHITE -> "${p.fullmoveNumber}. $san"
+                index == 0 -> "${p.fullmoveNumber}... $san"
+                else -> san
+            }
+            p = p.play(move)
+        }
+        return out.joinToString(" ")
+    }
+}

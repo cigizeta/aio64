@@ -1,12 +1,14 @@
-# Mentes: Zero-API-Key LLM Integration via Sign in with ChatGPT
+# Aio64: Zero-API-Key LLM Integration via Sign in with ChatGPT
+
+Mentes was renamed Aio64 (2026-11-24); the filename keeps the old name.
 
 Status: spec, verified against OpenAI's developer docs for Sign in with ChatGPT (open-source
-plan usage, preview, announced at DevDay 2026). Mentes-specific design decisions (UI, credential
+plan usage, preview, announced at DevDay 2026). Aio64-specific design decisions (UI, credential
 storage, Explain integration) are still open; the implementation plan comes after them.
 
 ## 1. Rationale and core constraint
 
-**Mentes never requires, prompts for, stores, or accepts a metered developer API key (`sk-...`).**
+**Aio64 never requires, prompts for, stores, or accepts a metered developer API key (`sk-...`).**
 
 An app given to the world must not be able, even in principle, to financially ruin the people who
 use it. A metered API key exposes the user to uncapped pay-as-you-go charges; a subscription does
@@ -35,8 +37,8 @@ not. Therefore:
      address on every connection, not only when saving. No home-network or other addresses.
      Default: `http://127.0.0.1:11434/v1` (Ollama); the port is configurable.
    * **Stated limit:** a determined user can run a proxy on localhost that forwards to a paid
-     API with their own key. No app can detect that. Mentes offers no route to metered billing;
-     building one is a deliberate act outside Mentes.
+     API with their own key. No app can detect that. Aio64 offers no route to metered billing;
+     building one is a deliberate act outside Aio64.
 
 ## 2. Eligibility
 
@@ -45,8 +47,8 @@ not. Therefore:
   to Pro. Plan usage draws on the plan's existing allowance, not a separate pool.
 * **Apps:** at launch, plan usage is self-serve for open-source projects, personal projects that
   run locally, and selected private apps. Paid or hosted apps need OpenAI's interest form. No
-  partner approval and no client secret are needed for Mentes.
-* **Rule:** a successful login does not imply inference access. Mentes enables cloud inference
+  partner approval and no client secret are needed for Aio64.
+* **Rule:** a successful login does not imply inference access. Aio64 enables cloud inference
   only if the granted `scope` contains `chatgpt.tokens.use.direct`.
 
 ## 3. Endpoints and constants
@@ -78,7 +80,7 @@ Accepted formats: `urn:ietf:params:oauth:jwk-thumbprint:...` (recommended), `urn
    `code_challenge = BASE64URL(SHA256(code_verifier))`, method `S256` (the only one supported).
 3. Query parameters (all URL-encoded):
    * `client_id`: the saved issued ID, or `dynamic_agent_client` on first registration.
-   * `agent_name_hint=Mentes`: only on first registration.
+   * `agent_name_hint=Aio64`: only on first registration.
    * `ext_agent_host_id`, `response_type=code`, `redirect_uri`, `scope`,
      `resource=https://api.openai.com/v1`, `state`, `nonce`, `code_challenge`,
      `code_challenge_method=S256`.
@@ -122,8 +124,8 @@ Response: `access_token` (`expires_in: 3600`), `refresh_token` (30 days), `id_to
 * **Sign out:** POST to `revocation_endpoint` with `token`, `token_type_hint=refresh_token`, issued
   `client_id`. An empty 200 is success, even for an already-invalid token. Then delete local
   tokens; keep host ID and issued client ID.
-* Signing out of Mentes does not disconnect it from ChatGPT; the user does that in ChatGPT
-  Settings > Security. OpenAI does not notify the app; Mentes learns it from a failed refresh or
+* Signing out of Aio64 does not disconnect it from ChatGPT; the user does that in ChatGPT
+  Settings > Security. OpenAI does not notify the app; Aio64 learns it from a failed refresh or
   request.
 
 ## 6. Inference rules
@@ -170,7 +172,7 @@ in again with the saved client ID. `invalid_client`: configuration bug.
 
 ## 9. Platform scope: Windows now, Android-ready
 
-Mentes ships for Windows only in this work, but the code must generalize to Android as a future
+Aio64 ships for Windows only in this work, but the code must generalize to Android as a future
 step without a rewrite:
 
 * **Common code:** all provider, OAuth (URL building, PKCE, token exchange, refresh, revoke),

@@ -1,4 +1,6 @@
-# Mentes v1 -- Implementation plan
+# Aio64 v1 -- Implementation plan
+
+Mentes was renamed Aio64 (2026-11-24); the filename keeps the old name.
 
 Status: draft (2026-11-12), awaiting the developer's approval. No
 implementation until then.
@@ -48,9 +50,9 @@ Proposed, to confirm at the step that needs them:
 
 ## Step 1 -- Data folder and settings file
 
-- `DataDir` (jvmMain): `System.getProperty("mentes.dataDir")`, else
-  `%LOCALAPPDATA%\Mentes`; created on first use.
-- Gradle: `:desktopApp:run` passes `-Dmentes.dataDir=<repo>/data`;
+- `DataDir` (jvmMain): `System.getProperty("aio64.dataDir")`, else
+  `%LOCALAPPDATA%\Aio64`; created on first use.
+- Gradle: `:desktopApp:run` passes `-Daio64.dataDir=<repo>/data`;
   `data/` added to `.gitignore`.
 - `settings.json` in the data folder: engine path, Explain base URL and
   model, accounts. Atomic write (temp file, then move).
@@ -186,7 +188,7 @@ Explorer's Master source.
   3. Build the position indexes, one at a time; built ones are skipped.
      The index is covering, ordered by position then the stronger
      player's rating, so the top games are its first entries.
-  4. Move totals (as Aio64 keeps them) for positions reached by at
+  4. Move totals (as Mcp64 keeps them) for positions reached by at
      least 50 games, by one pass over the index; rebuilt when games
      were added, resumable by the last position done.
   A finished database says so and the task stops. There is no option
@@ -220,7 +222,7 @@ Settings tab, version passed as a system property; jlink modules
 as its own step.
 
 - `./gradlew :desktopApp:packageDistributionForCurrentOS` produces a
-  working installer; installed copy uses `%LOCALAPPDATA%\Mentes`.
+  working installer; installed copy uses `%LOCALAPPDATA%\Aio64`.
   Publication is not in v1: only a compelling, good product is
   published, as a Store-signed MSIX, free (see TODO.md).
 - About dialog: version, AGPLv3, cburnett attribution, Stockfish as a

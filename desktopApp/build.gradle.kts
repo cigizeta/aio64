@@ -10,11 +10,32 @@ kotlin {
     jvmToolchain(25)
 }
 
+// The build-time icon renderer (the iconGen module), run below; never part of the app.
+val iconGen: Configuration = configurations.create("iconGen")
+
 dependencies {
     implementation(project(":shared"))
     implementation(compose.desktop.currentOs)
     // The Settings dialog lives here (it needs the Windows file picker).
     implementation(libs.compose.material3)
+    iconGen(project(":iconGen"))
+}
+
+// The installer's .ico, rendered from assets/aio64-icon.svg at build time, never committed.
+val iconSvg = rootProject.layout.projectDirectory.file("assets/aio64-icon.svg")
+val iconsDir = layout.buildDirectory.dir("generated/icons")
+val generateIcons = tasks.register<JavaExec>("generateIcons") {
+    description = "Renders aio64.ico from the icon SVG."
+    classpath = iconGen
+    mainClass = "io.github.cigizeta.aio64.icongen.MainKt"
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
+    // Skia loads its native library; Java 25 warns unless that is allowed.
+    jvmArgs("--enable-native-access=ALL-UNNAMED")
+    inputs.file(iconSvg)
+    outputs.dir(iconsDir)
+    // Plain strings: a lambda reading the script's variables would capture the script object,
+    // which the configuration cache cannot store.
+    args(iconSvg.asFile.absolutePath, iconsDir.get().asFile.absolutePath)
 }
 
 // The icon lives once, in the repository's assets/ folder; the window loads
@@ -24,10 +45,10 @@ sourceSets.main { resources.srcDir(rootProject.layout.projectDirectory.dir("asse
 
 // In development the app keeps its data in the repository's gitignored
 // data/ folder; an installed copy, started without this property, uses
-// %LOCALAPPDATA%\Mentes. Only the run task sets it, never the package.
+// %LOCALAPPDATA%\Aio64. Only the run task sets it, never the package.
 val devDataDir: String = rootProject.layout.projectDirectory.dir("data").asFile.absolutePath
 tasks.withType<JavaExec>().configureEach {
-    if (name == "run") systemProperty("mentes.dataDir", devDataDir)
+    if (name == "run") systemProperty("aio64.dataDir", devDataDir)
 }
 
 // The master database, built offline while the app is closed. Resumable:
@@ -37,11 +58,11 @@ tasks.withType<JavaExec>().configureEach {
 // (the task appends the mode, build or append, after them).
 listOf("buildMaster" to "build", "appendMaster" to "append").forEach { (taskName, mode) ->
     tasks.register<JavaExec>(taskName) {
-        group = "mentes"
+        group = "aio64"
         description = "${mode.replaceFirstChar { it.uppercase() }} the master database from PGN files (resumable)."
         classpath = sourceSets["main"].runtimeClasspath
-        mainClass = "io.github.cigizeta.mentes.games.MasterBuildKt"
-        systemProperty("mentes.dataDir", devDataDir)
+        mainClass = "io.github.cigizeta.aio64.games.MasterBuildKt"
+        systemProperty("aio64.dataDir", devDataDir)
         jvmArgs("--enable-native-access=ALL-UNNAMED", "-Xmx2g")
         argumentProviders += CommandLineArgumentProvider { listOf(mode) }
     }
@@ -49,14 +70,22 @@ listOf("buildMaster" to "build", "appendMaster" to "append").forEach { (taskName
 
 compose.desktop {
     application {
-        mainClass = "io.github.cigizeta.mentes.MainKt"
+        mainClass = "io.github.cigizeta.aio64.MainKt"
         // JNA (Credential Manager) loads native code; see shared/build.gradle.kts.
         jvmArgs += listOf("--enable-native-access=ALL-UNNAMED")
 
         nativeDistributions {
             targetFormats(TargetFormat.Deb, TargetFormat.Msi, TargetFormat.Dmg)
-            packageName = "mentes"
+            packageName = "Aio64"
             packageVersion = project.version.toString()
+            // jpackage needs an .ico; generateIcons renders it from aio64-icon.svg.
+            windows {
+                iconFile.set(iconsDir.map { it.file("aio64.ico") })
+            }
         }
     }
 }
+
+// Every task that packages the app needs the .ico first.
+tasks.matching { it.name == "createDistributable" || it.name.startsWith("package") }
+    .configureEach { dependsOn(generateIcons) }

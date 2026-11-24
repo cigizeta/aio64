@@ -1,12 +1,14 @@
-# Mentes desiderata
+# Aio64 desiderata
+
+Mentes was renamed Aio64 (2026-11-24); the filename keeps the old name.
 
 Started 2026-11-17. The developer has changed their mind on the goal of
-the project; this document collects what Mentes should be, as discussed.
+the project; this document collects what Aio64 should be, as discussed.
 Discussion first: no design, no plan yet.
 
 ## Goal
 
-Mentes is a free, phone-first chess analysis app, built for its
+Aio64 is a free, phone-first chess analysis app, built for its
 developer: it reviews your own Lichess and Chess.com games with a local
 engine, explains positions with your own ChatGPT plan, and lets you play
 your Lichess correspondence games. Others may use it; that is a side
@@ -19,17 +21,17 @@ review without AI (R8).
 
 ### R1. An app for the developer, Android first, Windows too
 
-- **Requirement:** Mentes is built for the developer's own use.
+- **Requirement:** Aio64 is built for the developer's own use.
   Publication on the Play Store is a side effect, not the goal. It runs
   on Android and on Windows, but Android is the main platform: when the
   two pull apart, Android wins.
-- **Explanation:** the developer will use Mentes mainly on the phone.
+- **Explanation:** the developer will use Aio64 mainly on the phone.
 - **Rationale:** the app serves its one real user, and that user's
   device is the phone.
 
 ### R2. An analysis app, not a database; capped account games
 
-- **Requirement:** Mentes is an app for chess analysis, not a SCID-like
+- **Requirement:** Aio64 is an app for chess analysis, not a SCID-like
   database. The user can enter Lichess and Chess.com usernames, and
   their games are downloaded locally. There is a maximum number of
   accounts, and a maximum number of games per account.
@@ -43,7 +45,7 @@ review without AI (R8).
 
 - **Requirement:** there is no master database of games. Instead, the
   developer's other app, Fattorini, generates a master book in a custom
-  format extending Polyglot. The book is embedded in Mentes and ships
+  format extending Polyglot. The book is embedded in Aio64 and ships
   with it, as Stockfish does.
 - **Explanation:** the Explorer's master statistics come from the book,
   read locally; no master games are stored or shown.
@@ -74,7 +76,7 @@ review without AI (R8).
 
 ### R6. Playing Lichess correspondence games
 
-- **Requirement:** Mentes supports playing Lichess correspondence games,
+- **Requirement:** Aio64 supports playing Lichess correspondence games,
   and posting a correspondence seek in the Lichess lobby (standard
   chess only). The user provides a Lichess personal access token.
   Beyond moves, almost every action the Board API supports (resign,
@@ -84,7 +86,7 @@ review without AI (R8).
   On ongoing games, Stockfish, AI (Explain) and the personal books
   (R14) are forbidden; only the master book is allowed. Each ongoing
   game has its own tab, and that tab allows no analysis by any module.
-  Mentes does not track positions across tabs. Care is
+  Aio64 does not track positions across tabs. Care is
   needed in All Games: opening a game from a list must never give
   analysis on a game that is still ongoing. Past games and current
   games are kept separate, for both Lichess and Chess.com: All Games
@@ -98,7 +100,7 @@ review without AI (R8).
 
 - **Requirement:** AI (Explain) runs on the user's own OpenAI (ChatGPT)
   subscription, through Sign in with ChatGPT, as already specified in
-  mentes_zero_api_key_authentication_llm_integration_spec.md. Mentes
+  mentes_zero_api_key_authentication_llm_integration_spec.md. Aio64
   never accepts an API key.
 - **Explanation:** an open-source app can do that; the user brings
   their own plan. On Windows only, a second option: a local model
@@ -110,17 +112,17 @@ review without AI (R8).
 ### R8. Game review: classifying moves and chess patterns (the core)
 
 - **Requirement:** a game review feature that classifies the moves of a
-  game and recognizes chess patterns in it. This is the heart of Mentes
+  game and recognizes chess patterns in it. This is the heart of Aio64
   and its real research. The review does not rely on AI.
 - **Explanation:** game review without AI is a largely open problem.
   Others do it, but there is still a lot of room for improvement.
   Prior art, already pretty good (developer): Chess.com Game Review,
-  Lichess, ChessSigma. Mentes improves on them in two ways: it is free
+  Lichess, ChessSigma. Aio64 improves on them in two ways: it is free
   (no subscription, not a dime), and it analyzes deeper, locally, with
   an ARM build of Stockfish on the phone, where Chess.com's review is
   limited to cloud analysis at depth 20. Stockfish lite is good enough
   for this: it is far stronger than the human whose games it reviews.
-- **Rationale:** it is a mind challenge: the part of Mentes the
+- **Rationale:** it is a mind challenge: the part of Aio64 the
   developer wants to work on for its own sake.
 
 ### R9. Trees
@@ -128,28 +130,28 @@ review without AI (R8).
 - **Requirement:** trees stay (an analysis board with moves and
   variations, saved and loaded as PGN), on the phone too. No
   conditional moves when playing: Lichess has no API for them
-  (verified 2026-11-17, Q21), so Mentes does not offer them.
+  (verified 2026-11-17, Q21), so Aio64 does not offer them.
 - **Explanation:** (to be given)
 - **Rationale:** (to be given)
 
 ### R10. Turn notifications on the phone
 
-- **Requirement:** on the phone, Mentes notifies the user when it is
+- **Requirement:** on the phone, Aio64 notifies the user when it is
   their turn in a Lichess correspondence game.
 - **Explanation:** the official Lichess app's notifications are bad;
-  Mentes does better. In particular, a game's notification is removed
+  Aio64 does better. In particular, a game's notification is removed
   as soon as that game is interacted with; stale notifications never
   pile up.
 - **Rationale:** (to be given)
 
 ### R11. License: AGPL-3.0-only
 
-- **Requirement:** Mentes is licensed under the GNU Affero General
+- **Requirement:** Aio64 is licensed under the GNU Affero General
   Public License, version 3.0 exactly (SPDX `AGPL-3.0-only`), with its
   source published.
 - **Explanation:** AGPLv3 may be combined with the embedded Stockfish
   (GPLv3, section 13). For a local app it behaves like the GPL; its
-  network clause matters only if someone runs a modified Mentes, for
+  network clause matters only if someone runs a modified Aio64, for
   instance the game review (R8), as a web service: they must then
   publish their source.
 - **Rationale:** the developer likes Affero; it keeps the research
@@ -158,12 +160,12 @@ review without AI (R8).
 
 ### R12. Private and offline
 
-- **Requirement:** no telemetry, no analytics, no ads, no Mentes account
-  and no Mentes server. The network is used only to sync games
+- **Requirement:** no telemetry, no analytics, no ads, no Aio64 account
+  and no Aio64 server. The network is used only to sync games
   (Lichess, Chess.com), to play on Lichess, and to reach ChatGPT;
   everything else works offline.
 - **Explanation:** the device talks only to the services the user
-  chose. Mentes collects nothing. Cookies, if any arise at all (for
+  chose. Aio64 collects nothing. Cookies, if any arise at all (for
   instance in a sign-in page), are only the strictly required ones.
   Android's backup of app data to the user's own Google account is
   allowed: it is the user's account, and without device sharing it is
@@ -173,7 +175,7 @@ review without AI (R8).
 
 ### R13. Practice and puzzle extraction
 
-- **Requirement:** the review (R8) leads to practice: Mentes extracts
+- **Requirement:** the review (R8) leads to practice: Aio64 extracts
   puzzles from the games, and the user practices on them. Puzzles come
   from any player's moves, the user's and the opponents'.
 - **Explanation:** both are research topics, alongside game review, and
@@ -191,7 +193,7 @@ review without AI (R8).
 
 ### R15. Session restore
 
-- **Requirement:** Mentes saves the session when closing and restores
+- **Requirement:** Aio64 saves the session when closing and restores
   it at startup (open trees and tabs, at the same position), on both
   platforms.
 - **Explanation:** on Android there is no reliable "closing" moment:
@@ -209,7 +211,7 @@ review without AI (R8).
   registration fee. Microsoft has reportedly made registration free for
   individual developers (to be verified); the Store's free MSIX
   signing avoids a paid certificate (see TODO.md, "Later").
-- **Rationale:** Mentes is free and earns nothing, so it costs nothing
+- **Rationale:** Aio64 is free and earns nothing, so it costs nothing
   beyond the unavoidable.
 
 ### R17. English only
@@ -239,7 +241,7 @@ review without AI (R8).
 
 - No master games, no SCID-like database features.
 - No paid tier, no ads, no income of any kind.
-- No Mentes account, no Mentes server.
+- No Aio64 account, no Aio64 server.
 - No data shared between devices.
 - No conditional moves.
 - No variants other than standard chess for seeks.
@@ -251,7 +253,7 @@ review without AI (R8).
   (drop-android-v1.md, 2026-11-12) and is now the main platform again.
 - The publication checklist in TODO.md ("Later") targeted WinGet and the
   Microsoft Store; the Play Store now comes first.
-- The long-term direction in mentes-v1-design.md ("Game rows": Mentes
+- The long-term direction in mentes-v1-design.md ("Game rows": Aio64
   becomes a general chess database) is dropped, and so is the planned
   brainstorm on competing with SCID-like apps (TODO.md, item 2).
 - The Lichess correspondence client, superseded in the 2026-11-07
@@ -263,7 +265,7 @@ review without AI (R8).
 - The master database goes (step 9: MasterBuild.kt, `buildMaster`,
   `appendMaster`, MasterDb, master game rows, `openMaster`); the
   Explorer's Master source reads the embedded book instead. Building
-  the data moves out of Mentes, into Fattorini.
+  the data moves out of Aio64, into Fattorini.
 - Stockfish lite is embedded in the app rather than found on the
   machine; step 5's found-engines list in Settings goes. The Stockfish download
   candidate in TODO.md is dropped.
@@ -274,13 +276,13 @@ review without AI (R8).
 - Q2. Answered by R3, R4 and R5: Stockfish lite is embedded, on
   Windows too. The found-engines list (step 5) goes away (developer).
 - Q9. Answered: R4's rationale confirmed, a small footprint.
-- Q10. Answered: Mentes may post a correspondence seek in the Lichess
+- Q10. Answered: Aio64 may post a correspondence seek in the Lichess
   lobby, standard chess only (developer). Verified 2026-11-17: the
   Board API seek endpoint (`POST /api/board/seek`) accepts `days` per
   turn (1, 2, 3, 5, 7, 10, 14), `variant`, `rated` and `ratingRange`.
   Chess.com: its public API is
   read-only, so current Chess.com daily games are listed read-only, for
-  symmetry with Lichess (developer); they cannot be played in Mentes.
+  symmetry with Lichess (developer); they cannot be played in Aio64.
 - Q11. Answered: the user provides a Lichess personal access token
   (developer), as the earlier correspondence client did. It costs no
   money, so it fits R7's stance. Kept in Credential Manager on Windows
@@ -291,7 +293,7 @@ review without AI (R8).
   ongoing game's tab allows no analysis by any module; there is no
   position matching against trees (developer). Formerly asked:
   can the position be copied into a tree (or by FEN) and analyzed
-  there, or must Mentes recognize it?
+  there, or must Aio64 recognize it?
 - Q14. Answered: the local model (OpenAI-compatible protocol, no key)
   stays on Windows only; the phone has ChatGPT only (developer). This
   is the one stated exception to R5 so far.
@@ -316,7 +318,7 @@ review without AI (R8).
   (statistics, "you often miss forks")?
 - Q13. Answered by R10: yes, and a game's notification is removed when
   that game is interacted with. "Interacted" means both: the game is
-  opened in Mentes (cleared at once), or the game changed anywhere (a
+  opened in Aio64 (cleared at once), or the game changed anywhere (a
   move on lichess.org or in the Lichess app, the game ended, the
   opponent resigned), seen at the next background check (developer).
 - Q3. Answered: no sharing between devices (developer). Each device
@@ -331,7 +333,7 @@ review without AI (R8).
 - Q7. The book: what does each entry hold beyond Polyglot (game counts,
   results, average rating, year?), and what size budget does it have
   inside an app package? Where is the format specified: in Fattorini,
-  with Mentes only reading it? Deferred by the developer.
+  with Aio64 only reading it? Deferred by the developer.
 - Q8. Answered: a new book reaches the app only with a new app release.
 - Q23. R18: the Android module was removed (drop-android-v1.md) and
   must be restored, with the Android SDK set up on the Windows machine.
@@ -348,4 +350,4 @@ review without AI (R8).
   has no endpoint for conditional premoves (Lichess calls them
   "forecasts" internally); they exist only on the website, not even in
   the Lichess mobile app. Decision (developer): no API, so no
-  conditional moves feature in Mentes.
+  conditional moves feature in Aio64.
