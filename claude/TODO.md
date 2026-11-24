@@ -22,8 +22,13 @@ are done; book expansion waits on its open questions
   PGN or FEN (paste-fen-pgn-v1.md: one game only, legality check,
   pasted trees named "PGN"/"FEN" at the front, tree menu grouped and
   sorted, numbers without gaps, renames shown on close).
-- **To do: keyboard shortcuts**, design first. Check what already works,
-  then a short design with the full key list. Candidates: Left and
+- **To do: keyboard shortcuts**, design first. The goal is the whole app
+  usable without a mouse, not a few convenience keys: either very good,
+  or nothing (developer, 2026-11-24). So the design covers every
+  screen and action: moving pieces from the keyboard, the tree menu,
+  the tabs, All Games and its filters, Settings, the dialogs, visible
+  focus throughout. Check what already works,
+  then a design with the full key list. Candidates: Left and
   Right to step through moves, Home and End for the start and the end,
   Up and Down for variations, Ctrl+V to open the paste box, F to flip;
   where they apply (not while typing in a text field), and whether the
