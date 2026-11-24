@@ -30,6 +30,9 @@ expect fun localDayStart(utcDay: Long): Long
  * whatever the machine's region. */
 expect fun pickerLocale(): androidx.compose.material3.CalendarLocale
 
+/** The app's version (e.g. "26.11.0"), from the build. */
+expect val appVersion: String
+
 /** Puts [text] on the system clipboard. */
 expect fun copyToClipboard(text: String)
 

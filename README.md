@@ -69,3 +69,13 @@ to a model on the same PC (`localhost` or `127.0.0.1`), such as Ollama or LM Stu
 ## Version
 
 Aio64 uses calendar versioning, `YY.MM.N`.
+
+## License
+
+Copyright (C) 2026 Calogero Zarba.
+
+Aio64 is free software: you can redistribute it and/or modify it under the terms of the GNU Affero
+General Public License, version 3, as published by the Free Software Foundation (see `LICENSE`).
+Stockfish, embedded as a separate program, is under the GNU General Public License, version 3. The
+opening names come from [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings)
+(public domain), and the pieces are the cburnett set by Colin M.L. Burnett (GPLv2 or later).

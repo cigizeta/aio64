@@ -45,7 +45,8 @@ sourceSets.main { resources.srcDir(rootProject.layout.projectDirectory.dir("asse
 
 // In development the app keeps its data in the repository's gitignored
 // data/ folder; an installed copy, started without this property, uses
-// %LOCALAPPDATA%\Aio64. Only the run task sets it, never the package.
+// %LOCALAPPDATA%\io.github.cigizeta.aio64. Only the run task sets it,
+// never the package.
 val devDataDir: String = rootProject.layout.projectDirectory.dir("data").asFile.absolutePath
 tasks.withType<JavaExec>().configureEach {
     if (name == "run") systemProperty("aio64.dataDir", devDataDir)
@@ -75,6 +76,9 @@ compose.desktop {
         mainClass = "io.github.cigizeta.aio64.MainKt"
         // JNA (Credential Manager) loads native code; see shared/build.gradle.kts.
         jvmArgs += listOf("--enable-native-access=ALL-UNNAMED")
+        // The version for the About dialog, from gradle.properties (under
+        // `run` and in the installed app alike): never typed twice.
+        jvmArgs += listOf("-Daio64.version=${project.version}")
 
         nativeDistributions {
             targetFormats(TargetFormat.Deb, TargetFormat.Msi, TargetFormat.Dmg)

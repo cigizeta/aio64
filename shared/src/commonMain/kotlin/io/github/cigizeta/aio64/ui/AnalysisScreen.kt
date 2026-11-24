@@ -74,6 +74,14 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
+import io.github.cigizeta.aio64.appVersion
 import io.github.cigizeta.aio64.chess.Color
 import io.github.cigizeta.aio64.chess.Status
 import io.github.cigizeta.aio64.engine.Uci
@@ -272,8 +280,120 @@ private fun TreeRow(state: AnalysisState, modifier: Modifier) {
                 dismissButton = { TextButton(onClick = { confirmClose = false }) { Text("Cancel") } },
             )
         }
-        TextButton(onClick = { state.settingsOpen = true }, contentPadding = COMPACT) { GearIcon() }
+        AppMenu(state)
     }
+}
+
+/** The app menu (⋮): Paste FEN or PGN (disabled until designed), Settings,
+ * About. More items enter only once each is designed. */
+@Composable
+private fun AppMenu(state: AnalysisState) {
+    var open by remember { mutableStateOf(false) }
+    var about by remember { mutableStateOf(false) }
+    Box {
+        TextButton(onClick = { open = true }, contentPadding = COMPACT) { DotsIcon() }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text("Paste FEN or PGN") },
+                leadingIcon = { PasteIcon() },
+                enabled = false,
+                onClick = {},
+            )
+            DropdownMenuItem(
+                text = { Text("Settings") },
+                leadingIcon = { GearIcon() },
+                onClick = {
+                    open = false
+                    state.settingsOpen = true
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("About") },
+                leadingIcon = { InfoIcon() },
+                onClick = {
+                    open = false
+                    about = true
+                },
+            )
+        }
+    }
+    if (about) AboutDialog(onClose = { about = false })
+}
+
+/** Three dots in a column, the menu's glyph; same size and color as
+ * [GearIcon]. */
+@Composable
+private fun DotsIcon() {
+    val color = LocalContentColor.current
+    Canvas(Modifier.size(16.dp)) {
+        val r = size.width * 0.1f
+        listOf(0.15f, 0.5f, 0.85f).forEach { y -> drawCircle(color, r, Offset(size.width / 2, size.width * y)) }
+    }
+}
+
+/** "Paste": a clipboard, an outlined board with a filled clip on top.
+ * Same size, stroke and color as [GearIcon]. */
+@Composable
+private fun PasteIcon() {
+    val color = LocalContentColor.current
+    Canvas(Modifier.size(16.dp)) {
+        val w = size.width
+        val stroke = 2.dp.toPx()
+        drawRoundRect(
+            color,
+            Offset(w * 0.15f, w * 0.12f),
+            Size(w * 0.7f, w * 0.83f),
+            CornerRadius(w * 0.1f),
+            style = Stroke(stroke),
+        )
+        drawRoundRect(color, Offset(w * 0.33f, 0f), Size(w * 0.34f, w * 0.24f), CornerRadius(w * 0.06f))
+    }
+}
+
+/** "About": an "i" in a ring (a dot over a bar). Same size, stroke and
+ * color as [GearIcon]. */
+@Composable
+private fun InfoIcon() {
+    val color = LocalContentColor.current
+    Canvas(Modifier.size(16.dp)) {
+        val w = size.width
+        val stroke = 2.dp.toPx()
+        drawCircle(color, radius = w / 2 - stroke / 2, center = Offset(w / 2, w / 2), style = Stroke(stroke))
+        drawCircle(color, radius = stroke * 0.65f, center = Offset(w / 2, w * 0.3f))
+        drawLine(color, Offset(w / 2, w * 0.47f), Offset(w / 2, w * 0.74f), stroke, StrokeCap.Round)
+    }
+}
+
+/** Version, copyright, license, and the credits the embedded parts
+ * require (Stockfish's GPL with its exact source, the piece set's and the
+ * opening names' licenses). Links open in the browser. */
+@Composable
+private fun AboutDialog(onClose: () -> Unit) {
+    val link = SpanStyle(color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline)
+    fun AnnotatedString.Builder.url(text: String, url: String = text) {
+        withLink(LinkAnnotation.Url(url, TextLinkStyles(link))) { append(text) }
+    }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Aio64 $appVersion") },
+        text = {
+            // One paragraph per subject, with clear gaps between them.
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text("Copyright (C) 2026 Calogero Zarba\nFree software under the GNU Affero General Public License, version 3.")
+                Text("Stockfish 19, under the GNU General Public License, version 3.")
+                Text(
+                    buildAnnotatedString {
+                        append("Opening names: ")
+                        url("lichess-org/chess-openings", "https://github.com/lichess-org/chess-openings")
+                        append(", public domain (CC0).")
+                    },
+                )
+                Text("Pieces: cburnett set by Colin M.L. Burnett, GPLv2 or later.")
+                Text("Built in Kotlin with Compose Multiplatform.")
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
+    )
 }
 
 @Composable

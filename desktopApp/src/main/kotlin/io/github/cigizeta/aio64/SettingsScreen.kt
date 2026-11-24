@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -19,12 +20,13 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,7 +59,7 @@ private enum class SettingsTab(val title: String) { Engine("Engine"), Explain("E
 private const val APPLY_DELAY_MS = 600L
 
 /**
- * Settings, one tab per section. Every change applies at once; there is no
+ * Settings, sections listed on the left. Every change applies at once; there is no
  * Save. Engine: the bundled Stockfish's four options, applied shortly after
  * the last click (the engine restarts with them). Explain: a model on this
  * PC (base URL and model, no API key: Aio64 never accepts one), applied
@@ -136,14 +138,27 @@ fun SettingsScreen(
                         )
                         TextButton(onClick = ::back) { Text("← Back") }
                     }
-                    PrimaryTabRow(selectedTabIndex = tab.ordinal) {
+                    HorizontalDivider()
+                    // The sections in a column on the left, the selected one's
+                    // content on the right: a column grows downward, where a
+                    // tab row would run out of width as sections are added.
+                    Row(Modifier.weight(1f).fillMaxWidth()) {
+                    Column(
+                        Modifier.width(160.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
                         SettingsTab.entries.forEach {
-                            Tab(selected = tab == it, onClick = { tab = it }, text = { Text(it.title) })
+                            NavigationDrawerItem(
+                                label = { Text(it.title) },
+                                selected = tab == it,
+                                onClick = { tab = it },
+                            )
                         }
                     }
+                    VerticalDivider()
 
                     Column(
-                        Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+                        Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         when (tab) {
@@ -261,6 +276,7 @@ fun SettingsScreen(
                                 accountMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = error) }
                             }
                         }
+                    }
                     }
 
                 }

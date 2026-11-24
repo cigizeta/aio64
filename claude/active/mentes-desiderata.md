@@ -368,9 +368,9 @@ after each milestone).
   settings; PGN export and import is the manual way across.
 - Q4. Answered by R7: yes, Explain through Sign in with ChatGPT, no API
   keys. The local-model part moves to Q14.
-- Q5. What are the caps (accounts, games per account)? Deferred by the
-  developer. Also open: when an account exceeds its cap, which games
-  are kept (the most recent ones?).
+- Q5. Answered (developer, 2026-11-24): at most 10 accounts, each
+  keeping its 5,000 most recent games (older ones removed after each
+  sync; about 3 to 4 KB a game, under 200 MB in all).
 - Q6. Answered by R3: the master database does not survive.
 - Q7. The book: what does each entry hold beyond Polyglot (game counts,
   results, average rating, year?), and what size budget does it have

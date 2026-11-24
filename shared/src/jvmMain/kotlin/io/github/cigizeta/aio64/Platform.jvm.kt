@@ -30,6 +30,10 @@ actual fun localDayStart(utcDay: Long): Long =
 // first weekday from the locale).
 actual fun pickerLocale(): androidx.compose.material3.CalendarLocale = java.util.Locale.UK
 
+// Passed by the desktop app's build (jvmArgs); "dev" when run otherwise,
+// e.g. from tests.
+actual val appVersion: String = System.getProperty("aio64.version")?.takeIf { it.isNotBlank() } ?: "dev"
+
 actual fun copyToClipboard(text: String) {
     // AWT's clipboard: Compose's own clipboard API needs a platform-specific
     // clip entry anyway, and this one is not deprecated.

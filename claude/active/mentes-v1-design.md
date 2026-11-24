@@ -242,8 +242,11 @@ reads an engine book instead. The text below is v1 history.
 - **Development:** `data/` at the repository root, gitignored. The
   Gradle tasks (`:desktopApp:run`, the master tasks) pass it explicitly
   as a system property (`-Daio64.dataDir=...`).
-- **Installed:** with no such property, `%LOCALAPPDATA%\Aio64`. Aio64
-  never guesses whether it is in development.
+- **Installed:** with no such property, `%LOCALAPPDATA%\Aio64`
+  (revised 2026-11-24 by the developer:
+  `%LOCALAPPDATA%\io.github.cigizeta.aio64`, the app's reverse-domain
+  identifier; Local, not Roaming). Aio64 never guesses whether it is in
+  development.
 - Holds: the account databases (now one games database,
   one-games-db-v1.md), the master database (removed), the saved trees,
   and the settings except the API key.
