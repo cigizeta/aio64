@@ -10,9 +10,14 @@ interface GamesService {
     /** Every configured account with its game count. */
     suspend fun summaries(): List<AccountSummary>
 
-    /** Syncs every account in turn; returns a one-line summary. Progress
-     * lines come through [progress]. */
+    /** Syncs every account in turn; returns what needs attention (errors,
+     * unreadable games), one per line, or "". Progress lines come through
+     * [progress]. */
     suspend fun syncAll(progress: (String) -> Unit): String
+
+    /** When the last sync ended, in local time ("2026-11-24 15:42:07 CET"), or
+     * null if never. */
+    suspend fun lastSync(): String?
 
     /** Games matching [filter] across accounts, newest first: [limit] of
      * them after skipping [offset]. */

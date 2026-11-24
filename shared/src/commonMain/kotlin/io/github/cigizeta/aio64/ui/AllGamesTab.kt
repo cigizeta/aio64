@@ -52,6 +52,7 @@ import io.github.cigizeta.aio64.games.TERMINATIONS
 import io.github.cigizeta.aio64.games.isoDate
 import io.github.cigizeta.aio64.games.label
 import io.github.cigizeta.aio64.games.parseIsoDate
+import io.github.cigizeta.aio64.games.title
 import io.github.cigizeta.aio64.games.toLine
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -75,11 +76,16 @@ fun AllGamesTab(state: AnalysisState, modifier: Modifier) {
     var hasMore by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(true) }
     var syncing by remember { mutableStateOf(false) }
-    var progress by remember { mutableStateOf<String?>(null) }
+    // Errors and unreadable games of the last sync in this session.
+    var problems by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf(false) }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
 
-    LaunchedEffect(state.gamesRevision) { summaries = games.summaries() }
+    var lastSync by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(state.gamesRevision) {
+        summaries = games.summaries()
+        lastSync = games.lastSync()
+    }
     LaunchedEffect(filter, state.gamesRevision) {
         delay(250) // typing in the opponent field: wait for a pause
         loading = true
@@ -110,7 +116,29 @@ fun AllGamesTab(state: AnalysisState, modifier: Modifier) {
                 Text(if (syncing) "Syncing..." else "Sync")
             }
         }
-        progress?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = muted) }
+        // Always shown: when the last sync ended and each site's total (not
+        // the new games of one sync, which says nothing once you look later).
+        // While syncing, the first line says so and the totals grow as games
+        // arrive.
+        val small = MaterialTheme.typography.bodySmall
+        val list = summaries
+        if (!list.isNullOrEmpty()) {
+            Column {
+                Text(
+                    when {
+                        syncing -> "Syncing..."
+                        lastSync != null -> "Last sync at $lastSync"
+                        else -> "Not synced yet"
+                    },
+                    style = small,
+                    color = muted,
+                )
+                list.groupBy { it.account.site }.forEach { (site, accounts) ->
+                    Text("${site.title}: ${accounts.sumOf { it.games }} games", style = small, color = muted)
+                }
+                if (!syncing) problems.takeIf { it.isNotEmpty() }?.let { Text(it, style = small, color = MaterialTheme.colorScheme.error) }
+            }
+        }
         if (showFilters) Filters(filter, summaries.orEmpty(), onChange = { filter = it })
         HorizontalDivider()
 
@@ -153,10 +181,13 @@ fun AllGamesTab(state: AnalysisState, modifier: Modifier) {
                 TextButton(onClick = {
                     confirm = false
                     syncing = true
-                    progress = "Starting..."
+                    problems = ""
                     scope.launch {
                         try {
-                            progress = games.syncAll { line -> progress = line }
+                            // Each progress step (a batch of games, a month) is
+                            // stored before it is reported: re-reading the totals
+                            // then makes them grow while the sync runs.
+                            problems = games.syncAll { scope.launch { summaries = games.summaries() } }
                         } finally {
                             syncing = false
                             state.gamesChanged()

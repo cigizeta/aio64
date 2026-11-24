@@ -5,6 +5,13 @@ import io.github.cigizeta.aio64.settings.DataDir
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.nio.file.Path
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+private const val LAST_SYNC = "last_sync"
 
 /**
  * The games database in the data folder, for the accounts in Settings
@@ -25,20 +32,30 @@ class LocalGames(
     override suspend fun syncAll(progress: (String) -> Unit): String = withContext(Dispatchers.IO) {
         val list = accounts()
         if (list.isEmpty()) return@withContext "No accounts: add your usernames in Settings (⚙)."
-        val parts = mutableListOf<String>()
-        val failures = mutableListOf<String>()
+        // Only what needs attention is returned: the totals and the time are
+        // shown by All Games' header from summaries() and lastSync().
+        val problems = mutableListOf<String>()
         db { db ->
             for (account in list) {
                 try {
                     val counts = Sync.sync(db.of(account), progress)
-                    parts += "${account.label}: ${counts.added} new" +
-                        (if (counts.rejected > 0) ", ${counts.rejected} unreadable" else "")
+                    if (counts.rejected > 0) problems += "${account.label}: ${counts.rejected} games unreadable"
                 } catch (e: SyncException) {
-                    failures += "${account.label}: ${e.message}"
+                    problems += "${account.label}: ${e.message}"
                 }
             }
         }
-        (parts + failures).joinToString("\n")
+        // Remembered across restarts: the All Games header always shows it.
+        db { it.setMeta(LAST_SYNC, System.currentTimeMillis().toString()) }
+        problems.joinToString("\n")
+    }
+
+    override suspend fun lastSync(): String? = withContext(Dispatchers.IO) {
+        db { it.meta(LAST_SYNC) }?.toLongOrNull()?.let { millis ->
+            // The zone's short name for that date: CET in winter, CEST in summer.
+            ZonedDateTime.ofInstant(Instant.ofEpochMilli(millis), ZoneId.systemDefault())
+                .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss z", Locale.ENGLISH))
+        }
     }
 
     override suspend fun games(filter: GameFilter, offset: Int, limit: Int): List<GameSummary> = withContext(Dispatchers.IO) {

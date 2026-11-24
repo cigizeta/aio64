@@ -53,6 +53,20 @@ class GamesDb(val file: Path) : AutoCloseable {
         }
     }
 
+    /** A value of the whole database (e.g. the last sync's time), or null. */
+    fun meta(key: String): String? = conn.prepareStatement("SELECT value FROM meta WHERE key = ?").use { st ->
+        st.setString(1, key)
+        st.executeQuery().use { rs -> if (rs.next()) rs.getString(1) else null }
+    }
+
+    fun setMeta(key: String, value: String) {
+        conn.prepareStatement("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)").use { st ->
+            st.setString(1, key)
+            st.setString(2, value)
+            st.executeUpdate()
+        }
+    }
+
     /** The account's id, its row created if missing. */
     fun accountId(account: Account): Long {
         conn.prepareStatement("INSERT OR IGNORE INTO accounts (site, username) VALUES (?, ?)").use { st ->
@@ -367,6 +381,7 @@ class GamesDb(val file: Path) : AutoCloseable {
         private const val SUMMARY_COLUMNS = 13
 
         private val TABLES = listOf(
+            "CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID",
             // Lichess's cursor: every game created up to it is stored or pending.
             """
             CREATE TABLE IF NOT EXISTS accounts (
