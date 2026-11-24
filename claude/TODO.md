@@ -244,6 +244,10 @@ resume, read this file, then mentes-v1-design.md.
   (shown in the app only: Copy PGN always strips annotations).
   Still worth doing when publishing becomes real: a first-run welcome
   (accounts, Explain) and errors the user can act on.
+- PGN export (developer, 2026-11-24): on Windows, Copy PGN only (done;
+  no Save file dialog). On Android, the system share sheet, a true
+  export to any app, which also offers Copy on recent Android versions.
+  Open in Lichess: not planned.
 - Opening PGN files: considered and deliberately not done (developer,
   2026-11-24). Files can be huge (memory, freezes, hostile input) and
   invite scope creep (picker, search, import). Outside games come in
