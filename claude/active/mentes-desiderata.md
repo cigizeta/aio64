@@ -8,8 +8,8 @@ Discussion first: no design, no plan yet.
 
 ## Goal
 
-Aio64 is a free, phone-first chess analysis app, built for its
-developer: it reviews your own Lichess and Chess.com games with a local
+Aio64 is a free, phone-first chess app that teaches you chess ("aio"
+is Italian for tutor), built for its developer: it reviews your own Lichess and Chess.com games with a local
 engine, explains positions with your own ChatGPT plan, and lets you play
 your Lichess correspondence games. Others may use it; that is a side
 effect.
@@ -24,7 +24,8 @@ review without AI (R8).
 - **Requirement:** Aio64 is built for the developer's own use.
   Publication on the Play Store is a side effect, not the goal. It runs
   on Android and on Windows, but Android is the main platform: when the
-  two pull apart, Android wins.
+  two pull apart, Android wins. Android is the main target but is built
+  last (R18).
 - **Explanation:** the developer will use Aio64 mainly on the phone.
 - **Rationale:** the app serves its one real user, and that user's
   device is the phone.
@@ -62,6 +63,17 @@ review without AI (R8).
 - **Rationale:** a small footprint (developer, confirmed); the full
   network would make the package much larger, against R2's aim that
   space is never an issue.
+- **Revised 2026-11-24 (developer), superseding the above:** there is
+  no official Stockfish lite (Stockfish 19 has one network; every
+  "lite" build is third-party, and Aio64 does not rely on third
+  parties). Aio64 is distributed only through the Play Store and the
+  Microsoft Store, which host the package for free, so it ships the
+  official Stockfish release binaries as they are, network embedded
+  (about 80 MB): the engine works right after install, offline too,
+  and nothing is downloaded from any repository. The Stockfish version
+  is pinned; changing it needs a new Aio64 release. Stockfish is the
+  only engine: no custom engines, on Windows either. The small
+  footprint above is given up. Details: stockfish-embedded-v1.md.
 
 ### R5. Windows is the phone with a larger screen
 
@@ -205,7 +217,10 @@ review without AI (R8).
 ### R16. Distribution without spending
 
 - **Requirement:** the phone app goes to the Play Store; the Windows app
-  goes to the Microsoft Store when ready. No money is spent, except the
+  goes to the Microsoft Store when ready. These stores are the only
+  distribution channels (2026-11-24): they host the package, with the
+  embedded Stockfish network (R4), for free. No WinGet, no downloads
+  from GitHub releases. No money is spent, except the
   Play Store developer registration if it is unavoidable.
 - **Explanation:** the Play Store charges a one-time developer
   registration fee. Microsoft has reportedly made registration free for
@@ -222,20 +237,34 @@ review without AI (R8).
   developer, who could not verify them in other languages.
 - **Rationale:** nothing ships that the developer cannot verify.
 
-### R18. Develop on Windows first, Android code alongside
+### R18. Develop on Windows until the features are done, Android last
 
-- **Requirement:** development happens on Windows first, as it is more
-  convenient, but the Android code is written at the same time, not
-  later. Once a milestone is done on Windows, it is run on the
-  developer's phone, connected by cable (USB debugging); no emulator.
-- **Explanation:** R5 makes the platforms differ only in layout (one
-  exception, R7), so most code is shared and can be exercised on
-  Windows. Some parts exist only on Android and can be checked only on
-  the phone: the ARM Stockfish build, the Android keystore,
-  notifications and background checks (R10), session saving when sent
-  to the background (R15), backup (R12).
-- **Rationale:** convenience of the Windows desktop, without letting
-  Android, the main platform (R1), fall behind.
+Revised 2026-11-24 (before: Android code alongside, run on the phone
+after each milestone).
+
+- **Requirement:** all features are developed on Windows first. Android
+  comes last: its layouts, plus the Android-only plumbing and features
+  (the engine as a native library, the Keystore, Sign in with ChatGPT
+  through a Custom Tab, notifications and background checks (R10),
+  session saving when sent to the background (R15), backup (R12)). It
+  is then run on the developer's phone, connected by cable (USB
+  debugging); no emulator. The local LLM (R7) is the only feature
+  Windows has and Android lacks.
+- **Code placement:** while on Windows, shared logic stays in
+  `commonMain`; the few desktop-only parts (engine process, database
+  driver, secret store, HTTP engine) sit behind small platform
+  interfaces with only the Windows implementation. Android then means
+  adding implementations, not rewriting.
+- **Phone layout:** inspired by Chess PGN Master (developer: "very high
+  hope"); its ideas, not its look. When a screen is designed, its phone
+  version is at least sketched in the design doc; no Android code until
+  the end.
+- **Explanation:** dealing with phone details before Windows is done
+  does not speed development up (developer). The phone is slower, but
+  that only takes patience: review depth and time are a setting, not a
+  design constraint.
+- **Rationale:** Windows development is easier; doing Android once, at
+  the end, avoids redoing it as the design changes.
 
 ## Non-goals
 

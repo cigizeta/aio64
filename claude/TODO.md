@@ -1,12 +1,14 @@
 # TODO
 
-**Resume here (2026-11-24): rename and icons.**
+**Resume here (2026-11-24): designing embedded Stockfish
+(stockfish-embedded-v1.md); see "Design order" below. Rename and icons
+are done.**
 
 - Name decided: Mentes became **Aio64** ("aio" is Italian for tutor:
   Aio64 teaches chess with Stockfish, and AI when available); the old
-  MCP server Aio64 becomes **Mcp64**. Rename plan:
-  rename-to-aio64-v1.md. Pending: update the Goal of
-  mentes-desiderata.md to "teaches you chess".
+  MCP server Aio64 became **Mcp64** (done in its repository). Rename
+  plan: rename-to-aio64-v1.md. The Goal of mentes-desiderata.md now
+  says "teaches you chess".
 - **Rename status (2026-11-24):** step B done and verified (tests pass,
   installer built with the generated `.ico`). What changed: package `io.github.cigizeta.aio64`,
   Gradle names, `aio64.dataDir`, `%LOCALAPPDATA%\Aio64`, credential
@@ -45,13 +47,16 @@ how). Discussion only so far: no design, no plan yet.
 - Desiderata settled (R1 to R18, Non-goals); deferred details are in
   its "Open questions" (caps, book format, review details, phone
   depth, legal checks).
-- Workflow (R18): develop on Windows first with the Android code
-  alongside; run on the developer's phone by cable after each
-  milestone. The first milestone must restore the Android module
-  (drop-android-v1.md) and set up the Android SDK.
-- **Next:** Claude asks the developer, one question at a time, which
-  part to design first; then the design, then a plan in `active/`,
-  then implementation after approval.
+- Workflow (R18, revised 2026-11-24): all features on Windows first,
+  with code in `commonMain` behind small platform interfaces; Android
+  last (layouts, inspired by Chess PGN Master, plus Android-only
+  plumbing), run on the phone by cable. Restoring the Android module
+  (drop-android-v1.md) is the last milestone, not the first.
+- **Design order (developer, 2026-11-24):** 1. embedded Stockfish
+  (stockfish-embedded-v1.md, in discussion, phone included), 2.
+  removing v1 code (master database etc.), 3. game review (R8). Each:
+  design, one question at a time, then a plan in `active/`, then
+  implementation after approval.
 
 Former direction (developer, 2026-11-12): v1 is a Windows desktop app with
 trees, live native Stockfish, Explain through any OpenAI-compatible

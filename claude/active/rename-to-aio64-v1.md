@@ -2,9 +2,9 @@
 
 Status (2026-11-24): step B done: code, docs, directories moved, tests
 pass, `aio64.ico` generated and `Aio64-26.11.0.msi` built. Windows
-icons done. Open: the Android icon check (once the Android module
-exists) and step A (old Aio64 to Mcp64), which lives in the other
-repository; check its state there.
+icons done. Step A (old Aio64 to Mcp64) done in its
+repository. Open: only the Android icon check, once the Android module
+exists.
 
 Addition to step B: the Zobrist seed in Zobrist.kt spells "MentesZb".
 It stays, because changing it changes every position hash and
