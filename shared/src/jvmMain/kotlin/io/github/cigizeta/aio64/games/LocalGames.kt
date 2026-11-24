@@ -1,0 +1,83 @@
+package io.github.cigizeta.aio64.games
+
+import io.github.cigizeta.aio64.settings.Account
+import io.github.cigizeta.aio64.settings.DataDir
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.nio.file.Path
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+private const val LAST_SYNC = "last_sync"
+
+/**
+ * The games database in the data folder, for the accounts in Settings
+ * (read through [accounts] each time, so changes in Settings apply at
+ * once). Every list is one query on the one file.
+ */
+class LocalGames(
+    private val accounts: () -> List<Account>,
+    val file: Path = DataDir.path.resolve(GamesDb.FILE_NAME),
+) : GamesService {
+
+    private fun <T> db(work: (GamesDb) -> T): T = GamesDb(file).use(work)
+
+    override suspend fun summaries(): List<AccountSummary> = withContext(Dispatchers.IO) {
+        db { db -> accounts().map { AccountSummary(it, db.countGames(it)) } }
+    }
+
+    override suspend fun syncAll(progress: (String) -> Unit): String = withContext(Dispatchers.IO) {
+        val list = accounts()
+        if (list.isEmpty()) return@withContext "No accounts: add your usernames in Settings (⚙)."
+        // Only what needs attention is returned: the totals and the time are
+        // shown by All Games' header from summaries() and lastSync().
+        val problems = mutableListOf<String>()
+        db { db ->
+            for (account in list) {
+                try {
+                    val counts = Sync.sync(db.of(account), progress)
+                    if (counts.rejected > 0) problems += "${account.label}: ${counts.rejected} games unreadable"
+                } catch (e: SyncException) {
+                    problems += "${account.label}: ${e.message}"
+                }
+                // Also after a failed sync: the batches stored before it count.
+                db.transaction { db.keepMostRecent(account, MAX_GAMES_PER_ACCOUNT) }
+            }
+        }
+        // Remembered across restarts: the All Games header always shows it.
+        db { it.setMeta(LAST_SYNC, System.currentTimeMillis().toString()) }
+        problems.joinToString("\n")
+    }
+
+    override suspend fun lastSync(): String? = withContext(Dispatchers.IO) {
+        db { it.meta(LAST_SYNC) }?.toLongOrNull()?.let { millis ->
+            // The zone's short name for that date: CET in winter, CEST in summer.
+            ZonedDateTime.ofInstant(Instant.ofEpochMilli(millis), ZoneId.systemDefault())
+                .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss z", Locale.ENGLISH))
+        }
+    }
+
+    override suspend fun games(filter: GameFilter, offset: Int, limit: Int): List<GameSummary> = withContext(Dispatchers.IO) {
+        db { it.games(filter, accounts(), offset, limit) }
+    }
+
+    override suspend fun game(account: Account, siteId: String): GameRecord? = withContext(Dispatchers.IO) {
+        db { it.game(account, siteId) }
+    }
+
+    override suspend fun opponents(text: String, limit: Int): List<OpponentSuggestion> = withContext(Dispatchers.IO) {
+        db { it.opponents(text, accounts(), limit) }
+    }
+
+    override suspend fun gamesAt(hash: Long, limit: Int): List<GameAt> = withContext(Dispatchers.IO) {
+        db { it.gamesAt(hash, accounts(), limit) }
+    }
+
+    /** Deletes an account's games and sync state (Settings, after its
+     * confirmation). Off the UI thread: the file is compacted afterwards,
+     * which can take seconds. */
+    suspend fun delete(account: Account) = withContext(Dispatchers.IO) { db { it.deleteAccount(account) } }
+}

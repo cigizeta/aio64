@@ -1,0 +1,87 @@
+package io.github.cigizeta.aio64.settings
+
+import java.nio.file.Files
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class SettingsTest {
+    private fun tempDir() = Files.createTempDirectory("aio64-settings-test")
+
+    @Test
+    fun missingFileGivesDefaults() {
+        assertEquals(Settings(), SettingsStore(tempDir()).load())
+    }
+
+    @Test
+    fun roundTrip() {
+        val dir = tempDir()
+        val settings = Settings(
+            engine = EngineOptions(lines = 5, depth = null, threads = 2, hashMb = 512),
+            explainBaseUrl = "https://example.invalid/v1",
+            explainModel = "some-model",
+            accounts = listOf(Account(Site.Lichess, "alice"), Account(Site.ChessCom, "bob")),
+        )
+        SettingsStore(dir).save(settings)
+        assertEquals(settings, SettingsStore(dir).load())
+        assertTrue(Files.notExists(dir.resolve("settings.json.tmp")))
+    }
+
+    @Test
+    fun corruptFileIsKeptAsideAndDefaultsReturned() {
+        val dir = tempDir()
+        Files.writeString(dir.resolve("settings.json"), "{ not json")
+        assertEquals(Settings(), SettingsStore(dir).load())
+        assertTrue(Files.exists(dir.resolve("settings.json.bad")))
+        assertTrue(Files.notExists(dir.resolve("settings.json")))
+    }
+
+    @Test
+    fun unknownFieldsAreIgnored() {
+        val dir = tempDir()
+        Files.writeString(dir.resolve("settings.json"), """{"explainModel": "m", "future": 1}""")
+        assertEquals(Settings(explainModel = "m"), SettingsStore(dir).load())
+    }
+
+    /** A v1 file named an engine path; the engine is now bundled, so the
+     * path is dropped and the engine options are the defaults. */
+    @Test
+    fun oldEnginePathIsIgnored() {
+        val dir = tempDir()
+        Files.writeString(dir.resolve("settings.json"), """{"enginePath": "C:\\engines\\stockfish.exe"}""")
+        val settings = SettingsStore(dir).load()
+        assertNull(settings.engine)
+        assertEquals(EngineOptions.desktopDefaults(Runtime.getRuntime().availableProcessors()), settings.engineOptions())
+    }
+
+    @Test
+    fun engineOptionsAreBroughtIntoRange() {
+        val wild = EngineOptions(lines = 9, depth = 99, threads = 64, hashMb = 300)
+        assertEquals(EngineOptions(lines = 5, depth = 40, threads = 8, hashMb = 256), wild.normalized(cores = 8))
+        val low = EngineOptions(lines = 0, depth = 5, threads = 0, hashMb = 1)
+        assertEquals(EngineOptions(lines = 1, depth = 20, threads = 1, hashMb = 16), low.normalized(cores = 8))
+        // Infinite stays infinite.
+        assertNull(EngineOptions(3, null, 2, 64).normalized(cores = 8).depth)
+    }
+
+    @Test
+    fun desktopDefaults() {
+        assertEquals(EngineOptions(lines = 3, depth = 30, threads = 4, hashMb = 256), EngineOptions.desktopDefaults(8))
+        assertEquals(1, EngineOptions.desktopDefaults(1).threads)
+    }
+
+    /** Runs against the real Credential Manager (Windows only), under a
+     * target used by nothing else, and removes it at the end. */
+    @Test
+    fun credentialStoreRoundTrip() {
+        if (!System.getProperty("os.name").startsWith("Windows")) return
+        val store = CredentialStore("Aio64/Test")
+        store.delete()
+        assertNull(store.load())
+        store.save("not-a-real-key-é")
+        assertEquals("not-a-real-key-é", store.load())
+        store.delete()
+        assertNull(store.load())
+    }
+}

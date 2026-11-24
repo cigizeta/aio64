@@ -1,0 +1,224 @@
+package io.github.cigizeta.aio64
+
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowPlacement
+import androidx.compose.ui.window.WindowPosition
+import androidx.compose.ui.window.WindowState
+import androidx.compose.ui.window.application
+import androidx.compose.ui.window.rememberWindowState
+import io.github.cigizeta.aio64.engine.EngineException
+import io.github.cigizeta.aio64.engine.EngineProcess
+import io.github.cigizeta.aio64.explain.ChatCompletions
+import io.github.cigizeta.aio64.games.LocalGames
+import io.github.cigizeta.aio64.book.ResourceBook
+import io.github.cigizeta.aio64.games.ResourceOpenings
+import io.github.cigizeta.aio64.games.Sync
+import io.github.cigizeta.aio64.settings.CredentialStore
+import io.github.cigizeta.aio64.settings.EngineOptions
+import io.github.cigizeta.aio64.settings.SessionStore
+import io.github.cigizeta.aio64.settings.Settings
+import io.github.cigizeta.aio64.settings.SettingsStore
+import io.github.cigizeta.aio64.ui.AnalysisState
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.jetbrains.skia.Data
+import org.jetbrains.skia.Surface
+import org.jetbrains.skia.svg.SVGDOM
+import kotlinx.coroutines.flow.collectLatest
+import java.awt.GraphicsEnvironment
+import java.awt.Rectangle
+import java.io.File
+import java.util.concurrent.Executors
+
+fun main() {
+    val sessionStore = SessionStore()
+    val saved = sessionStore.load()
+    val state = AnalysisState(saved?.restoreTrees() ?: freshTrees())
+    val savedWindow = saved?.window?.takeIf { it.isOnScreen() }
+
+    val settingsStore = SettingsStore()
+    val secretStore = CredentialStore()
+
+    // The bundled Stockfish: Compose's app resources folder holds it, both
+    // under `run` and in the installed app (see fetchStockfish in the build).
+    val launcher = EngineProcess.launcher {
+        File(System.getProperty("compose.application.resources.dir").orEmpty(), "stockfish.exe")
+    }
+    // One thread starts engines in order, so quick option changes cannot
+    // race: the last options win.
+    val engineStarter = Executors.newSingleThreadExecutor { Thread(it, "engine-start").apply { isDaemon = true } }
+    fun startEngine(options: EngineOptions) {
+        state.engineRestarting()
+        state.engineLines = options.lines
+        engineStarter.execute {
+            try {
+                state.attachEngine(launcher.start(options, state::onEngineLines))
+            } catch (e: EngineException) {
+                state.attachEngine(null, "Engine failed to start: ${e.message}")
+            }
+        }
+    }
+
+    // Aio64 no longer accepts API keys: one saved by an earlier version is
+    // deleted from the Credential Manager.
+    runCatching { secretStore.delete() }
+
+    // Explain needs a base URL on this machine and a model; no key, ever.
+    fun configureExplain(s: Settings) {
+        state.explainer = if (s.explainModel.isNotBlank() && ChatCompletions.refusal(s.explainBaseUrl) == null) {
+            ChatCompletions(s.explainBaseUrl, s.explainModel)
+        } else {
+            null
+        }
+    }
+    configureExplain(settingsStore.load())
+
+    // The games service reads the accounts from here, kept in step with the
+    // Settings dialog's state below.
+    var currentSettings = settingsStore.load()
+    val localGames = LocalGames(accounts = { currentSettings.accounts })
+    state.games = localGames
+    state.book = ResourceBook.service
+    state.openings = ResourceOpenings
+
+    // The engine starts in the background so the window opens at once.
+    startEngine(currentSettings.engineOptions())
+
+    application {
+        val windowState = rememberWindowState(
+            placement = if (savedWindow?.maximized == true) WindowPlacement.Maximized else WindowPlacement.Floating,
+            size = savedWindow?.let { DpSize(it.width.dp, it.height.dp) } ?: initialWindowSize(),
+            position = savedWindow?.let { WindowPosition(it.x.dp, it.y.dp) } ?: WindowPosition(Alignment.Center),
+        )
+        var settings by remember { mutableStateOf(currentSettings) }
+        val scope = rememberCoroutineScope()
+
+        fun updateSettings(new: Settings) {
+            settings = new
+            currentSettings = new
+            settingsStore.save(new)
+        }
+
+        fun snapshot() = Session(state.trees.toSaved(), state.trees.currentIndex, windowState.toSaved())
+
+        // Saved one second after the last change (trees or window), and on exit.
+        LaunchedEffect(Unit) {
+            snapshotFlow { Triple(state.revision, windowState.position, windowState.size) to windowState.placement }
+                .collectLatest {
+                    delay(1000)
+                    sessionStore.save(snapshot())
+                }
+        }
+
+        Window(
+            onCloseRequest = {
+                sessionStore.save(snapshot())
+                state.closeEngine()
+                exitApplication()
+            },
+            state = windowState,
+            title = "Aio64",
+            icon = remember { windowIcon() },
+        ) {
+            App(state, settings = {
+            SettingsScreen(
+                settings = settings,
+                onEngineOptions = { options ->
+                    updateSettings(settings.copy(engine = options))
+                    startEngine(options)
+                },
+                testExplain = { url, model -> ChatCompletions(url, model).testConnection() },
+                onExplainChanged = { url, model ->
+                    val updated = settings.copy(explainBaseUrl = url, explainModel = model)
+                    updateSettings(updated)
+                    configureExplain(updated)
+                },
+                accounts = settings.accounts,
+                checkAccount = Sync::checkAccount,
+                onAddAccount = { account ->
+                    updateSettings(settings.copy(accounts = settings.accounts + account))
+                    state.gamesChanged()
+                },
+                onDeleteAccount = { account ->
+                    updateSettings(settings.copy(accounts = settings.accounts - account))
+                    // The account leaves the lists at once (they show only the
+                    // accounts in Settings); its rows are removed meanwhile.
+                    state.gamesChanged()
+                    scope.launch {
+                        localGames.delete(account)
+                        state.gamesChanged()
+                    }
+                },
+                onBack = { state.settingsOpen = false },
+            )
+            })
+        }
+    }
+}
+
+/**
+ * The window icon: aio64-icon.svg rendered by Skia (Compose's own renderer,
+ * as iconGen does for the .ico) into a 256-pixel bitmap, which Windows
+ * scales down for the title bar and the taskbar. Replaces the deprecated
+ * loadSvgPainter without adding the Compose resources library.
+ */
+private fun windowIcon(): Painter {
+    val svg = Thread.currentThread().contextClassLoader.getResourceAsStream("aio64-icon.svg")!!
+        .use { it.readBytes().decodeToString() }
+    // The icon is drawn on a 16-unit grid. Its declared size (512) and viewBox
+    // are dropped so one SVG unit is one pixel, and the canvas is scaled by
+    // hand: Skia's own handling of a declared size with a viewBox is unreliable.
+    val root = Regex("""<svg\b[^>]*>""").find(svg)!!
+    val plain = root.value
+        .replace(Regex("""\s(viewBox|width|height)="[^"]*""""), "")
+        .replaceFirst("<svg", """<svg width="16" height="16"""")
+    val dom = SVGDOM(Data.makeFromBytes(svg.replaceRange(root.range, plain).encodeToByteArray()))
+    dom.setContainerSize(16f, 16f)
+    val surface = Surface.makeRasterN32Premul(256, 256)
+    surface.canvas.scale(16f, 16f)
+    dom.render(surface.canvas)
+    return BitmapPainter(surface.makeImageSnapshot().toComposeImageBitmap())
+}
+
+/** The floating bounds; when maximized, the last known ones are kept. */
+private fun WindowState.toSaved(): SavedWindow? {
+    val pos = position as? WindowPosition.Absolute ?: return null
+    return SavedWindow(
+        pos.x.value, pos.y.value, size.width.value, size.height.value,
+        maximized = placement == WindowPlacement.Maximized,
+    )
+}
+
+/** False when the saved window would land off every screen (e.g. a
+ * monitor since removed). AWT bounds are in scaled units, like dp. */
+private fun SavedWindow.isOnScreen(): Boolean {
+    val window = Rectangle(x.toInt(), y.toInt(), width.toInt(), height.toInt())
+    return GraphicsEnvironment.getLocalGraphicsEnvironment().screenDevices.any {
+        val screen = it.defaultConfiguration.bounds
+        val overlap = screen.intersection(window)
+        !overlap.isEmpty && overlap.width >= 100 && overlap.height >= 100
+    }
+}
+
+/**
+ * 80% of the screen's usable area (without the taskbar). AWT reports it in
+ * scaled units, which match Compose's dp, so the window fits at any Windows
+ * display scaling.
+ */
+private fun initialWindowSize(): DpSize {
+    val bounds = GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
+    return DpSize((bounds.width * 0.8).dp, (bounds.height * 0.8).dp)
+}

@@ -1,0 +1,149 @@
+# Rename: Mentes becomes Aio64, old Aio64 becomes Mcp64
+
+Status (2026-11-24): step B done: code, docs, directories moved, tests
+pass, `aio64.ico` generated and `Aio64-26.11.0.msi` built. Windows
+icons done. Step A (old Aio64 to Mcp64) done in its
+repository. Open: only the Android icon check, once the Android module
+exists.
+
+Addition to step B: the Zobrist seed in Zobrist.kt spells "MentesZb".
+It stays, because changing it changes every position hash and
+invalidates the master and account databases; its comment says why.
+
+## Decision
+
+- The chess analysis app (this repository, today "Mentes") takes the name
+  **Aio64**: "aio" is Italian for tutor, and 64 the squares. Mentes
+  teaches chess, with Stockfish and with AI when available. Readers
+  without Italian may read "all in one", which also fits.
+- The existing MCP server (today "Aio64") becomes **Mcp64**.
+- Why now: nothing is published. Once the Android `applicationId` reaches
+  the Play Store it can never change.
+
+Display name: `Aio64`. Lowercase identifiers: `aio64`, `mcp64`.
+
+## Order
+
+1. Rename the old Aio64 to Mcp64 completely (step A), so the name
+   `aio64` is free everywhere: local folder, remote repository, connector.
+2. Then rename Mentes to Aio64 (step B).
+
+## Step A: Aio64 (MCP server) to Mcp64
+
+About 100 occurrences in 29 files, `node_modules` excluded.
+
+- Code: `src/server.ts`, `src/lichess.ts`, `src/cache.ts`,
+  `src/explorer.ts`, `widget/board.ts`, `widget/board.html`,
+  `widget/engine.ts`. This includes the server name reported over MCP and
+  any User-Agent string.
+- Package: `package.json` `name`; regenerate `package-lock.json` with
+  `npm install` (do not hand-edit).
+- Config: `.env.example`. The developer also checks the gitignored `.env`
+  and any local tunnel or startup script for the old name.
+- Living docs: `CLAUDE.md`, `README.md`, `claude/TODO.md`, and the text
+  of active docs. Historical doc filenames stay unchanged
+  (`aio64-design-v1.md` keeps its name; its title gets a line
+  "Aio64 was renamed Mcp64").
+- claude.ai: remove the Aio64 connector and add it again as Mcp64, since
+  claude.ai caches the tool list and widget URIs by connector.
+- Developer only: rename the folder `aio64` to `mcp64`, and the remote
+  repository if there is one, then update the local remote URL.
+
+## Step B: Mentes to Aio64
+
+About 400 occurrences in 77 files.
+
+### Code
+
+- Package `io.github.cigizeta.mentes` becomes `io.github.cigizeta.aio64`:
+  every `package` and `import` line, and the directory
+  `.../io/github/cigizeta/mentes/` in `shared/src/commonMain`,
+  `jvmMain`, `jvmTest` and `desktopApp/src/main`. The directory moves are
+  for the developer (or the IDE's package refactor), since Claude has no
+  shell.
+- `settings.gradle.kts`: `rootProject.name`.
+- `desktopApp/build.gradle.kts`: `group`, `mainClass` values,
+  `packageName` of the distribution, the `mentes.dataDir` property.
+- `DataDir.kt`: property `aio64.dataDir`, folder `%LOCALAPPDATA%\Aio64`.
+- `CredentialStore.kt`: target `Aio64/ExplainKey`, user name `Aio64`.
+- User-visible strings: window title in `Main.kt`, `SettingsScreen.kt`,
+  UI tabs, and any User-Agent sent to Lichess or Chess.com.
+- Comments mentioning Mentes.
+
+### Existing local data (no migration code)
+
+The developer is the only user, so a manual move is enough:
+
+- Dev runs read the repository's `data/` folder: unaffected.
+- An installed copy: move `%LOCALAPPDATA%\Mentes` to
+  `%LOCALAPPDATA%\Aio64`.
+- The explain key in Windows Credential Manager: enter it again in
+  Settings; the old `Mentes/ExplainKey` entry can then be deleted.
+
+### Docs
+
+- `CLAUDE.md`, `README.md`, `claude/TODO.md`: rename throughout.
+- Active docs: rename in the text. Filenames stay (`mentes-desiderata.md`,
+  `mentes-v1-design.md`, ...) because other docs cite them by bare
+  filename; each gets a line "Mentes was renamed Aio64".
+- Archived and done docs: unchanged; they are history.
+- The two mentions of Aio64 in this repository (`TODO.md`,
+  `mentes-v1-plan.md`) mean the MCP server: they become Mcp64.
+
+### Developer only
+
+- Rename the folder `mentes` to `aio64`, and the remote repository if
+  there is one; update the local remote URL.
+- Reopen the IDE workspace at the new path. The Gradle build folders can
+  be deleted to avoid stale class names.
+
+## Verification
+
+- Mcp64: server starts, the connector reconnects in claude.ai under the
+  new name, a board widget renders.
+- Aio64: `./gradlew :shared:jvmTest` passes, `./gradlew :desktopApp:run`
+  shows the new title and reads the existing dev data, the explain key
+  works after re-entry.
+- A search for `mentes` (case-insensitive) in Aio64 matches only historical
+  docs and doc filenames; a search for `aio64` in Mcp64 matches only
+  historical docs.
+
+## Icons (added 2026-11-24)
+
+The icon is `assets/aio64-icon.svg` (see TODO.md). Two platform
+variants are derived from it.
+
+### Windows installer
+
+- jpackage needs an `.ico`. It is generated by the build, never
+  committed, as in alfiere: a build-time module `iconGen` (Kotlin JVM,
+  Skia through Compose's desktop runtime, no new dependency) renders
+  `assets/aio64-icon.svg` at 16, 24, 32, 48, 64 and 128 px as classic
+  32-bit bitmaps and at 256 px as PNG (Windows reads PNG entries
+  reliably only at 256), and writes `aio64.ico`.
+- `desktopApp/build.gradle.kts`: a `generateIcons` JavaExec task runs
+  iconGen into `build/generated/icons`; `nativeDistributions { windows
+  { iconFile } }` points there; `createDistributable` and the
+  `package*` tasks depend on it. `run` does not need it: the window
+  keeps loading the SVG.
+- Verify: `./gradlew :desktopApp:packageDistributionForCurrentOS`, then
+  the installer, Start menu entry and installed app show the icon.
+
+### Android adaptive icon (asset only)
+
+There is no Android app module yet, so only the layers are prepared,
+for the module to use later as vector drawables.
+
+- Icons own their background (developer, 2026-11-24): only the rounded
+  corners of the desktop tile (and so of the `.ico`) are transparent;
+  everything inside the tile is opaque.
+- `assets/aio64-icon-android-foreground.svg`: 108x108, opaque, full
+  bleed: the 2x2 board (beige `#e9dfc9`, squares `#ddd0b3`) with the
+  same 6 and 4 paths centred at (54, 54), scaled 4.2 dp per icon unit
+  (about 50 x 35 dp, diagonal about 61 dp), so they stay inside the
+  66 dp safe circle. No rounded corners and no border: the launcher
+  applies its own mask.
+- `assets/aio64-icon-android-background.svg`: 108x108, plain beige
+  `#e9dfc9`, a fallback the opaque foreground covers.
+- Verify later, in the module: the launcher preview in Android Studio
+  for round, squircle and square masks.

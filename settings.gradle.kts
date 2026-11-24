@@ -1,4 +1,4 @@
-rootProject.name = "mentes"
+rootProject.name = "aio64"
 
 pluginManagement {
     repositories {
@@ -24,3 +24,5 @@ dependencyResolutionManagement {
 
 include(":shared")
 include(":desktopApp")
+include(":iconGen")
+include(":bookGen")

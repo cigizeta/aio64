@@ -1,3 +1,6 @@
+import java.security.MessageDigest
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.kotlinMultiplatform)
     alias(libs.plugins.kotlinSerialization)
@@ -5,10 +8,66 @@ plugins {
     alias(libs.plugins.composeCompiler)
 }
 
-// JNA (Credential Manager) loads native code; Java 25 warns unless allowed,
-// and a future release will refuse.
+/**
+ * Copies the pinned engine book from the book folder into the app's resources
+ * (book/aio64-book.bin), after checking its SHA-256. Without a book folder or
+ * without a pinned checksum, nothing is copied and the app runs without the
+ * Explorer's Book source (someone building from source); a pinned book that
+ * is missing or different fails the build.
+ */
+abstract class CopyBook : DefaultTask() {
+    @get:Input abstract val bookDir: Property<String>
+    @get:Input abstract val version: Property<String>
+    @get:Input abstract val sha256: Property<String>
+    @get:OutputDirectory abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        val out = outputDir.get().asFile.resolve("book")
+        out.deleteRecursively()
+        val expected = sha256.get().trim().lowercase()
+        if (bookDir.get().isBlank() || expected.isEmpty()) {
+            logger.warn("No engine book: " + if (expected.isEmpty()) "none pinned yet (aio64.book.sha256)." else "no aio64.bookDir in local.properties.")
+            return
+        }
+        val name = "aio64-book-${version.get()}.bin"
+        val source = File(bookDir.get(), name)
+        if (!source.isFile) throw GradleException("The pinned book $name is not in the book folder (aio64.bookDir).")
+        val bytes = source.readBytes()
+        val actual = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        if (actual != expected) {
+            throw GradleException("$name does not match the pinned checksum.\n  expected $expected\n  actual   $actual")
+        }
+        out.mkdirs()
+        out.resolve("aio64-book.bin").writeBytes(bytes)
+    }
+}
+
+// Read through providers.fileContents, so that editing local.properties invalidates the
+// configuration cache.
+val localBookDir: String = providers.fileContents(rootProject.layout.projectDirectory.file("local.properties"))
+    .asText.orNull
+    ?.let { text -> Properties().apply { load(text.reader()) }.getProperty("aio64.bookDir") }
+    .orEmpty()
+val copyBook = tasks.register<CopyBook>("copyBook") {
+    description = "Copies the pinned engine book into the app's resources, after checking its SHA-256."
+    bookDir = localBookDir
+    version = providers.gradleProperty("aio64.book.version").orElse("1")
+    sha256 = providers.gradleProperty("aio64.book.sha256").orElse("")
+    outputDir = layout.buildDirectory.dir("generated/book")
+}
+
+// The bundled Stockfish, fetched by the root build; the engine test runs it.
+// A plain string, so the configuration cache can store it.
+val stockfishExe: String =
+    rootProject.layout.buildDirectory.file("stockfish/appResources/windows/stockfish.exe").get().asFile.absolutePath
+
 tasks.withType<Test>().configureEach {
+    // JNA (Credential Manager) loads native code; Java 25 warns unless
+    // allowed, and a future release will refuse.
     jvmArgs("--enable-native-access=ALL-UNNAMED")
+    dependsOn(":fetchStockfish")
+    systemProperty("aio64.stockfish", stockfishExe)
 }
 
 kotlin {
@@ -27,13 +86,13 @@ kotlin {
             // Explain answers are Markdown (Apache-2.0).
             implementation(libs.markdown.renderer.m3)
         }
+        // The engine book, when the build has one (copyBook).
+        jvmMain.get().resources.srcDir(copyBook)
         jvmMain.dependencies {
             implementation(libs.ktor.client.java)
             implementation(libs.jna)
-            // Account and master databases (Apache-2.0).
+            // Account databases (Apache-2.0).
             implementation(libs.sqlite.jdbc)
-            // Reading .pgn.zst for the master database (BSD-2-Clause).
-            implementation(libs.zstd.jni)
             // sqlite-jdbc and Ktor log through SLF4J, which warns at startup
             // when no logger is present; this one discards everything (MIT).
             runtimeOnly(libs.slf4j.nop)

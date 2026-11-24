@@ -6,11 +6,11 @@ data set:
 - Repository: <https://github.com/lichess-org/chess-openings>
 - Commit: `3ba6b20d31b2e6125cb0e6a2e792f400717d9d39`
 - License: CC0-1.0 (public domain dedication). No attribution is
-  required; Mentes credits the source anyway, here, in the README and
+  required; Aio64 credits the source anyway, here, in the README and
   in the About dialog.
 
 Columns: `eco` (ECO code), `name` (English opening name), `pgn` (the
-moves reaching the position). Mentes computes each position from `pgn`
+moves reaching the position). Aio64 computes each position from `pgn`
 with its own chess rules at startup.
 
 ## Updating

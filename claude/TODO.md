@@ -1,6 +1,116 @@
 # TODO
 
-Direction (developer, 2026-11-12): v1 is a Windows desktop app with
+**Resume here (2026-11-24): All Games UX first (developer feedback),
+done: one games database (one-games-db-v1.md), the opponent dropdown
+(opponent-dropdown-v1.md), From and To date pickers (Material 3, local
+time zone, weeks from Monday, no typing mode, Today button), and every
+other filter as a checkbox menu (draft with OK and Cancel; All, None,
+Invert, "only"; filters hold sets, empty meaning any). Next: game review
+(R8), design first; its button is a placeholder in the controls row. Done meanwhile (developer, 2026-11-24): two-line game
+rows, sync status with totals and last sync time, Raise removed (a
+played game's main line is always the moves played), Copy FEN in the
+controls and Copy PGN in the PGN tab (Share later, at the Android
+milestone), the Seven Tag Roster in written PGN, and limits: at most 10
+accounts, each keeping its 5,000 most recent games (about 3 to 4 KB a
+game; 50,000 would be up to 2 GB for 10 accounts). After that,
+item 3 of the design order, game review (R8), design first. Embedded Stockfish (Windows) and the engine book
+are done; book expansion waits on its open questions
+(book-expansion-v1.md).**
+
+- Done (2026-11-24): the ⋮ app menu (Paste PGN or FEN, Settings, About;
+  app-menu-about-v1.md), Settings sections in a side column, and Paste
+  PGN or FEN (paste-fen-pgn-v1.md: one game only, legality check,
+  pasted trees named "PGN"/"FEN" at the front, tree menu grouped and
+  sorted, numbers without gaps, renames shown on close).
+- **To do: a Board section in Settings**, design first; a big feature,
+  only noted for now (developer, 2026-11-24). Candidates to weigh: board
+  colors and piece set, show legal moves on or off, show the last move,
+  coordinates, move input (click, drag, or both), animation, sounds.
+  The board's behaviour now follows Lichess and Chess.com (press
+  selects and shows targets, one gesture for click and drag); the
+  section would make parts of it optional, not change the default.
+- **To do: keyboard shortcuts**, design first. The goal is the whole app
+  usable without a mouse, not a few convenience keys: either very good,
+  or nothing (developer, 2026-11-24). So the design covers every
+  screen and action: moving pieces from the keyboard, the tree menu,
+  the tabs, All Games and its filters, Settings, the dialogs, visible
+  focus throughout. Check what already works,
+  then a design with the full key list. Candidates: Left and
+  Right to step through moves, Home and End for the start and the end,
+  Up and Down for variations, Ctrl+V to open the paste box, F to flip;
+  where they apply (not while typing in a text field), and whether the
+  ⋮ menu lists them.
+
+- Name decided: Mentes became **Aio64** ("aio" is Italian for tutor:
+  Aio64 teaches chess with Stockfish, and AI when available); the old
+  MCP server Aio64 became **Mcp64** (done in its repository). Rename
+  plan: rename-to-aio64-v1.md. The Goal of mentes-desiderata.md now
+  says "teaches you chess".
+- **Rename status (2026-11-24):** step B done and verified (tests pass,
+  installer built with the generated `.ico`). What changed: package `io.github.cigizeta.aio64`,
+  Gradle names, `aio64.dataDir`, `%LOCALAPPDATA%\Aio64`, credential
+  target `Aio64/ExplainKey`, window title, User-Agent, README and
+  active docs. The Zobrist seed "MentesZb" stays (only its comment
+  changed). Directories moved by the developer.
+- Icon (2026-11-24): new icon designed with Claude.ai, in `assets/`:
+  `aio64-icon.svg`, a single file drawn on a 16-unit grid with declared
+  size 512 (the window loads it at that size and Windows only scales it
+  down, staying sharp; other sizes are rendered from it). A 2x2 board with a slanted "6" and an
+  accented "4", shapes only (Skia drops SVG text): beige board,
+  near-black 6, brown 4, and a 1-unit dark-brown (`#6b5a3e`) border
+  inset along the rounded tile, so the edge shows on a light taskbar.
+- The desktop window uses `aio64-icon.svg` (Main.kt);
+  tried by the developer, better than the old logo, which was deleted.
+- Platform icons (2026-11-24, rename-to-aio64-v1.md, "Icons"): the
+  installer's `aio64.ico` is rendered at build time by the `iconGen`
+  module (`generateIcons` task, as in alfiere), never committed; Android layers `aio64-icon-android-background.svg` and
+  `-foreground.svg` are prepared for the future Android module.
+- Decided (2026-11-24): the light-theme icon (now `aio64-icon`)
+  is used everywhere; it reads well on both the light and the dark
+  taskbar, so the app does not follow the Windows theme. The dark
+  variant was dropped.
+
+**Resume here (2026-11-17): the goal of Aio64 has changed.** Start
+from mentes-desiderata.md: a free, phone-first (Android, Windows too)
+analysis and game-review app for the developer, AGPL-3.0-only, with
+game review without AI as the research core. It supersedes the v1
+direction below where they disagree (its "What changes from v1" lists
+how). Discussion only so far: no design, no plan yet.
+
+- Done (2026-11-24, first step of the no-API-keys rule): the API key
+  field is gone, a saved key is deleted from the Credential Manager at
+  startup, and Explain accepts only a base URL on this machine
+  (localhost, 127.0.0.1, [::1]); remote URLs are refused in Settings and
+  on every request. Sign in with ChatGPT is still to come.
+- The Explain plan (mentes_explain_no_api_keys_plan.md) is paused: it
+  must be revised against R7 (ChatGPT on both platforms, a local
+  keyless model on Windows only) before the pending decisions 4 to 9.
+- The SCID brainstorm (item 2 below) is dropped.
+- Desiderata settled (R1 to R18, Non-goals); deferred details are in
+  its "Open questions" (caps, book format, review details, phone
+  depth, legal checks).
+- Workflow (R18, revised 2026-11-24): all features on Windows first,
+  with code in `commonMain` behind small platform interfaces; Android
+  last (layouts, inspired by Chess PGN Master, plus Android-only
+  plumbing), run on the phone by cable. Restoring the Android module
+  (drop-android-v1.md) is the last milestone, not the first.
+- Done (2026-11-24): Explain per position (explain-per-position-v1.md,
+  in `done/`): the pane shows only the board's move's answer, one
+  request at a time. Also done: drawn tree-row icons and count badge,
+  the window icon rendered with Skia (no deprecated API).
+- **Design order (developer, 2026-11-24):** 1. embedded Stockfish
+  (stockfish-embedded-v1.md and stockfish-embedded-plan-v1.md: Windows
+  done 2026-11-24; the phone part waits for the Android milestone), 2.
+  the master book replacing v1's master database (master-book-v1.md and
+  master-book-plan-v1.md, in `done/`: done 2026-11-24, book 1 pinned,
+  8,192 entries; the Explorer is one screen, the book's moves with
+  evaluations then your most recent games at the position, no move
+  statistics; expansion designed in part, book-expansion-v1.md, open
+  questions pending), 3. game review (R8), next. Each:
+  design, one question at a time, then a plan in `active/`, then
+  implementation after approval.
+
+Former direction (developer, 2026-11-12): v1 is a Windows desktop app with
 trees, live native Stockfish, Explain through any OpenAI-compatible
 endpoint, your synced Lichess and Chess.com games (All Games,
 Explorer), and a master database built from PGN by a Gradle task. To
@@ -27,12 +137,13 @@ resume, read this file, then mentes-v1-design.md.
 - Database formats: only the current one is known to the code. After a
   format change, the developer deletes `data/accounts/` and syncs again
   (no versions, no migration, no stored source records).
-- **Step 9 split:** 9a (build tasks) done and committed. 9b
+- **Step 9 split** (superseded 2026-11-24: the master database is
+  removed, replaced by the engine book, master-book-v1.md): 9a (build tasks) done and committed. 9b
   (Explorer's Master source) done.
   - 9a: MasterBuild.kt; tasks `buildMaster` / `appendMaster`, file
     passed with `--args` (Git Bash `/g/...` paths accepted). Resumable
     phases: load, positions, indexes (one covering index ordered by
-    position then stronger player's rating), stats (Aio64-style move
+    position then stronger player's rating), stats (Mcp64-style move
     totals for positions with 50+ games). Ctrl+C safe; re-run the same
     command to resume.
   - Source: the developer's full Lumbra OTB 2400+ collection (.zst),
@@ -56,18 +167,28 @@ resume, read this file, then mentes-v1-design.md.
   goes.
 - Done (2026-11-12): game-rows-v1.md (in `done/`), one neutral row in
   all game lists, your result as a colored square. Long-term direction
-  recorded in mentes-v1-design.md, "Game rows": Mentes becomes a
+  recorded in mentes-v1-design.md, "Game rows": Aio64 becomes a
   general chess database; your games will be imported like any others.
-- **Resume here (session ended 2026-11-12, all committed and pushed):**
+- **Superseded on 2026-11-17 (see the top of this file):**
   nothing in progress. Next, chosen by the developer (2026-11-14):
-  - **1. Explain endpoints without a credit card** (hard rule): try
-    Google AI Studio's free tier and/or OpenRouter's free models
-    (configuration only).
-  - **2. Then brainstorm the future of Mentes:** how to make it
+  - **1. Explain without API keys** (developer, 2026-11-14, branch
+    `barnaba`): Aio64 never accepts an API key, free or metered, since
+    an app given to the world must not be able to financially ruin its
+    users. Explain uses Sign in with ChatGPT (plan usage) or a model on
+    this machine only (127.0.0.1 or localhost, no key). Spec:
+    mentes_zero_api_key_authentication_llm_integration_spec.md. Plan
+    drafted: mentes_explain_no_api_keys_plan.md, under review.
+    **Resume here (2026-11-14):** Claude asks the developer the plan's
+    pending decisions 4 to 9, one question at a time (decisions 1 to 3
+    answered, recorded in the plan). Then update the plan and implement
+    after approval. Before step 1: the developer deletes the old
+    `Mentes/ExplainKey` credential manually. Dropped: free-key endpoints (Google AI Studio, OpenRouter),
+    since such keys can move to paid billing.
+  - **2. Then brainstorm the future of Aio64:** how to make it
     competitive with SCID-like apps. Discussion first, no plan yet.
   Other candidates, not chosen:
-  - Stockfish download (mentes-v1-design.md, "Engine"): needs its own
-    design and plan; low priority while there is no package.
+  - Stockfish download: superseded (2026-11-24), Stockfish is embedded
+    (stockfish-embedded-v1.md).
   - Optional: give the "where" column of game rows less width if long
     player names are cut too often.
 - Explain pane headings made smaller (2026-11-12): `#` renders as
@@ -104,11 +225,28 @@ resume, read this file, then mentes-v1-design.md.
   and AI disclosure. Hosting: the Store hosts and signs an MSIX for
   free; WinGet needs a public download URL (GitHub Releases of a public
   repository, or a separate public releases-only repository). The name
-  Mentes was free on both on 2026-11-12.
-  Mentes is free, with no income of any kind, and no money is spent on
+  Mentes was free on both on 2026-11-12; Aio64 is not checked yet.
+  Aio64 is free, with no income of any kind, and no money is spent on
   it: no certificate, no paid signing service (developer, 2026-11-12).
   So the Store's free MSIX signing is the way; a WinGet package of our
   own would be unsigned.
+
+- Scope (developer, 2026-11-24): Aio64 is **not a PGN editor and not a
+  database**. Considered and deliberately not planned, for that reason:
+  comments and annotations in PGN (read, written or edited; pasted
+  comments are dropped), undo and redo (ambitious for what it gives;
+  the confirmations prevent the accidents; Lichess's analysis board has
+  none). Annotations come from game review, never from the user: the
+  user does not type comments or glyphs; game review writes its own
+  (shown in the app only: Copy PGN always strips annotations).
+  Still worth doing when publishing becomes real: a first-run welcome
+  (accounts, Explain) and errors the user can act on.
+- Opening PGN files: considered and deliberately not done (developer,
+  2026-11-24). Files can be huge (memory, freezes, hostile input) and
+  invite scope creep (picker, search, import). Outside games come in
+  only through Paste PGN or FEN, one game at a time
+  (paste-fen-pgn-v1.md). Revisit only with new reasons; if ever, a size
+  cap, headers-only scan for a picker, open never import.
 
 - All Games: your own rating is now shown, as both players' ratings
   are in the neutral row (game-rows-v1.md).
@@ -125,6 +263,10 @@ resume, read this file, then mentes-v1-design.md.
   keep the clone near the drive root.
 
 ## Build
+
+- Done (2026-11-24): the deprecated `loadSvgPainter` (window icon) is
+  replaced by rendering the SVG with Skia into a 256-pixel bitmap, in
+  Main.kt; no Compose resources library.
 
 - Gradle 10 deprecations (checked 2026-10-05): none in our scripts. Both
   come from the `org.jetbrains.compose.hot-reload` plugin, applied by

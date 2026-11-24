@@ -1,0 +1,55 @@
+package io.github.cigizeta.aio64.games
+
+import io.github.cigizeta.aio64.settings.Account
+
+/** At most this many accounts in Settings. */
+const val MAX_ACCOUNTS = 10
+
+/** Each account keeps at most its this many most recent games (older ones
+ * are removed after a sync): about 3 to 4 KB a game with its positions, so
+ * under 20 MB an account and under 200 MB for [MAX_ACCOUNTS], acceptable
+ * on a phone too. */
+const val MAX_GAMES_PER_ACCOUNT = 5_000
+
+/** One configured account and how many games it holds locally. */
+data class AccountSummary(val account: Account, val games: Int)
+
+/** The local game databases, as the UI sees them. */
+interface GamesService {
+    /** Every configured account with its game count. */
+    suspend fun summaries(): List<AccountSummary>
+
+    /** Syncs every account in turn; returns what needs attention (errors,
+     * unreadable games), one per line, or "". Progress lines come through
+     * [progress]. */
+    suspend fun syncAll(progress: (String) -> Unit): String
+
+    /** When the last sync ended, in local time ("2026-11-24 15:42:07 CET"), or
+     * null if never. */
+    suspend fun lastSync(): String?
+
+    /** Games matching [filter] across accounts, newest first: [limit] of
+     * them after skipping [offset]. */
+    suspend fun games(filter: GameFilter, offset: Int, limit: Int): List<GameSummary>
+
+    /** The stored game, to open in a tree; null if it is gone. */
+    suspend fun game(account: Account, siteId: String): GameRecord?
+
+    /** Up to [limit] opponents whose name contains [text] (ignoring case),
+     * one per name and site, most-played first; never your own accounts. */
+    suspend fun opponents(text: String, limit: Int): List<OpponentSuggestion>
+
+    /** The [limit] most recent games, across accounts, that reached the
+     * position with [hash] (see Position.zobrist), newest first. Exact: the
+     * newest [limit] overall are among each account's newest [limit]. */
+    suspend fun gamesAt(hash: Long, limit: Int): List<GameAt>
+}
+
+/** A game that reached a position, at [ply]. */
+data class GameAt(val game: GameSummary, val ply: Int)
+
+/** Opening names by position. */
+interface OpeningBook {
+    /** ECO code and name of the position with [hash], or null. */
+    fun name(hash: Long): Pair<String, String>?
+}

@@ -1,4 +1,6 @@
-# Mentes v1 -- Design
+# Aio64 v1 -- Design
+
+Mentes was renamed Aio64 (2026-11-24); the filename keeps the old name.
 
 Status: decisions agreed in discussion (2026-11-12); awaiting the
 developer's review. No implementation plan yet.
@@ -20,7 +22,7 @@ A Windows desktop chess app for analyzing your own games and openings:
 - a **master database** of every game from the PGN collections you
   choose, built and extended by a Gradle task.
 
-Mentes is self-contained: it reads and writes only its own files.
+Aio64 is self-contained: it reads and writes only its own files.
 
 ## Layout
 
@@ -34,9 +36,16 @@ Left, top to bottom:
    tree), close button.
 2. **Board,** as tall as fits.
 3. **Engine lines:** three lines, every depth shown as it is reached.
-4. **Controls:** flip; first, back, the depth reached (in a small
-   square), forward, last; Raise (makes the line through the current
-   move the main line).
+4. **Controls** (revised 2026-11-24): game review (a placeholder
+   until R8: "not implemented yet"), flip, first, back; the depth square
+   in the middle, which also pauses and resumes the engine (as Lichess's
+   mobile app); forward, last, delete from here (confirmed; not a played
+   game's own moves), copy FEN. Two equal halves keep the square
+   centered. (Raise, which made the line through the
+   current move the main line, was removed on 2026-11-24 by the
+   developer: a played game's main line must always be the moves played.
+   Variations stay, in memory and in the session file, never in the
+   games database.)
 
 Right: **tabs at full height** (revised 2026-11-12: Explain was a pane
 below the tabs, which left too little room for either): PGN, Explorer,
@@ -72,19 +81,23 @@ All Games, Explain (always last).
 
 ## Engine
 
+Superseded (2026-11-24) by stockfish-embedded-v1.md: the official
+Stockfish is embedded, with its network; no engine is found, chosen or
+downloaded. The text below is v1 history.
+
 - **Native Stockfish, installed by the user** (e.g. with winget); not
-  bundled. Mentes talks UCI to it as a child process, started by its
+  bundled. Aio64 talks UCI to it as a child process, started by its
   full executable path (set in Settings), never through a shell.
 - **Engine download** (developer, 2026-11-12, as En Croissant does; to
-  be planned after step 9): Mentes can download Stockfish from its
+  be planned after step 9): Aio64 can download Stockfish from its
   official GitHub releases into `engines/` in the data folder, checked
-  against a SHA-256 kept in Mentes, choosing the fastest build the CPU
+  against a SHA-256 kept in Aio64, choosing the fastest build the CPU
   supports. Offered on first run when no engine is found, and in
   Settings -> Engine. Never bundled (GPLv3: downloading at the user's
   request from the official source is not distribution by us). Other
-  engines possibly later. Pinned: each Mentes release names one
+  engines possibly later. Pinned: each Aio64 release names one
   Stockfish version and its checksums; a newer Stockfish comes with a
-  newer Mentes (for the first version; may be revisited). To check before publication: the Store
+  newer Aio64 (for the first version; may be revisited). To check before publication: the Store
   policy on downloading code.
 - **One engine** for all trees, analyzing only the current position:
   moving or switching trees stops the search and restarts it there.
@@ -107,7 +120,7 @@ All Games, Explain (always last).
   ("Thought for N seconds"), as in DeepSeek's chat.
 - **No history:** each click sends one request (system prompt plus one
   user message) and shows the answer in the Explain pane, replacing the
-  previous one. Mentes is not an MCP client.
+  previous one. Aio64 is not an MCP client.
 - **Depth:** Explain waits until the current position has been analyzed
   to depth 20, or uses a deeper result already computed. The button is
   busy meanwhile.
@@ -140,7 +153,8 @@ separate window; "← Back" returns (developer, 2026-11-12). One tab per
 section (Engine, Explain, Accounts). No Save button: every change
 applies at once; text fields shortly after typing stops.
 
-- **Engine:** chosen from a list of the UCI engines Mentes finds on this
+- **Engine** (superseded 2026-11-24: four engine options instead, see
+  stockfish-embedded-v1.md): chosen from a list of the UCI engines Aio64 finds on this
   PC (PATH, winget's folders, Program Files, Downloads), each shown by
   the name it reports. Only files named like a known engine are
   started, never an arbitrary .exe. "Other..." (the file picker) is a
@@ -159,9 +173,10 @@ applies at once; text fields shortly after typing stops.
 
 - Public finished games only, by username; no site token or password.
   Nothing is ever written to Lichess or Chess.com.
-- **One SQLite file per account.** Adding an account adds a file;
-  deleting it deletes the file; a sync of one account touches only its
-  file.
+- **One SQLite file per account** (superseded 2026-11-24 by
+  one-games-db-v1.md: one file for all accounts, `games.sqlite`).
+  Adding an account adds a file; deleting it deletes the file; a sync
+  of one account touches only its file.
 - **Manual sync** (the Sync button, with a confirmation), never
   automatic. Incremental: Lichess from the last synced game; Chess.com
   only the monthly archives not yet complete locally.
@@ -198,12 +213,16 @@ next to a mark of your own result makes you translate between the two
 (when you are Black and White won); the square answers "did I win"
 alone, the rest of the row says what happened.
 
-Long-term direction (developer, 2026-11-12, not v1 scope): Mentes
+Long-term direction (developer, 2026-11-12, not v1 scope): Aio64
 becomes a general chess database application; your games will be
 imported into a database you choose, like any other games. Hence one
 neutral row rather than one per source.
 
 ## Master database
+
+Superseded (2026-11-24) by master-book-v1.md: the master database, its
+build tasks and master games are removed; the Explorer's Book source
+reads an engine book instead. The text below is v1 history.
 
 - **Every game kept, indexed at every ply**: the Explorer works at any
   position, and any game can be listed and opened. Estimated 3-4 GB
@@ -222,10 +241,14 @@ neutral row rather than one per source.
 
 - **Development:** `data/` at the repository root, gitignored. The
   Gradle tasks (`:desktopApp:run`, the master tasks) pass it explicitly
-  as a system property (`-Dmentes.dataDir=...`).
-- **Installed:** with no such property, `%LOCALAPPDATA%\Mentes`. Mentes
-  never guesses whether it is in development.
-- Holds: the account databases, the master database, the saved trees,
+  as a system property (`-Daio64.dataDir=...`).
+- **Installed:** with no such property, `%LOCALAPPDATA%\Aio64`
+  (revised 2026-11-24 by the developer:
+  `%LOCALAPPDATA%\io.github.cigizeta.aio64`, the app's reverse-domain
+  identifier; Local, not Roaming). Aio64 never guesses whether it is in
+  development.
+- Holds: the account databases (now one games database,
+  one-games-db-v1.md), the master database (removed), the saved trees,
   and the settings except the API key.
 
 ## Distribution
@@ -234,7 +257,7 @@ neutral row rather than one per source.
   MSI; to verify whether the Store accepts an MSI (believed so), before
   planning packaging. If MSIX is used, Windows redirects writes under
   `%LOCALAPPDATA%` into the package's private folder: no change needed
-  in Mentes.
+  in Aio64.
 
 ## Version
 
@@ -251,7 +274,7 @@ gradle.properties at release; the Store form appends `.0`.
 - FEN input, PGN import into the app, adding your own games to the
   master database.
 - Chat or follow-up questions in Explain.
-- Direction after v1 (developer, 2026-11-12): Mentes becomes a real
+- Direction after v1 (developer, 2026-11-12): Aio64 becomes a real
   database application in the manner of Scid; in v1 the master
   database is built only by a resumable Gradle task.
 
