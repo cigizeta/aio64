@@ -231,6 +231,14 @@ resume, read this file, then mentes-v1-design.md.
   So the Store's free MSIX signing is the way; a WinGet package of our
   own would be unsigned.
 
+- Scope (developer, 2026-11-24): Aio64 is **not a PGN editor and not a
+  database**. Considered and deliberately not planned, for that reason:
+  comments and annotations in PGN (read, written or edited; pasted
+  comments are dropped), undo and redo (ambitious for what it gives;
+  the confirmations prevent the accidents; Lichess's analysis board has
+  none). Game review shows its verdicts in the app, not as PGN comments.
+  Still worth doing when publishing becomes real: a first-run welcome
+  (accounts, Explain) and errors the user can act on.
 - Opening PGN files: considered and deliberately not done (developer,
   2026-11-24). Files can be huge (memory, freezes, hostile input) and
   invite scope creep (picker, search, import). Outside games come in
