@@ -1,12 +1,12 @@
 # Aio64
 
-**Aio64** is a chess database application for the Windows desktop, written in Kotlin with
-Compose Multiplatform.
+**Aio64** is a chess analysis app that teaches you chess ("aio" is Italian for tutor), for the
+Windows desktop, written in Kotlin with Compose Multiplatform.
 
 ## Features
 
-- **Analysis board** with move trees and variations, PGN import and export, and the session
-  restored on the next start.
+- **Analysis board** with move trees and variations, Paste PGN or FEN (one game at a time),
+  Copy PGN and Copy FEN, and the session restored on the next start.
 - **Live engine:** Stockfish, embedded in the app, ready right after install, offline too. Lines,
   depth (or infinite), threads and memory are set in Settings.
 - **Explain:** asks a language model on your PC (such as Ollama or LM Studio) about the current
@@ -21,7 +21,6 @@ Compose Multiplatform.
 - Windows, with Git Bash as the shell for the commands below.
 - Java 17 or later on the path, only to start the Gradle wrapper. The build itself runs on
   JDK 25, downloaded automatically when missing.
-- Optionally, for Explain, a local model server with an OpenAI-compatible API (Ollama, LM Studio).
 
 The build downloads the official Stockfish release it embeds (see below), about 80 MB, once.
 
