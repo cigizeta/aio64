@@ -1,6 +1,11 @@
 package io.github.cigizeta.aio64.games
 
 import io.github.cigizeta.aio64.settings.Account
+import io.github.cigizeta.aio64.settings.Site
+
+/** An opponent suggested while typing: a name on a site, with how many of
+ * your games were against them. */
+data class OpponentSuggestion(val site: Site, val name: String, val games: Int)
 
 enum class Speed(val title: String) {
     Bullet("Bullet"), Blitz("Blitz"), Rapid("Rapid"), Classical("Classical"), Daily("Daily");
@@ -45,11 +50,18 @@ val TERMINATIONS: List<Pair<String, String>> = listOf(
 /**
  * The All Games filters; each set field narrows the list. Colors and
  * outcomes are from the account's side (the game's player whose name is the
- * account's username). Dates are epoch milliseconds, [to] exclusive.
+ * account's username). Dates are epoch milliseconds (moments: the start
+ * of a local day), [to] exclusive.
  */
 data class GameFilter(
     val account: Account? = null,
+    /** Part of the opponent's name ("contains", ignoring case); with
+     * [opponentSite], the exact name of an opponent picked from the
+     * suggestions. */
     val opponent: String = "",
+    /** Set when the opponent was picked: that name on that site only (the
+     * same name on two sites is usually two people). */
+    val opponentSite: Site? = null,
     /** True: the account played White; false: Black. */
     val playedWhite: Boolean? = null,
     val outcome: Outcome? = null,

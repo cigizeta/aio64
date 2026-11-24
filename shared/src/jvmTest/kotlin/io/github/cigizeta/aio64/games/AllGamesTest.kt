@@ -84,6 +84,39 @@ class AllGamesTest {
     }
 
     @Test
+    fun opponentSuggestionsAndExactPick() {
+        val file = Files.createTempDirectory("aio64-opponents-test").resolve(GamesDb.FILE_NAME)
+        val me = Account(Site.Lichess, "me")
+        val alsoMe = Account(Site.Lichess, "Bobcat")
+        val onChessCom = Account(Site.ChessCom, "carl")
+        GamesDb(file).use { db ->
+            db.of(me).storeGame(record("g1", "me", "Bob", "1-0", 1))
+            db.of(me).storeGame(record("g2", "BOB", "me", "0-1", 2))
+            db.of(me).storeGame(record("g3", "me", "Bobby", "1-0", 3))
+            // Your other Lichess account, as an opponent: never suggested.
+            db.of(alsoMe)
+            db.of(me).storeGame(record("g4", "me", "Bobcat", "1-0", 4))
+            // The same name on Chess.com: another person, another suggestion.
+            db.of(onChessCom).storeGame(record("c1", "carl", "bob", "1-0", 5).copy(site = Site.ChessCom))
+            val accounts = listOf(me, alsoMe, onChessCom)
+
+            val found = db.opponents("bo", accounts, 10)
+            assertEquals(
+                listOf(Site.Lichess to 2, Site.ChessCom to 1, Site.Lichess to 1),
+                found.map { it.site to it.games },
+            )
+            assertEquals(listOf("bob", "bob", "bobby"), found.map { it.name.lowercase() })
+            assertEquals(1, db.opponents("bo", accounts, 1).size)
+
+            // Picked: exactly Bob on Lichess (any case), not Bobby, not Chess.com's bob.
+            val exact = GameFilter(opponent = "bob", opponentSite = Site.Lichess)
+            assertEquals(listOf("g2", "g1"), db.games(exact, accounts, 0, 10).map { it.siteId })
+            // Typed: "contains", both sites (and any name, Bobcat included).
+            assertEquals(listOf("c1", "g4", "g3", "g2", "g1"), db.games(GameFilter(opponent = "bob"), accounts, 0, 10).map { it.siteId })
+        }
+    }
+
+    @Test
     fun keepsTheMostRecentGames() {
         val file = Files.createTempDirectory("aio64-keep-test").resolve(GamesDb.FILE_NAME)
         val me = Account(Site.Lichess, "me")

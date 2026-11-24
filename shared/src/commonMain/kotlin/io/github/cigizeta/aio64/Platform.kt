@@ -10,6 +10,26 @@ expect val cpuCores: Int
  * lower on the phone for heat and battery. */
 expect fun defaultEngineOptions(): io.github.cigizeta.aio64.settings.EngineOptions
 
+/** Today's date on this machine (its time zone), as that day's UTC
+ * midnight, the way date pickers count days. */
+expect fun todayUtcMillis(): Long
+
+/** The date of the moment [epochMillis] in this machine's time zone, as
+ * "2026-11-24": how game dates are shown. */
+expect fun localDate(epochMillis: Long): String
+
+/** The local date of the moment [epochMillis], as that date's UTC midnight
+ * (a date picker's day). */
+expect fun localDayOf(epochMillis: Long): Long
+
+/** The moment the date [utcDay] (a date picker's day, UTC midnight) begins
+ * in this machine's time zone: the bound the games filter uses. */
+expect fun localDayStart(utcDay: Long): Long
+
+/** The date pickers' locale: English names, weeks starting on Monday
+ * whatever the machine's region. */
+expect fun pickerLocale(): androidx.compose.material3.CalendarLocale
+
 /** Puts [text] on the system clipboard. */
 expect fun copyToClipboard(text: String)
 

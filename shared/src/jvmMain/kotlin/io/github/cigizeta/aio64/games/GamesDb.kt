@@ -138,7 +138,14 @@ class GamesDb(val file: Path) : AutoCloseable {
         val isWhite = "g.white = a.username"
         val isBlack = "g.black = a.username"
         filter.playedWhite?.let { where += if (it) isWhite else isBlack }
-        if (filter.opponent.isNotBlank()) {
+        val site = filter.opponentSite
+        if (site != null && filter.opponent.isNotBlank()) {
+            // Picked from the suggestions: that name on that site (names
+            // compare ignoring case, as the columns are NOCASE).
+            where += "a.site = ? AND (($isWhite AND g.black = ?) OR ($isBlack AND g.white = ?))"
+            val name = filter.opponent.trim()
+            args.addAll(listOf(site.key, name, name))
+        } else if (filter.opponent.isNotBlank()) {
             where += "(($isWhite AND g.black LIKE ?) OR ($isBlack AND g.white LIKE ?))"
             val like = "%${filter.opponent.trim()}%"
             args.addAll(listOf(like, like))
@@ -166,6 +173,41 @@ class GamesDb(val file: Path) : AutoCloseable {
             st.setInt(args.size + 1, limit)
             st.setInt(args.size + 2, offset)
             st.executeQuery().use { rs -> buildList { while (rs.next()) add(rs.summary()) } }
+        }
+    }
+
+    /** Up to [limit] opponents of [accounts] whose name contains [text]
+     * (ignoring case), one per site and name, most-played first. Your own
+     * accounts (any in the file) are never suggested. */
+    fun opponents(text: String, accounts: List<Account>, limit: Int): List<OpponentSuggestion> {
+        val where = mutableListOf<String>()
+        val args = mutableListOf<Any>()
+        accountsClause(accounts, where, args)
+        val sql = """
+            SELECT t.site, t.opponent, COUNT(*) AS n FROM (
+              SELECT a.site AS site,
+                CASE WHEN g.white = a.username THEN g.black ELSE g.white END AS opponent
+              FROM games g JOIN accounts a ON a.id = g.account_id
+              WHERE ${where.joinToString(" AND ")}
+            ) t
+            WHERE t.opponent LIKE ?
+              AND NOT EXISTS (SELECT 1 FROM accounts o WHERE o.site = t.site AND o.username = t.opponent)
+            GROUP BY t.site, t.opponent COLLATE NOCASE
+            ORDER BY n DESC, t.opponent COLLATE NOCASE
+            LIMIT ?
+        """.trimIndent()
+        return conn.prepareStatement(sql).use { st ->
+            args.forEachIndexed { i, a -> st.bind(i + 1, a) }
+            st.setString(args.size + 1, "%${text.trim()}%")
+            st.setInt(args.size + 2, limit)
+            st.executeQuery().use { rs ->
+                buildList {
+                    while (rs.next()) {
+                        val site = Site.entries.first { it.key == rs.getString(1) }
+                        add(OpponentSuggestion(site, rs.getString(2), rs.getInt(3)))
+                    }
+                }
+            }
         }
     }
 

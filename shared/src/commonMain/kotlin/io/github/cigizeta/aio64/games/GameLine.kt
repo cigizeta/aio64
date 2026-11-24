@@ -25,7 +25,9 @@ fun GameSummary.toLine(): GameLine {
     val whiteIsYou = white.equals(account.username, ignoreCase = true)
     val blackIsYou = !whiteIsYou && black.equals(account.username, ignoreCase = true)
     return GameLine(
-        date = isoDate(endedAt),
+        // In this machine's time zone: a late-evening game shows the day it
+        // was played here, not the UTC date.
+        date = io.github.cigizeta.aio64.localDate(endedAt),
         white = white,
         whiteElo = whiteRating,
         black = black,

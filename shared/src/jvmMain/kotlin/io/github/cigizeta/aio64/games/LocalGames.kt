@@ -68,6 +68,10 @@ class LocalGames(
         db { it.game(account, siteId) }
     }
 
+    override suspend fun opponents(text: String, limit: Int): List<OpponentSuggestion> = withContext(Dispatchers.IO) {
+        db { it.opponents(text, accounts(), limit) }
+    }
+
     override suspend fun gamesAt(hash: Long, limit: Int): List<GameAt> = withContext(Dispatchers.IO) {
         db { it.gamesAt(hash, accounts(), limit) }
     }

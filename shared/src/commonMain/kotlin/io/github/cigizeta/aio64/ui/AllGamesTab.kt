@@ -24,6 +24,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -39,19 +42,32 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.SelectableDates
+import androidx.compose.material3.DatePickerState
+import io.github.cigizeta.aio64.localDayOf
+import io.github.cigizeta.aio64.localDayStart
+import io.github.cigizeta.aio64.pickerLocale
+import io.github.cigizeta.aio64.todayUtcMillis
 import androidx.compose.ui.unit.dp
 import io.github.cigizeta.aio64.VerticalScrollbarFor
 import io.github.cigizeta.aio64.games.AccountSummary
 import io.github.cigizeta.aio64.games.GameFilter
 import io.github.cigizeta.aio64.games.GameSummary
+import io.github.cigizeta.aio64.games.OpponentSuggestion
 import io.github.cigizeta.aio64.games.Outcome
 import io.github.cigizeta.aio64.games.Speed
 import io.github.cigizeta.aio64.games.TERMINATIONS
 import io.github.cigizeta.aio64.games.isoDate
 import io.github.cigizeta.aio64.games.label
-import io.github.cigizeta.aio64.games.parseIsoDate
 import io.github.cigizeta.aio64.games.title
 import io.github.cigizeta.aio64.games.toLine
 import kotlinx.coroutines.delay
@@ -139,7 +155,7 @@ fun AllGamesTab(state: AnalysisState, modifier: Modifier) {
                 if (!syncing) problems.takeIf { it.isNotEmpty() }?.let { Text(it, style = small, color = MaterialTheme.colorScheme.error) }
             }
         }
-        if (showFilters) Filters(filter, summaries.orEmpty(), onChange = { filter = it })
+        if (showFilters) Filters(filter, summaries.orEmpty(), suggest = { games.opponents(it, SUGGESTIONS) }, onChange = { filter = it })
         HorizontalDivider()
 
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -200,6 +216,99 @@ fun AllGamesTab(state: AnalysisState, modifier: Modifier) {
     }
 }
 
+/**
+ * The Opponent filter. Typing only searches: from the third character, a
+ * list suggests opponents (one per name and site, most-played first), and
+ * the games list changes only when one is picked, to exactly that opponent
+ * on that site (not at every keystroke). A pick stays until another pick,
+ * the x, or Clear. Keys: Down and Up move, Enter picks, Escape closes.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun OpponentField(
+    filter: GameFilter,
+    suggest: suspend (String) -> List<OpponentSuggestion>,
+    onChange: (GameFilter) -> Unit,
+    modifier: Modifier,
+) {
+    var suggestions by remember { mutableStateOf<List<OpponentSuggestion>>(emptyList()) }
+    var expanded by remember { mutableStateOf(false) }
+    var highlighted by remember { mutableStateOf(-1) }
+    // What is typed, kept here: the filter holds only a picked opponent.
+    var text by remember { mutableStateOf(filter.opponent) }
+    // The filter's opponent changes only by a pick, the x or Clear: the
+    // field follows (the picked name, or empty).
+    LaunchedEffect(filter.opponent) { text = filter.opponent }
+    val picked = filter.opponentSite != null && text == filter.opponent
+
+    LaunchedEffect(text, picked) {
+        if (picked || text.trim().length < SUGGEST_FROM) {
+            suggestions = emptyList()
+            expanded = false
+            return@LaunchedEffect
+        }
+        delay(250) // wait for typing to pause
+        suggestions = suggest(text)
+        highlighted = -1
+        expanded = suggestions.isNotEmpty()
+    }
+
+    fun pick(s: OpponentSuggestion) {
+        text = s.name
+        onChange(filter.copy(opponent = s.name, opponentSite = s.site))
+        expanded = false
+    }
+
+    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it && suggestions.isNotEmpty() }, modifier = modifier) {
+        OutlinedTextField(
+            value = text,
+            // Typing only searches; the games list is not touched.
+            onValueChange = { text = it },
+            label = { Text(filter.opponentSite?.takeIf { picked }?.let { "Opponent (${it.title})" } ?: "Opponent") },
+            singleLine = true,
+            trailingIcon = if (text.isNotEmpty()) {
+                {
+                    TextButton(onClick = {
+                        text = ""
+                        onChange(filter.copy(opponent = "", opponentSite = null))
+                    }) { Text("✕") }
+                }
+            } else {
+                null
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable)
+                .onPreviewKeyEvent { event ->
+                    if (!expanded || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    when (event.key) {
+                        Key.DirectionDown -> { highlighted = (highlighted + 1).coerceAtMost(suggestions.lastIndex); true }
+                        Key.DirectionUp -> { highlighted = (highlighted - 1).coerceAtLeast(0); true }
+                        Key.Enter, Key.NumPadEnter -> {
+                            suggestions.getOrNull(highlighted.coerceAtLeast(0))?.let(::pick)
+                            true
+                        }
+                        Key.Escape -> { expanded = false; true }
+                        else -> false
+                    }
+                },
+        )
+        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            suggestions.forEachIndexed { i, s ->
+                DropdownMenuItem(
+                    text = { Text("${s.name} · ${s.site.title} (${s.games} game${if (s.games == 1) "" else "s"})") },
+                    onClick = { pick(s) },
+                    modifier = if (i == highlighted) Modifier.background(MaterialTheme.colorScheme.primaryContainer) else Modifier,
+                )
+            }
+        }
+    }
+}
+
+/** How many opponents the Opponent field suggests, and from which length. */
+private const val SUGGESTIONS = 10
+private const val SUGGEST_FROM = 3
+
 private fun GameFilter.activeCount(): Int = listOfNotNull(
     account, opponent.takeIf { it.isNotBlank() }, playedWhite, outcome, termination, speed, rated, from, to, thematic,
 ).size
@@ -207,15 +316,12 @@ private fun GameFilter.activeCount(): Int = listOfNotNull(
 /** The filter controls; each change narrows the list at once. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Filters(filter: GameFilter, accounts: List<AccountSummary>, onChange: (GameFilter) -> Unit) {
-    var fromText by remember { mutableStateOf(filter.from?.let(::isoDate).orEmpty()) }
-    var toText by remember { mutableStateOf(filter.to?.let { isoDate(it - 86_400_000L) }.orEmpty()) }
-    // Clearing the filters clears the date fields too.
-    LaunchedEffect(filter.from, filter.to) {
-        if (filter.from == null && parseIsoDate(fromText) != null) fromText = ""
-        if (filter.to == null && parseIsoDate(toText) != null) toText = ""
-    }
-
+private fun Filters(
+    filter: GameFilter,
+    accounts: List<AccountSummary>,
+    suggest: suspend (String) -> List<OpponentSuggestion>,
+    onChange: (GameFilter) -> Unit,
+) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Choice(
             "Account", filter.account, listOf(null) + accounts.map { it.account },
@@ -239,38 +345,89 @@ private fun Filters(filter: GameFilter, accounts: List<AccountSummary>, onChange
         Choice("Start", filter.thematic, listOf(null, false, true), {
             when (it) { null -> "Any"; false -> "Standard"; true -> "Thematic" }
         }) { onChange(filter.copy(thematic = it)) }
+        DatesChoice(filter.from, filter.to) { from, to -> onChange(filter.copy(from = from, to = to)) }
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        OutlinedTextField(
-            value = filter.opponent,
-            onValueChange = { onChange(filter.copy(opponent = it)) },
-            label = { Text("Opponent") },
-            singleLine = true,
-            modifier = Modifier.weight(1f),
-        )
-        OutlinedTextField(
-            value = fromText,
-            onValueChange = {
-                fromText = it
-                onChange(filter.copy(from = parseIsoDate(it)))
+    OpponentField(filter, suggest, onChange, Modifier.fillMaxWidth())
+}
+
+/** The filter's dates as two choices, "From" and "To", each a calendar.
+ * The filter keeps UTC midnights with [to] exclusive (the day after the
+ * last day); the choices show and pick inclusive days. */
+@Composable
+private fun DatesChoice(from: Long?, to: Long?, onPick: (Long?, Long?) -> Unit) {
+    // The pickers count days as UTC midnights; the filter holds moments: the
+    // start of the "From" day and of the day after "To", in local time.
+    val firstDay = from?.let(::localDayOf)
+    val lastDay = to?.let { localDayOf(it) - DAY_MS }
+    // Each end only allows days on its side of the other (the same day too).
+    DayChoice("From", firstDay, allowed = { lastDay == null || it <= lastDay }) { day ->
+        onPick(day?.let(::localDayStart), to)
+    }
+    DayChoice("To", lastDay, allowed = { firstDay == null || it >= firstDay }) { day ->
+        onPick(from, day?.let { localDayStart(it + DAY_MS) })
+    }
+}
+
+/**
+ * "From: Any ▾" or "From: 2026-03-01 ▾", opening Material 3's date picker
+ * (month arrows; the month title opens a list of years). Only days
+ * [allowed] can be picked, so the range is never inverted (no typing
+ * mode, which would bypass that). OK applies, Today picks today, "Any"
+ * removes the date, Cancel keeps it.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DayChoice(label: String, day: Long?, allowed: (Long) -> Boolean, onPick: (Long?) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    TextButton(onClick = { open = true }) { Text("$label: ${day?.let(::isoDate) ?: "Any"} ▾") }
+    if (!open) return
+    // Built with the factory, not rememberDatePickerState, which takes no
+    // locale (the locale sets Monday as the first weekday).
+    val state = remember {
+        DatePickerState(
+            locale = pickerLocale(),
+            initialSelectedDateMillis = day,
+            selectableDates = object : SelectableDates {
+                override fun isSelectableDate(utcTimeMillis: Long): Boolean = allowed(utcTimeMillis - utcTimeMillis % DAY_MS)
             },
-            label = { Text("From (YYYY-MM-DD)") },
-            singleLine = true,
-            modifier = Modifier.weight(1f),
         )
-        OutlinedTextField(
-            value = toText,
-            onValueChange = {
-                toText = it
-                // Inclusive in the field, exclusive in the filter: the day after.
-                onChange(filter.copy(to = parseIsoDate(it)?.plus(86_400_000L)))
-            },
-            label = { Text("To (YYYY-MM-DD)") },
-            singleLine = true,
-            modifier = Modifier.weight(1f),
+    }
+    DatePickerDialog(
+        onDismissRequest = { open = false },
+        confirmButton = {
+            TextButton(onClick = {
+                open = false
+                onPick(state.selectedDateMillis)
+            }) { Text("OK") }
+        },
+        dismissButton = {
+            Row {
+                // Picks today at once; disabled when today is outside the
+                // allowed days (e.g. "From" with a "To" in the past).
+                val today = todayUtcMillis()
+                TextButton(enabled = allowed(today), onClick = {
+                    open = false
+                    onPick(today)
+                }) { Text("Today") }
+                TextButton(onClick = {
+                    open = false
+                    onPick(null)
+                }) { Text("Any") }
+                TextButton(onClick = { open = false }) { Text("Cancel") }
+            }
+        },
+    ) {
+        // No typing mode: a typed date could invert the range; the calendar
+        // only offers the allowed days.
+        DatePicker(
+            state,
+            title = { Text(label, Modifier.padding(start = 24.dp, top = 16.dp)) },
+            showModeToggle = false,
         )
     }
 }
+
+private const val DAY_MS = 86_400_000L
 
 /** "Label: value ▾", opening a menu of [options]. */
 @Composable

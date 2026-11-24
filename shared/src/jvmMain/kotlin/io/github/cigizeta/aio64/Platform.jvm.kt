@@ -14,6 +14,22 @@ actual val cpuCores: Int = Runtime.getRuntime().availableProcessors()
 actual fun defaultEngineOptions(): io.github.cigizeta.aio64.settings.EngineOptions =
     io.github.cigizeta.aio64.settings.EngineOptions.desktopDefaults(cpuCores)
 
+actual fun todayUtcMillis(): Long = java.time.LocalDate.now().toEpochDay() * 86_400_000L
+
+actual fun localDate(epochMillis: Long): String =
+    java.time.Instant.ofEpochMilli(epochMillis).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString()
+
+actual fun localDayOf(epochMillis: Long): Long =
+    java.time.Instant.ofEpochMilli(epochMillis).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toEpochDay() * 86_400_000L
+
+actual fun localDayStart(utcDay: Long): Long =
+    java.time.LocalDate.ofEpochDay(Math.floorDiv(utcDay, 86_400_000L))
+        .atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+// British English: the week starts on Monday (Material's picker takes the
+// first weekday from the locale).
+actual fun pickerLocale(): androidx.compose.material3.CalendarLocale = java.util.Locale.UK
+
 actual fun copyToClipboard(text: String) {
     // AWT's clipboard: Compose's own clipboard API needs a platform-specific
     // clip entry anyway, and this one is not deprecated.

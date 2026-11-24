@@ -35,6 +35,10 @@ interface GamesService {
     /** The stored game, to open in a tree; null if it is gone. */
     suspend fun game(account: Account, siteId: String): GameRecord?
 
+    /** Up to [limit] opponents whose name contains [text] (ignoring case),
+     * one per name and site, most-played first; never your own accounts. */
+    suspend fun opponents(text: String, limit: Int): List<OpponentSuggestion>
+
     /** The [limit] most recent games, across accounts, that reached the
      * position with [hash] (see Position.zobrist), newest first. Exact: the
      * newest [limit] overall are among each account's newest [limit]. */
