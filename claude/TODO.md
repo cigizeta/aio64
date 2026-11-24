@@ -25,9 +25,8 @@
   near-black 6, brown 4, and a 1-unit dark-brown (`#6b5a3e`) border
   inset along the rounded tile, so the edge shows on a light taskbar.
 - The desktop window uses `aio64-icon.svg` (Main.kt);
-  tried by the developer, better than the old logo. The old
-  `logo.svg` and `logo-text.svg` go to `design/archived/` (developer
-  moves them). The title is still "Mentes".
+  tried by the developer, better than the old logo, which was deleted.
+  The title is still "Mentes".
 - **Next for the icon:** 1. an Android adaptive-icon variant with the
   "64" inside the central 66% safe zone; 2. the `.ico` for the Windows
   installer (developer runs a converter).
