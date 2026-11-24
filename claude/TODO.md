@@ -17,12 +17,11 @@
   invalidates every existing database); only its comment changes. The
   directory moves of `io/github/cigizeta/mentes/` are for the
   developer (`git mv`).
-- Icon (2026-11-24): new icons designed with Claude.ai, in `assets/`:
-  `aio64-icon-light-theme.svg` and `aio64-icon-dark-theme.svg` (16 px),
-  plus `-512` versions (same drawing, declared size 512). A 2x2 board
-  with a slanted "6" and an accented "4", shapes only (Skia drops SVG
-  text). Light: beige board, near-black 6, brown 4. Dark: charcoal
-  board, cream 6, amber 4.
+- Icon (2026-11-24): new icon designed with Claude.ai, in `assets/`:
+  `aio64-icon-light-theme.svg` (16 px) plus a `-512` version (same
+  drawing, declared size 512). A 2x2 board with a slanted "6" and an
+  accented "4", shapes only (Skia drops SVG text): beige board,
+  near-black 6, brown 4.
 - The desktop window uses `aio64-icon-light-theme-512.svg` (Main.kt);
   tried by the developer, better than the old logo. The old
   `logo.svg` and `logo-text.svg` go to `design/archived/` (developer
@@ -30,10 +29,10 @@
 - **Next for the icon:** 1. an Android adaptive-icon variant with the
   "64" inside the central 66% safe zone; 2. the `.ico` for the Windows
   installer (developer runs a converter).
-- Decided (2026-11-24): the cream (light) icon is used everywhere; it
-  reads well on both the light and the dark taskbar, so the app does
-  not follow the Windows theme. The dark variant stays in `assets/`,
-  unused.
+- Decided (2026-11-24): the light-theme icon (`aio64-icon-light-theme`)
+  is used everywhere; it reads well on both the light and the dark
+  taskbar, so the app does not follow the Windows theme. The dark
+  variant was dropped.
 
 **Resume here (2026-11-17): the goal of Mentes has changed.** Start
 from mentes-desiderata.md: a free, phone-first (Android, Windows too)
