@@ -21,7 +21,9 @@ are done; book expansion waits on its open questions
   app-menu-about-v1.md), Settings sections in a side column, and Paste
   PGN or FEN (paste-fen-pgn-v1.md: one game only, legality check,
   pasted trees named "PGN"/"FEN" at the front, tree menu grouped and
-  sorted, numbers without gaps, renames shown on close).
+  sorted, numbers without gaps, renames shown on close), and the
+  Lichess-style board input. Milestone squash-merged into main
+  (2026-11-24); work continues on the branch `corrado`.
 - **To do: a Board section in Settings**, design first; a big feature,
   only noted for now (developer, 2026-11-24). Candidates to weigh: board
   colors and piece set, show legal moves on or off, show the last move,
