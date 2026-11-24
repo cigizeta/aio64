@@ -34,6 +34,7 @@ import io.github.cigizeta.aio64.chess.GameTree
 import io.github.cigizeta.aio64.chess.Move
 import io.github.cigizeta.aio64.chess.Node
 import io.github.cigizeta.aio64.chess.Trees
+import io.github.cigizeta.aio64.chess.Paste
 
 /**
  * The analysis screen's state. The trees are plain mutable objects; every
@@ -412,6 +413,25 @@ class AnalysisState(val trees: Trees = Trees()) {
         changed()
     }
 
+    /** True when the paste box may open; with the trees full it says so
+     * instead, before anything is typed. */
+    fun canPaste(): Boolean {
+        if (trees.list.size < Trees.MAX) return true
+        notice = Trees.FULL_MESSAGE
+        return false
+    }
+
+    /** Opens [text], a FEN or a PGN, as a new tree: null when opened, else
+     * why not (shown in the paste box, which stays open). */
+    fun paste(text: String): String? = when (val result = Paste.read(text)) {
+        is Paste.Result.Refused -> result.message
+        is Paste.Result.Ok -> {
+            open(result.tree)
+            result.notice?.let { notice = it }
+            null
+        }
+    }
+
     /** The game's page on its site (Chess.com's IDs are "live/123" or
      * "daily/123"). */
     private fun gameUrl(record: GameRecord): String = when (record.site) {
@@ -431,7 +451,12 @@ class AnalysisState(val trees: Trees = Trees()) {
             val speed = speedOf(record.timeControl).title
             put("Event", "${if (record.rated) "Rated" else "Casual"} $speed game")
             put("Site", gameUrl(record))
-            put("Date", isoDate(record.startedAt ?: record.endedAt).replace('-', '.'))
+            val at = record.startedAt ?: record.endedAt
+            put("Date", isoDate(at).replace('-', '.'))
+            // As Lichess writes it; also how the tree menu sorts played games.
+            val seconds = at.floorDiv(1000L).mod(86_400L)
+            fun two(n: Long) = n.toString().padStart(2, '0')
+            put("UTCTime", "${two(seconds / 3600)}:${two(seconds / 60 % 60)}:${two(seconds % 60)}")
             put("Round", "-")
             put("White", record.white)
             put("Black", record.black)

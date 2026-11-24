@@ -67,6 +67,10 @@ class GameTree(
 
     val isPlayedGame: Boolean get() = ref != null
 
+    /** Where an analysis tree came from, for its name. */
+    var origin: Origin = Origin.NEW
+    enum class Origin { NEW, FEN, PGN }
+
     /** Plays [move] from the current node (reusing an existing child) and
      * makes the result current. The move must be legal. */
     fun play(move: Move): Node {

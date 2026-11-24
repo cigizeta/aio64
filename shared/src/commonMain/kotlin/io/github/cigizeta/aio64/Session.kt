@@ -24,6 +24,8 @@ data class SavedTree(
     val flipped: Boolean = false,
     val refSite: String? = null,
     val refId: String? = null,
+    /** "FEN" or "PGN" for a pasted tree (its name); absent otherwise. */
+    val origin: String? = null,
 )
 
 /** Window bounds in dp. */
@@ -41,7 +43,10 @@ fun Trees.toSaved(): List<SavedTree> = list.map { tree ->
         .mapNotNull { node -> node.parent?.children?.indexOf(node) }
         .toList()
         .asReversed()
-    SavedTree(Pgn.write(tree), path, tree.flipped, tree.ref?.site, tree.ref?.id)
+    SavedTree(
+        Pgn.write(tree), path, tree.flipped, tree.ref?.site, tree.ref?.id,
+        tree.origin.takeIf { it != GameTree.Origin.NEW }?.name,
+    )
 }
 
 /** The saved trees, skipping any that no longer read; null when none do. */
@@ -57,6 +62,8 @@ fun Session.restoreTrees(): Trees? {
         for (i in saved.currentPath) node = node.children.getOrNull(i) ?: break
         tree.goTo(node)
         tree.flipped = saved.flipped
+        // Older sessions, or an unknown value: a plain analysis.
+        tree.origin = GameTree.Origin.entries.firstOrNull { it.name == saved.origin } ?: GameTree.Origin.NEW
         tree
     }.take(Trees.MAX)
     if (restored.isEmpty()) return null

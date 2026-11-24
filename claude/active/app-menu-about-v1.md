@@ -10,7 +10,7 @@ with the same notice.
 
 - A three-dots menu (⋮, drawn like the other glyphs) replaces the gear,
   top right in the tree row.
-- Items, in order: **Paste FEN or PGN**, **Settings**, **About**, each
+- Items, in order: **Paste PGN or FEN**, **Settings**, **About**, each
   with its own drawn glyph: a clipboard, the gear, an "i" in a ring.
 - About shows one paragraph per subject, with 16 dp gaps between them.
 - Candidates for later, each designed on its own before it enters the

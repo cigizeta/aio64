@@ -49,16 +49,76 @@ class Trees(initial: GameTree = GameTree()) {
         if (currentIndex >= index && currentIndex > 0) currentIndex--
     }
 
+    /** The names that closing the tree at [index] would change, as
+     * (now, after) pairs in menu order: the later trees of its kind move
+     * down by one. Empty when no name changes. */
+    fun renamesOnClose(index: Int): List<Pair<String, String>> {
+        if (!canClose) return emptyList()
+        val after = of(_list.filterIndexed { i, _ -> i != index }, 0)
+        return menuOrder().filter { it != index }.mapNotNull { i ->
+            val now = label(i)
+            val then = after.label(if (i > index) i - 1 else i)
+            if (now != then) now to then else null
+        }
+    }
+
     fun indexOf(ref: GameRef): Int = _list.indexOfFirst { it.ref == ref }
 
-    /** "<white> (1850) vs <black> (1987), 1-0" for a played game,
-     * "Analysis N" for an analysis tree (N counts analysis trees in order). */
+    /**
+     * The tree's name. A played game: "<white> (1850) vs <black> (1987), 1-0".
+     * An analysis: "Analysis N" (from "+"), "FEN N" (pasted FEN), "PGN N"
+     * (pasted PGN without player names) or "PGN: <white> vs <black>, 1-0".
+     * N counts the trees of the same name in the order they were opened,
+     * so the numbers always run from 1 without gaps: closing a tree
+     * renumbers the later ones of its kind (the developer's choice over
+     * fixed numbers with gaps). Pasted trees are marked at the front,
+     * where a long name is never cut off: a name starting with PGN or FEN
+     * has no protected main line.
+     */
     fun label(index: Int): String {
         val tree = _list[index]
-        if (!tree.isPlayedGame) {
-            val n = _list.take(index + 1).count { !it.isPlayedGame }
-            return "Analysis $n"
-        }
+        if (tree.isPlayedGame) return players(tree)
+        val prefix = numberedPrefix(tree) ?: return "PGN: ${players(tree)}"
+        val n = _list.take(index + 1).count { !it.isPlayedGame && numberedPrefix(it) == prefix }
+        return "$prefix $n"
+    }
+
+    /**
+     * The trees' indexes in the order the tree menu lists them: Analysis,
+     * then PGN, then FEN (each as opened, so by number), then played
+     * games, the most recent first (ties as opened). Only the menu is
+     * sorted; [list] keeps the order the trees were opened in.
+     */
+    fun menuOrder(): List<Int> = _list.indices.sortedWith(
+        compareBy<Int> { group(_list[it]) }
+            .thenByDescending { if (_list[it].isPlayedGame) playedAt(_list[it]) else "" },
+    )
+
+    private fun group(tree: GameTree): Int = when {
+        tree.isPlayedGame -> 3
+        tree.origin == GameTree.Origin.NEW -> 0
+        tree.origin == GameTree.Origin.PGN -> 1
+        else -> 2
+    }
+
+    /** "2026.11.24 18:03:12": the game's start in UTC, for sorting; the
+     * time is absent from trees saved before it was recorded. */
+    private fun playedAt(tree: GameTree): String =
+        tree.headers["Date"].orEmpty() + " " + tree.headers["UTCTime"].orEmpty()
+
+    /** The prefix of a numbered name, or null for a pasted PGN with both
+     * player names (named after them instead). */
+    private fun numberedPrefix(tree: GameTree): String? = when (tree.origin) {
+        GameTree.Origin.NEW -> "Analysis"
+        GameTree.Origin.FEN -> "FEN"
+        GameTree.Origin.PGN -> if (hasPlayers(tree)) null else "PGN"
+    }
+
+
+    private fun hasPlayers(tree: GameTree): Boolean =
+        listOf("White", "Black").all { tree.headers[it]?.takeIf { v -> v.isNotBlank() && v != "?" } != null }
+
+    private fun players(tree: GameTree): String {
         val h = tree.headers
         fun side(name: String, elo: String) =
             (h[name] ?: "?") + (h[elo]?.takeIf { it.isNotBlank() && it != "?" }?.let { " ($it)" } ?: "")

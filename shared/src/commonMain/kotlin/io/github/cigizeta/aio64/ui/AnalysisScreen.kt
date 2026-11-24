@@ -36,6 +36,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -245,7 +246,7 @@ private fun TreeRow(state: AnalysisState, modifier: Modifier) {
                 CircledCount(trees.list.size, Modifier.padding(start = 8.dp))
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                trees.list.indices.forEach { i ->
+                trees.menuOrder().forEach { i ->
                     DropdownMenuItem(
                         text = {
                             Text(
@@ -270,7 +271,18 @@ private fun TreeRow(state: AnalysisState, modifier: Modifier) {
             AlertDialog(
                 onDismissRequest = { confirmClose = false },
                 title = { Text("Close this tree?") },
-                text = { Text("\"${trees.label(trees.currentIndex)}\" and all its variations will be closed.") },
+                text = {
+                    // Numbers run without gaps, so later trees of the same
+                    // kind are renamed; said here, or the renamed tree on
+                    // the board would look as if nothing was closed.
+                    val renames = trees.renamesOnClose(trees.currentIndex)
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("\"${trees.label(trees.currentIndex)}\" and all its variations will be closed.")
+                        if (renames.isNotEmpty()) {
+                            Text("Renamed: " + renames.joinToString(", ") { (now, then) -> "$now becomes $then" } + ".")
+                        }
+                    }
+                },
                 confirmButton = {
                     TextButton(onClick = {
                         confirmClose = false
@@ -284,20 +296,22 @@ private fun TreeRow(state: AnalysisState, modifier: Modifier) {
     }
 }
 
-/** The app menu (⋮): Paste FEN or PGN (disabled until designed), Settings,
- * About. More items enter only once each is designed. */
+/** The app menu (⋮): Paste PGN or FEN, Settings, About. More items enter only once each is designed. */
 @Composable
 private fun AppMenu(state: AnalysisState) {
     var open by remember { mutableStateOf(false) }
     var about by remember { mutableStateOf(false) }
+    var paste by remember { mutableStateOf(false) }
     Box {
         TextButton(onClick = { open = true }, contentPadding = COMPACT) { DotsIcon() }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             DropdownMenuItem(
-                text = { Text("Paste FEN or PGN") },
+                text = { Text("Paste PGN or FEN") },
                 leadingIcon = { PasteIcon() },
-                enabled = false,
-                onClick = {},
+                onClick = {
+                    open = false
+                    if (state.canPaste()) paste = true
+                },
             )
             DropdownMenuItem(
                 text = { Text("Settings") },
@@ -318,6 +332,45 @@ private fun AppMenu(state: AnalysisState) {
         }
     }
     if (about) AboutDialog(onClose = { about = false })
+    if (paste) PasteDialog(onOpen = state::paste, onClose = { paste = false })
+}
+
+/** A text area for a FEN or a PGN, focused on open. Open reads it: on
+ * success the box closes and the new tree is current; otherwise the box
+ * stays, with the reason under the text, which is kept for correcting. */
+@Composable
+private fun PasteDialog(onOpen: (String) -> String?, onClose: () -> Unit) {
+    var text by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Paste PGN or FEN") },
+        text = {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it; error = null },
+                placeholder = { Text("A PGN of one game, or a FEN") },
+                minLines = 10,
+                maxLines = 20,
+                isError = error != null,
+                supportingText = error?.let { { Text(it) } },
+                textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                modifier = Modifier.fillMaxWidth().focusRequester(focus),
+            )
+        },
+        confirmButton = {
+            TextButton(
+                enabled = text.isNotBlank(),
+                onClick = {
+                    error = onOpen(text)
+                    if (error == null) onClose()
+                },
+            ) { Text("Open") }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } },
+    )
 }
 
 /** Three dots in a column, the menu's glyph; same size and color as

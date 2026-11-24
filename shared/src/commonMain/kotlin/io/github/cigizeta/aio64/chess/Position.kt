@@ -224,6 +224,72 @@ class Position private constructor(
         return false
     }
 
+    /**
+     * Why this position cannot occur in a game, in plain words, or null when
+     * it can be played from. Checked for positions the user types or pastes,
+     * since the engine may crash on an impossible one: exactly one king per
+     * side, no pawn on the first or eighth rank, at most 16 pieces and 8
+     * pawns per side, the side not to move not in check. Castling rights and
+     * the en passant square are not judged here: [sanitized] drops the ones
+     * the board contradicts.
+     */
+    fun problem(): String? {
+        for (color in Color.entries) {
+            val name = if (color == Color.WHITE) "White" else "Black"
+            val pieces = board.filter { it?.color == color }
+            val kings = pieces.count { it?.type == PieceType.KING }
+            if (kings == 0) return "$name has no king."
+            if (kings > 1) return "$name has more than one king."
+            if (pieces.size > 16) return "$name has more than 16 pieces."
+            if (pieces.count { it?.type == PieceType.PAWN } > 8) return "$name has more than 8 pawns."
+        }
+        for (square in 0..63) {
+            val rank = Square.rank(square)
+            if (board[square]?.type == PieceType.PAWN && (rank == 0 || rank == 7)) {
+                return "A pawn stands on the first or eighth rank."
+            }
+        }
+        if (isKingAttacked(sideToMove.opposite)) {
+            return (if (sideToMove == Color.WHITE) "Black" else "White") + " is in check, but it is not their move."
+        }
+        return null
+    }
+
+    /**
+     * This position without the castling rights and en passant square the
+     * board contradicts (a right whose king or rook is not on its square; an
+     * en passant square no pawn can just have passed), as Lichess does.
+     */
+    fun sanitized(): Position {
+        var rights = castling
+        fun keep(right: Int, color: Color, rookFile: Int) {
+            val rank = if (color == Color.WHITE) 0 else 7
+            val ok = board[Square.of(4, rank)] == Piece(color, PieceType.KING) &&
+                board[Square.of(rookFile, rank)] == Piece(color, PieceType.ROOK)
+            if (!ok) rights = rights and right.inv()
+        }
+        keep(WHITE_KINGSIDE, Color.WHITE, 7)
+        keep(WHITE_QUEENSIDE, Color.WHITE, 0)
+        keep(BLACK_KINGSIDE, Color.BLACK, 7)
+        keep(BLACK_QUEENSIDE, Color.BLACK, 0)
+        var ep = epSquare
+        if (ep >= 0) {
+            // The pawn that just moved belongs to the side not to move: it
+            // passed over ep, landed one rank beyond, and left its start empty.
+            val mover = sideToMove.opposite
+            val epRank = if (mover == Color.WHITE) 2 else 5
+            val forward = if (mover == Color.WHITE) 1 else -1
+            val file = Square.file(ep)
+            val ok = Square.rank(ep) == epRank &&
+                board[ep] == null &&
+                board[Square.of(file, epRank - forward)] == null &&
+                board[Square.of(file, epRank + forward)] == Piece(mover, PieceType.PAWN)
+            if (!ok) ep = -1
+        }
+        return if (rights == castling && ep == epSquare) this
+        else Position(board, sideToMove, rights, ep, halfmoveClock, fullmoveNumber)
+    }
+
     private fun isKingAttacked(color: Color): Boolean {
         val king = board.indexOfFirst { it == Piece(color, PieceType.KING) }
         return king >= 0 && isAttacked(king, color.opposite)

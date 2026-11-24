@@ -35,7 +35,6 @@ expect val appVersion: String
 
 /** Puts [text] on the system clipboard. */
 expect fun copyToClipboard(text: String)
-
 /** A vertical scroll bar for [state] (desktop only in Compose). */
 @androidx.compose.runtime.Composable
 expect fun VerticalScrollbarFor(state: androidx.compose.foundation.ScrollState, modifier: androidx.compose.ui.Modifier)
