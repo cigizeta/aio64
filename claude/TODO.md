@@ -224,7 +224,8 @@ resume, read this file, then mentes-v1-design.md.
   the time comes: first run works for a newcomer (guides engine and
   Explain setup), About with license and credits, public privacy
   policy, uninstall behavior for the data folder, age rating, listing
-  and AI disclosure. Hosting: the Store hosts and signs an MSIX for
+  and, only if the store's form asks, that Explain shows AI-generated
+  text (nothing to state otherwise). Hosting: the Store hosts and signs an MSIX for
   free; WinGet needs a public download URL (GitHub Releases of a public
   repository, or a separate public releases-only repository). The name
   Mentes was free on both on 2026-11-12; Aio64 is not checked yet.
