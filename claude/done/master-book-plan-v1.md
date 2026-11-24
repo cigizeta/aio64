@@ -1,9 +1,8 @@
 # Master book -- Implementation plan
 
-Status: approved (2026-11-24). Steps 1 to 7 and 9 implemented by
-Claude. Step 8: book 1 generated (8,192 entries, 131,102 bytes, 7,982
-positions in about 13 minutes of engine time over two resumed runs) and
-pinned; the checks in the app are pending. Additions made while implementing: the tool
+Status: done (2026-11-24), checked in the app, committed. Step 8: book 1 generated (8,192 entries, 131,102 bytes, 7,982
+positions in about 13 minutes of engine time over resumed runs) and
+pinned; checks passed; `data/master.sqlite` deleted. Additions made while implementing: the tool
 has its own minimal UCI loop (search to a depth and wait for
 `bestmove`) and sends `ucinewgame` before every search, so an
 evaluation never depends on the previous searches; a book move that

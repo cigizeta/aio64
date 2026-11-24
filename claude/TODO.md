@@ -1,8 +1,9 @@
 # TODO
 
-**Resume here (2026-11-24): designing embedded Stockfish
-(stockfish-embedded-v1.md); see "Design order" below. Rename and icons
-are done.**
+**Resume here (2026-11-24): item 3 of the design order, game review
+(R8), design first. Embedded Stockfish (Windows) and the engine book
+are done; book expansion waits on its open questions
+(book-expansion-v1.md).**
 
 - Name decided: Mentes became **Aio64** ("aio" is Italian for tutor:
   Aio64 teaches chess with Stockfish, and AI when available); the old
@@ -59,11 +60,12 @@ how). Discussion only so far: no design, no plan yet.
 - **Design order (developer, 2026-11-24):** 1. embedded Stockfish
   (stockfish-embedded-v1.md and stockfish-embedded-plan-v1.md: Windows
   done 2026-11-24; the phone part waits for the Android milestone), 2.
-  the master book replacing v1's master database (master-book-v1.md,
-  designed: an engine book over Lichess's CC0 openings, Explorer source
-  "Book"; plan master-book-plan-v1.md, approved, steps 1 to 7 and 9
-  implemented by Claude, step 8 (first book, pin, checks) pending;
-  expansion in discussion, book-expansion-v1.md), 3. game review (R8). Each:
+  the master book replacing v1's master database (master-book-v1.md and
+  master-book-plan-v1.md, in `done/`: done 2026-11-24, book 1 pinned,
+  8,192 entries; the Explorer is one screen, the book's moves with
+  evaluations then your most recent games at the position, no move
+  statistics; expansion designed in part, book-expansion-v1.md, open
+  questions pending), 3. game review (R8), next. Each:
   design, one question at a time, then a plan in `active/`, then
   implementation after approval.
 
