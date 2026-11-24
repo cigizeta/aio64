@@ -33,7 +33,6 @@ object Sync {
     private const val BATCH = 100
     /** Lichess's limit for the export by IDs. */
     private const val IDS_PER_REQUEST = 300
-    private const val CURSOR = "lichess_cursor"
     // Moves are needed; clocks, evaluations and openings are not stored.
     private const val EXPORT_OPTIONS = "moves=true&clocks=false&evals=false&opening=false&literate=false"
     /** Chess.com's data may refresh up to a day late: a month counts as
@@ -83,7 +82,7 @@ object Sync {
         }
     }
 
-    fun sync(db: AccountDb, progress: (String) -> Unit): SyncCounts = when (db.account.site) {
+    fun sync(db: AccountGames, progress: (String) -> Unit): SyncCounts = when (db.account.site) {
         Site.Lichess -> syncLichess(db, progress)
         Site.ChessCom -> syncChessCom(db, progress)
     }
@@ -95,10 +94,10 @@ object Sync {
      * created up to the cursor is either stored or listed in pending (its
      * ID only), and each sync re-checks the pending IDs.
      */
-    private fun syncLichess(db: AccountDb, progress: (String) -> Unit): SyncCounts {
+    private fun syncLichess(db: AccountGames, progress: (String) -> Unit): SyncCounts {
         val counts = SyncCounts()
         val label = db.account.label
-        val cursor = db.getMeta(CURSOR)?.toLongOrNull() ?: 0L
+        val cursor = db.lichessCursor
         val since = if (cursor > 0) "&since=$cursor" else ""
         val url = "$LICHESS/api/games/user/${enc(db.account.username)}" +
             "?finished=true&ongoing=true&sort=dateAsc&$EXPORT_OPTIONS$since"
@@ -123,7 +122,7 @@ object Sync {
                     }
                     if (created != null && created > newest) newest = created
                 }
-                db.setMeta(CURSOR, newest.toString())
+                db.lichessCursor = newest
             }
             batch.clear()
             progress("$label: $seen games read, ${counts.added} new")
@@ -159,7 +158,7 @@ object Sync {
         return counts
     }
 
-    private fun apply(db: AccountDb, parsed: Parsed, counts: SyncCounts) {
+    private fun apply(db: AccountGames, parsed: Parsed, counts: SyncCounts) {
         when (parsed) {
             is Parsed.Game -> {
                 if (db.storeGame(parsed.record)) counts.added++
@@ -181,7 +180,7 @@ object Sync {
      * fetched again until it is over (plus [SETTLE]) and never after that;
      * unchanged months answer 304.
      */
-    private fun syncChessCom(db: AccountDb, progress: (String) -> Unit): SyncCounts {
+    private fun syncChessCom(db: AccountGames, progress: (String) -> Unit): SyncCounts {
         val counts = SyncCounts()
         val label = db.account.label
         val user = enc(db.account.username.lowercase())
@@ -208,7 +207,7 @@ object Sync {
                 YearMonth.of(year.toInt(), month.toInt()).plusMonths(1).atDay(1).atStartOfDay().toInstant(ZoneOffset.UTC).plus(SETTLE),
             )
             if (response.statusCode() == 304) {
-                db.saveArchive(key, AccountDb.Archive(known?.etag, known?.lastModified, complete))
+                db.saveArchive(key, GamesDb.Archive(known?.etag, known?.lastModified, complete))
                 continue
             }
             val games = runCatching {
@@ -225,7 +224,7 @@ object Sync {
                 val headers = response.headers()
                 db.saveArchive(
                     key,
-                    AccountDb.Archive(headers.firstValue("ETag").orElse(null), headers.firstValue("Last-Modified").orElse(null), complete),
+                    GamesDb.Archive(headers.firstValue("ETag").orElse(null), headers.firstValue("Last-Modified").orElse(null), complete),
                 )
             }
             progress("$label: $key, ${counts.added} new")

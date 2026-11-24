@@ -4,6 +4,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -32,6 +33,7 @@ import io.github.cigizeta.aio64.settings.Settings
 import io.github.cigizeta.aio64.settings.SettingsStore
 import io.github.cigizeta.aio64.ui.AnalysisState
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.jetbrains.skia.Data
 import org.jetbrains.skia.Surface
 import org.jetbrains.skia.svg.SVGDOM
@@ -98,6 +100,7 @@ fun main() {
             position = savedWindow?.let { WindowPosition(it.x.dp, it.y.dp) } ?: WindowPosition(Alignment.Center),
         )
         var settings by remember { mutableStateOf(currentSettings) }
+        val scope = rememberCoroutineScope()
 
         fun updateSettings(new: Settings) {
             settings = new
@@ -151,8 +154,13 @@ fun main() {
                 },
                 onDeleteAccount = { account ->
                     updateSettings(settings.copy(accounts = settings.accounts - account))
-                    localGames.delete(account)
+                    // The account leaves the lists at once (they show only the
+                    // accounts in Settings); its rows are removed meanwhile.
                     state.gamesChanged()
+                    scope.launch {
+                        localGames.delete(account)
+                        state.gamesChanged()
+                    }
                 },
                 onBack = { state.settingsOpen = false },
             )

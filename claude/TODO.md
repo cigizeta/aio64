@@ -1,7 +1,9 @@
 # TODO
 
-**Resume here (2026-11-24): item 3 of the design order, game review
-(R8), design first. Embedded Stockfish (Windows) and the engine book
+**Resume here (2026-11-24): All Games UX first (developer feedback),
+starting with one games database (one-games-db-v1.md, plan approved,
+implemented, checks pending), then the opponent dropdown. After that,
+item 3 of the design order, game review (R8), design first. Embedded Stockfish (Windows) and the engine book
 are done; book expansion waits on its open questions
 (book-expansion-v1.md).**
 

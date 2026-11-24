@@ -61,23 +61,61 @@ class AllGamesTest {
 
     @Test
     fun filtersFromTheAccountsSide() {
-        val dir = Files.createTempDirectory("aio64-allgames-test")
+        val file = Files.createTempDirectory("aio64-allgames-test").resolve(GamesDb.FILE_NAME)
         val me = Account(Site.Lichess, "me")
-        AccountDb(me, dir).use { db ->
-            db.storeGame(record("g1", "me", "Bob", "1-0", 1000))
-            db.storeGame(record("g2", "Carol", "me", "1-0", 2000))
-            db.storeGame(record("g3", "me", "Bobby", "1/2-1/2", 3000, tc = "600+0"))
+        GamesDb(file).use { db ->
+            val mine = db.of(me)
+            mine.storeGame(record("g1", "me", "Bob", "1-0", 1000))
+            mine.storeGame(record("g2", "Carol", "me", "1-0", 2000))
+            mine.storeGame(record("g3", "me", "Bobby", "1/2-1/2", 3000, tc = "600+0"))
+            fun ids(filter: GameFilter) = db.games(filter, listOf(me), 0, 10).map { it.siteId }
 
-            assertEquals(listOf("g3", "g2", "g1"), db.games(GameFilter(), 10).map { it.siteId })
-            assertEquals(listOf("g1"), db.games(GameFilter(outcome = Outcome.Won), 10).map { it.siteId })
-            assertEquals(listOf("g2"), db.games(GameFilter(outcome = Outcome.Lost), 10).map { it.siteId })
-            assertEquals(listOf("g2"), db.games(GameFilter(playedWhite = false), 10).map { it.siteId })
-            assertEquals(listOf("g3", "g1"), db.games(GameFilter(opponent = "bob"), 10).map { it.siteId })
-            assertEquals(listOf("g3"), db.games(GameFilter(speed = Speed.Rapid), 10).map { it.siteId })
-            assertEquals(listOf("g2"), db.games(GameFilter(from = 1500, to = 2500), 10).map { it.siteId })
+            assertEquals(listOf("g3", "g2", "g1"), ids(GameFilter()))
+            assertEquals(listOf("g1"), ids(GameFilter(outcome = Outcome.Won)))
+            assertEquals(listOf("g2"), ids(GameFilter(outcome = Outcome.Lost)))
+            assertEquals(listOf("g2"), ids(GameFilter(playedWhite = false)))
+            assertEquals(listOf("g3", "g1"), ids(GameFilter(opponent = "bob")))
+            assertEquals(listOf("g3"), ids(GameFilter(speed = Speed.Rapid)))
+            assertEquals(listOf("g2"), ids(GameFilter(from = 1500, to = 2500)))
 
-            val loaded = assertNotNull(db.game("g2"))
+            val loaded = assertNotNull(db.game(me, "g2"))
             assertEquals(listOf("e2e4", "e7e5"), loaded.moves)
+        }
+    }
+
+    @Test
+    fun accountsInOneFile() {
+        val file = Files.createTempDirectory("aio64-accounts-test").resolve(GamesDb.FILE_NAME)
+        val me = Account(Site.Lichess, "me")
+        val alt = Account(Site.Lichess, "alt")
+        GamesDb(file).use { db ->
+            db.of(me).storeGame(record("g1", "me", "Bob", "1-0", 1000))
+            db.of(alt).storeGame(record("g2", "alt", "Carol", "0-1", 2000))
+            db.of(me).storeGame(record("g3", "Dan", "me", "0-1", 3000))
+            // A game between the two accounts: stored and listed once per account.
+            db.of(me).storeGame(record("g4", "me", "alt", "1-0", 4000))
+            db.of(alt).storeGame(record("g4", "me", "alt", "1-0", 4000))
+            val both = listOf(me, alt)
+            fun ids(filter: GameFilter, offset: Int = 0, limit: Int = 10) =
+                db.games(filter, both, offset, limit).map { it.siteId }
+
+            // Newest first across accounts, with exact paging.
+            assertEquals(listOf("g4", "g4", "g3", "g2", "g1"), ids(GameFilter()))
+            assertEquals(listOf("g3", "g2"), ids(GameFilter(), offset = 2, limit = 2))
+            // The account filter, and each account's own side.
+            assertEquals(listOf("g4", "g2"), ids(GameFilter(account = alt)))
+            assertEquals(listOf("g4", "g3", "g1"), ids(GameFilter(account = me, outcome = Outcome.Won)))
+            assertEquals(listOf("g4", "g2"), ids(GameFilter(account = alt, outcome = Outcome.Lost)))
+            // Only the accounts in Settings are listed.
+            assertEquals(listOf("g4", "g3", "g1"), db.games(GameFilter(), listOf(me), 0, 10).map { it.siteId })
+            assertEquals(emptyList(), db.games(GameFilter(), emptyList(), 0, 10))
+
+            // Deleting one account keeps the other's games, the shared one included.
+            db.deleteAccount(me)
+            assertEquals(listOf("g4", "g2"), ids(GameFilter()))
+            assertEquals(0, db.countGames(me))
+            assertEquals(emptyList(), db.gamesAt(Position.start().zobrist, listOf(me), 10))
+            assertEquals(listOf("g4", "g2"), db.gamesAt(Position.start().zobrist, both, 10).map { it.game.siteId })
         }
     }
 }

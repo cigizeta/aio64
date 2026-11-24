@@ -90,26 +90,29 @@ class GamesTest {
     }
 
     @Test
-    fun accountDbStoresOnceAndDeletes() {
-        val dir = Files.createTempDirectory("aio64-games-test")
+    fun storesOnceKeepsSyncStateAndDeletes() {
+        val file = Files.createTempDirectory("aio64-games-test").resolve(GamesDb.FILE_NAME)
         val account = Account(Site.Lichess, "Alice")
         val record = assertIs<Parsed.Game>(Lichess.parse(lichessGame)).record
-        AccountDb(account, dir).use { db ->
-            assertTrue(db.storeGame(record))
-            assertFalse(db.storeGame(record))
-            assertEquals(1, db.countGames())
-            db.addPending("p1", 1)
-            assertEquals(listOf("p1"), db.pendingIds())
-            db.deletePending("p1")
-            assertEquals(emptyList(), db.pendingIds())
-            db.setMeta("lichess_cursor", "42")
+        GamesDb(file).use { db ->
+            val mine = db.of(account)
+            assertTrue(mine.storeGame(record))
+            assertFalse(mine.storeGame(record))
+            assertEquals(1, db.countGames(account))
+            mine.addPending("p1", 1)
+            assertEquals(listOf("p1"), mine.pendingIds())
+            mine.deletePending("p1")
+            assertEquals(emptyList(), mine.pendingIds())
+            mine.lichessCursor = 42
         }
-        AccountDb(account, dir).use { db ->
-            assertEquals("42", db.getMeta("lichess_cursor"))
-            assertEquals(1, db.countGames())
+        GamesDb(file).use { db ->
+            // Usernames match ignoring case, as on the sites.
+            val again = Account(Site.Lichess, "alice")
+            assertEquals(42, db.of(again).lichessCursor)
+            assertEquals(1, db.countGames(again))
+            db.deleteAccount(account)
+            assertEquals(0, db.countGames(account))
+            assertNull(db.game(account, record.siteId))
         }
-        assertTrue(Files.exists(dir.resolve("lichess-alice.sqlite")))
-        AccountDb.delete(account, dir)
-        assertFalse(Files.exists(dir.resolve("lichess-alice.sqlite")))
     }
 }

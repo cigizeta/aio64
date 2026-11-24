@@ -24,24 +24,26 @@ class ExplorerTest {
 
     @Test
     fun gamesReachingAPosition() {
-        val dir = Files.createTempDirectory("aio64-explorer-test")
+        val file = Files.createTempDirectory("aio64-explorer-test").resolve(GamesDb.FILE_NAME)
         val me = Account(Site.Lichess, "me")
-        AccountDb(me, dir).use { db ->
-            db.storeGame(record("g1", "me", "a", "1-0", 1, "e2e4", "e7e5"))
-            db.storeGame(record("g2", "b", "me", "0-1", 2, "e2e4", "c7c5"))
-            db.storeGame(record("g3", "me", "c", "1/2-1/2", 3, "e2e4", "e7e5", "g1f3"))
+        GamesDb(file).use { db ->
+            val mine = db.of(me)
+            mine.storeGame(record("g1", "me", "a", "1-0", 1, "e2e4", "e7e5"))
+            mine.storeGame(record("g2", "b", "me", "0-1", 2, "e2e4", "c7c5"))
+            mine.storeGame(record("g3", "me", "c", "1/2-1/2", 3, "e2e4", "e7e5", "g1f3"))
             // Knights out and back: the start position occurs twice in this game.
-            db.storeGame(record("g4", "me", "d", "1-0", 4, "g1f3", "g8f6", "f3g1", "f6g8", "e2e4"))
+            mine.storeGame(record("g4", "me", "d", "1-0", 4, "g1f3", "g8f6", "f3g1", "f6g8", "e2e4"))
+            val accounts = listOf(me)
 
             // The start position occurs twice in g4, but g4 is listed once.
-            assertEquals(listOf("g4", "g3", "g2", "g1"), db.gamesAt(Position.start().zobrist, 10).map { it.game.siteId })
+            assertEquals(listOf("g4", "g3", "g2", "g1"), db.gamesAt(Position.start().zobrist, accounts, 10).map { it.game.siteId })
             // The limit keeps the newest.
-            assertEquals(listOf("g4", "g3"), db.gamesAt(Position.start().zobrist, 2).map { it.game.siteId })
+            assertEquals(listOf("g4", "g3"), db.gamesAt(Position.start().zobrist, accounts, 2).map { it.game.siteId })
 
             val afterE4 = after("e2e4").zobrist
             // Games reaching 1. e4, newest first, each once, at its first ply
             // there. g4 reaches it by transposition, at its last ply.
-            val at = db.gamesAt(afterE4, 10)
+            val at = db.gamesAt(afterE4, accounts, 10)
             assertEquals(listOf("g4", "g3", "g2", "g1"), at.map { it.game.siteId })
             assertEquals(listOf(5, 1, 1, 1), at.map { it.ply })
         }

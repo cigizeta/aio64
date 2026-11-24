@@ -166,9 +166,10 @@ applies at once; text fields shortly after typing stops.
 
 - Public finished games only, by username; no site token or password.
   Nothing is ever written to Lichess or Chess.com.
-- **One SQLite file per account.** Adding an account adds a file;
-  deleting it deletes the file; a sync of one account touches only its
-  file.
+- **One SQLite file per account** (superseded 2026-11-24 by
+  one-games-db-v1.md: one file for all accounts, `games.sqlite`).
+  Adding an account adds a file; deleting it deletes the file; a sync
+  of one account touches only its file.
 - **Manual sync** (the Sync button, with a confirmation), never
   automatic. Incremental: Lichess from the last synced game; Chess.com
   only the monthly archives not yet complete locally.
@@ -236,7 +237,8 @@ reads an engine book instead. The text below is v1 history.
   as a system property (`-Daio64.dataDir=...`).
 - **Installed:** with no such property, `%LOCALAPPDATA%\Aio64`. Aio64
   never guesses whether it is in development.
-- Holds: the account databases, the master database, the saved trees,
+- Holds: the account databases (now one games database,
+  one-games-db-v1.md), the master database (removed), the saved trees,
   and the settings except the API key.
 
 ## Distribution
