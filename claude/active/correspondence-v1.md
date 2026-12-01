@@ -197,12 +197,10 @@ the analysis actions in the controls.
   site's WebSocket is undocumented. One stream per game was rejected:
   too many connections.
 
-## Desiderata to update
+## Desiderata
 
-- R6 says "the Explorer with the master book is allowed": no longer
-  true, the book holds engine evaluations.
-- The Play Store lines (R1 and around it) contradict the distribution
-  decided on 2026-12-01.
+Updated 2026-12-01 to match this design: R1, R4, R6, R16, the
+Non-goals, Q11 and Q12 in mentes-desiderata.md.
 
 ## Unlimited games (developer, 2026-12-01)
 

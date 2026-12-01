@@ -22,7 +22,7 @@ review without AI (R8).
 ### R1. An app for the developer, Android first, Windows too
 
 - **Requirement:** Aio64 is built for the developer's own use.
-  Publication on the Play Store is a side effect, not the goal. It runs
+  Others may use it (distribution: R16). It runs
   on Android and on Windows, but Android is the main platform: when the
   two pull apart, Android wins. Android is the main target but is built
   last (R18).
@@ -76,9 +76,7 @@ review without AI (R8).
 - **Revised 2026-11-24 (developer), superseding the above:** there is
   no official Stockfish lite (Stockfish 19 has one network; every
   "lite" build is third-party, and Aio64 does not rely on third
-  parties). Aio64 is distributed only through the Play Store and the
-  Microsoft Store, which host the package for free, so it ships the
-  official Stockfish release binaries as they are, network embedded
+  parties). It ships the official Stockfish release binaries as they are, network embedded
   (about 80 MB): the engine works right after install, offline too,
   and nothing is downloaded from any repository. The Stockfish version
   is pinned; changing it needs a new Aio64 release. Stockfish is the
@@ -98,23 +96,25 @@ review without AI (R8).
 
 ### R6. Playing Lichess correspondence games
 
-- **Requirement:** Aio64 supports playing Lichess correspondence games,
-  and posting a correspondence seek in the Lichess lobby (standard
-  chess only). The user provides a Lichess personal access token.
-  Beyond moves, almost every action the Board API supports (resign,
-  draw offers, claiming victory, takebacks, chat); the exact list is
-  settled in design.
+- **Requirement:** Aio64 supports playing Lichess correspondence games
+  (standard chess, correspondence time controls only), posting
+  correspondence seeks in the Lichess lobby, and sending and answering
+  challenges. The user provides one Lichess personal access token, at
+  most one in the app (against abuse such as rating farming), owned by
+  one synced Lichess account. Actions: moves, resign, offer, accept and
+  decline a draw. No claiming victory (Lichess does it), no takebacks,
+  no chat. Aio64 never creates unlimited games; unlimited games and
+  challenges received are tolerated. Revised 2026-12-01 (developer);
+  design: correspondence-v1.md.
 - **Explanation:** the developer plays correspondence on Lichess.
-  On ongoing games, Stockfish, AI (Explain) and the personal books
-  (R14) are forbidden; only the master book is allowed. Each ongoing
-  game has its own tab, and that tab allows no analysis by any module.
-  Aio64 does not track positions across tabs. Care is
-  needed in All Games: opening a game from a list must never give
-  analysis on a game that is still ongoing. Past games and current
-  games are kept separate, for both Lichess and Chess.com: All Games
-  holds past games only; current games are listed apart, with no
-  analysis. The
-  Explorer with the master book is allowed.
+  On ongoing games, nothing that could help is allowed: Stockfish, AI
+  (Explain), the whole Explorer (the book holds engine evaluations,
+  2026-12-01; the personal books, R14), copy and paste. Aio64 does not
+  track positions across tabs. Care is needed in All Games: opening a
+  game from a list must never give analysis on a game that is still
+  ongoing. Past games and current games are kept separate: All Games
+  holds past games only; current games are listed apart (the Ongoing
+  tab), with no analysis.
 - **Rationale:** the app is for the developer, and only incidentally
   for others (R1).
 
@@ -226,21 +226,17 @@ review without AI (R8).
 
 ### R16. Distribution without spending
 
-- **Requirement:** the phone app goes to the Play Store; the Windows app
-  goes to the Microsoft Store when ready. These stores are the
-  eventual distribution channels: they host the package, with the
-  embedded Stockfish network (R4), for free. No WinGet. Revised
-  2026-11-24 (developer): the first releases are not in the stores;
-  they are published on this repository's GitHub Releases, as
-  Fattorini's are (free for a public repository), built on the
-  developer's machine. No money is spent, except the
-  Play Store developer registration if it is unavoidable.
-- **Explanation:** the Play Store charges a one-time developer
-  registration fee. Microsoft has reportedly made registration free for
-  individual developers (to be verified); the Store's free MSIX
-  signing avoids a paid certificate (see TODO.md, "Later").
-- **Rationale:** Aio64 is free and earns nothing, so it costs nothing
-  beyond the unavoidable.
+Revised 2026-12-01 (developer), superseding the store plans of
+2026-11-24.
+
+- **Requirement:** no app stores and no WinGet, on either platform. On
+  the phone, no APK: only enthusiasts use Aio64 there, building it from
+  the source code. On Windows, an MSI installer is allowed, unsigned.
+  No GitHub releases yet: development only, on branches squash-merged
+  into `main`.
+- **Explanation:** stores are not the developer's goal.
+- **Rationale:** Aio64 is free and earns nothing, so no money is spent
+  on it: no certificate, no paid signing, no store fees.
 
 ### R17. English only
 
@@ -287,6 +283,9 @@ after each milestone).
 - No data shared between devices.
 - No conditional moves.
 - No variants other than standard chess for seeks.
+- No real-time play on Lichess, no takebacks, no chat; no unlimited
+  seeks or challenges sent from Aio64.
+- No app stores, no WinGet, no APK (R16).
 - No translations: English only.
 
 ## What changes from v1
@@ -294,7 +293,7 @@ after each milestone).
 - v1 was a Windows desktop app; Android was dropped from the repository
   (drop-android-v1.md, 2026-11-12) and is now the main platform again.
 - The publication checklist in TODO.md ("Later") targeted WinGet and the
-  Microsoft Store; the Play Store now comes first.
+  Microsoft Store; since 2026-12-01 no store is a goal (R16).
 - The long-term direction in mentes-v1-design.md ("Game rows": Aio64
   becomes a general chess database) is dropped, and so is the planned
   brainstorm on competing with SCID-like apps (TODO.md, item 2).
@@ -328,9 +327,13 @@ after each milestone).
 - Q11. Answered: the user provides a Lichess personal access token
   (developer), as the earlier correspondence client did. It costs no
   money, so it fits R7's stance. Kept in Credential Manager on Windows
-  and the Android keystore on the phone; scope needed: `board:play`.
+  and the Android keystore on the phone. Scopes (revised 2026-12-01):
+  `board:play`, `challenge:read`, `challenge:write`. At most one token
+  (R6).
 - Q12. Partly answered: on ongoing games Stockfish and AI are
-  forbidden; the Explorer with the master book is allowed (developer).
+  forbidden; the Explorer with the master book was allowed (developer),
+  revised 2026-12-01: the whole Explorer is forbidden, since the book
+  holds engine evaluations; copy and paste are forbidden too.
   Personal books (R14) are forbidden too (developer). Answered: the
   ongoing game's tab allows no analysis by any module; there is no
   position matching against trees (developer). Formerly asked:
