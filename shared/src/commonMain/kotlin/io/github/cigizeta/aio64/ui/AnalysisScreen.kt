@@ -161,6 +161,7 @@ fun AnalysisScreen(state: AnalysisState, modifier: Modifier = Modifier) {
     }
 
     if (state.promotionChoices.isNotEmpty()) PromotionDialog(state)
+    ProfileHost(state)
     state.notice?.let { message ->
         AlertDialog(
             onDismissRequest = { state.notice = null },
@@ -427,7 +428,14 @@ private fun TreeRow(state: AnalysisState, modifier: Modifier) {
                     // the board would look as if nothing was closed.
                     val renames = trees.renamesOnClose(trees.currentIndex)
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("\"${trees.label(trees.currentIndex)}\" and all its variations will be closed.")
+                        // A live game has no variations.
+                        Text(
+                            if (state.isLive) {
+                                "\"${trees.label(trees.currentIndex)}\" will be closed."
+                            } else {
+                                "\"${trees.label(trees.currentIndex)}\" and all its variations will be closed."
+                            },
+                        )
                         if (renames.isNotEmpty()) {
                             Text("Renamed: " + renames.joinToString(", ") { (now, then) -> "$now becomes $then" } + ".")
                         }

@@ -129,8 +129,17 @@ class PasteTest {
         trees.open(played("later", "2026.11.20", "2026.11.20", "21:00:00"))
         // Saved before the end was recorded: after the others.
         trees.open(played("unknown", "2026.11.30", null))
+        // A live game, opened last, comes first.
+        trees.open(
+            GameTree(
+                headers = mapOf("White" to "Me", "Black" to "Bob"),
+                ref = GameRef("lichess", "live1"),
+                live = LiveGame("live1", Color.WHITE),
+            ),
+        )
         assertEquals(
             listOf(
+                "Lichess: vs Bob",
                 "Analysis 1", "Analysis 2", "PGN 1", "FEN 1",
                 "Wlong vs Blong, *", "Wlater vs Blater, *", "Wnew vs Bnew, *", "Wunknown vs Bunknown, *",
             ),

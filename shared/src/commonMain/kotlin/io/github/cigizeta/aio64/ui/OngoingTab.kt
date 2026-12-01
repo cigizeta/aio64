@@ -33,7 +33,10 @@ import io.github.cigizeta.aio64.games.GameLine
 import io.github.cigizeta.aio64.lichess.Challenge
 import io.github.cigizeta.aio64.lichess.OngoingGame
 import io.github.cigizeta.aio64.lichess.Player
+import io.github.cigizeta.aio64.settings.Site
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.LaunchedEffect
 
 /**
  * Your Lichess correspondence games in progress: challenges (received and
@@ -64,6 +67,16 @@ fun OngoingTab(state: AnalysisState, modifier: Modifier) {
     }
 
     val games = service.games
+    // Redraws every 15 seconds: the time left counts down between reads,
+    // so the minute shown is never more than a few seconds late.
+    var tick by remember { mutableStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(15_000)
+            tick++
+        }
+    }
+    tick
     val challenges = service.challenges
     val seeks = service.seeks.orEmpty()
     Column(modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -97,9 +110,12 @@ fun OngoingTab(state: AnalysisState, modifier: Modifier) {
             }
             items(games, key = { it.gameId }) { g ->
                 GameLineRow(
-                    line = g.toLine(me),
-                    modifier = Modifier.fillMaxWidth().clickable { state.openLive(g, me) },
+                    // Reading tick here makes each row redraw with it.
+                    line = g.toLine(me, service.secondsLeft(g).also { tick }),
+                    modifier = Modifier.fillMaxWidth(),
                     marker = { TurnMarker(g.isMyTurn) },
+                    onOpen = { state.openLive(g, me) },
+                    onPlayer = state::showProfile,
                 )
             }
         }
@@ -157,7 +173,7 @@ private fun terms(days: Int?, rated: Boolean, color: String?): String = listOfNo
 ).joinToString(" · ")
 
 /** An ongoing game as a game row: line 2 says whose turn and the time left. */
-private fun OngoingGame.toLine(me: String): GameLine {
+private fun OngoingGame.toLine(me: String, secondsLeft: Long?): GameLine {
     val iAmWhite = myColor == Color.WHITE
     val turn = if (isMyTurn) "Your turn" else "Waiting for opponent"
     return GameLine(
@@ -171,18 +187,36 @@ private fun OngoingGame.toLine(me: String): GameLine {
         mine = null,
         whiteIsYou = iAmWhite,
         blackIsYou = !iAmWhite,
+        site = Site.Lichess,
     )
 }
 
-/** "2 d 4 h", "5 h 12 min", "12 min"; "∞" for an unlimited game. */
+/**
+ * The time left, in words, never seconds, always rounded down (never
+ * more time than there is; the developer's rules, to be judged by use):
+ * - 36 hours or more: days and hours ("2 days 4 hours", "3 days").
+ * - From 90 minutes to 36 hours: hours and minutes, rounded down ("35
+ *   hours 59 minutes", "1 hour 30 minutes").
+ * - Under 90 minutes: minutes, rounded down ("89 minutes", "1 minute").
+ * - Under a minute: "less than a minute".
+ * So "1 day" or "1 hour" alone never shows. "∞" for an unlimited game.
+ */
 fun timeLeft(seconds: Long?): String {
     if (seconds == null) return "∞"
     val minutes = seconds / 60
-    val hours = minutes / 60
-    val days = hours / 24
     return when {
-        days > 0 -> "$days d ${hours % 24} h"
-        hours > 0 -> "$hours h ${minutes % 60} min"
-        else -> "$minutes min"
+        seconds >= 36 * 3600 -> {
+            val hours = seconds / 3600
+            words(hours / 24, "day", hours % 24, "hour")
+        }
+        minutes >= 90 -> words(minutes / 60, "hour", minutes % 60, "minute")
+        minutes >= 1 -> unit(minutes, "minute")
+        else -> "less than a minute"
     }
 }
+
+private fun unit(n: Long, name: String): String = if (n == 1L) "1 $name" else "$n ${name}s"
+
+/** "2 days 4 hours"; the smaller part left out when zero. */
+private fun words(big: Long, bigName: String, small: Long, smallName: String): String =
+    if (small == 0L) unit(big, bigName) else "${unit(big, bigName)} ${unit(small, smallName)}"

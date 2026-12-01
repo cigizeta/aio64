@@ -256,19 +256,36 @@ refused automated reads; lila's helper was not found); 20 s stays.
 Added: the Gmail-like countdown and Try now (`Correspondence.retryAt`,
 `retryInMillis`, `tryNow`; `countdown` in the screen).
 
-## Step 8: the Players tab
+## Step 8: player profiles (revised 2026-12-01: a popup, no tab, no search)
 
-- C `AnalysisTab`: Players after Ongoing.
-- Search with a Lichess | Chess.com switch: Lichess autocomplete from 4
-  characters (debounced, like the opponent field); Chess.com exact
-  username.
-- Profile card: username, title, country, member since, ratings
-  (correspondence or daily first), link to the official profile. A
-  Challenge button on Lichess profiles opens the shared dialog.
-- Opponent names in game rows (All Games, Ongoing) open the profile in
-  Players.
-- J: a small Chess.com profile client (`/pub/player/{u}` and `/stats`).
-- T: profile parsers for both sites.
+- C `GameLineRow`: the row is no longer clickable. The character →,
+  right aligned, opens the game. Both
+  names are clickable, hand cursor on hover only, no underline, no
+  color change; a callback gives the site and the username.
+- C `ProfileDialog`: a modal popup. Loading, then the card: username,
+  title, country, member since, ratings (correspondence or daily
+  first), a link to the official profile (opens the browser); "not
+  found" or the error otherwise. On a Lichess profile other than your
+  own, with a token: Challenge, which closes the popup and opens the
+  shared request dialog for that username. Close.
+- Wiring: All Games and Ongoing rows; `AnalysisState` holds which
+  profile is open; profiles are read through a `Profiles` seam
+  (Lichess `LichessApi.user`, Chess.com client), off the UI thread.
+- J: a small Chess.com profile client (`/pub/player/{u}` and `/stats`,
+  no token, one request at a time).
+- T: profile parsers for both sites (Lichess's exists); the dialog's
+  state (loading, found, not found, failed), and Challenge shown only
+  where allowed.
+- Status (2026-12-01): implemented, not yet built or run. Files:
+  `C/players/PlayerProfile.kt` (model, parsers, `canChallenge`),
+  `J/players/HttpProfiles.kt` (both sites, no token),
+  `C/ui/ProfileDialog.kt` (popup and the challenge dialog),
+  `GameLineRow` (→, name links), All Games, Explorer and Ongoing rows.
+  Profiles are read on `Dispatchers.Default` (no IO dispatcher in
+  common code). Explorer's game rows got the same treatment.
+- Not built: search (to come as a "Find player" menu item, below Paste
+  and above Settings, after its own design), recent profiles, a
+  Players tab (no room).
 
 ## Step 9: wrap up
 

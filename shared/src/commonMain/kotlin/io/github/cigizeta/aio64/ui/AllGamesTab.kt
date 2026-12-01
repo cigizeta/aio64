@@ -168,12 +168,17 @@ fun AllGamesTab(state: AnalysisState, modifier: Modifier) {
                     item { Text(if (filter.isEmpty) "No games yet: press Sync." else "No games match the filters.", color = muted) }
                 }
                 items(rows, key = { "${it.account.site}/${it.siteId}" }) { game ->
-                    GameLineRow(game.toLine(), Modifier.fillMaxWidth().clickable {
-                        scope.launch {
-                            val record = games.game(game.account, game.siteId)
-                            if (record == null) state.notice = "This game is no longer stored." else state.openPlayed(record)
-                        }
-                    })
+                    GameLineRow(
+                        game.toLine(),
+                        Modifier.fillMaxWidth(),
+                        onOpen = {
+                            scope.launch {
+                                val record = games.game(game.account, game.siteId)
+                                if (record == null) state.notice = "This game is no longer stored." else state.openPlayed(record)
+                            }
+                        },
+                        onPlayer = state::showProfile,
+                    )
                 }
                 if (hasMore) {
                     item {

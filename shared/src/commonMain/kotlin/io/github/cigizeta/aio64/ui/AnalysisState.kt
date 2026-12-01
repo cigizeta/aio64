@@ -94,6 +94,22 @@ class AnalysisState(val trees: Trees = Trees()) {
     /** The seek and challenge dialog's last choices, for its next opening. */
     var lastRequest: GameRequest = GameRequest(days = 3, rated = true, color = "random")
 
+    /** Reads players' public profiles; set by the app. */
+    var profiles: io.github.cigizeta.aio64.players.Profiles? = null
+
+    /** The player whose profile popup is open (site and username); null
+     * when none is. */
+    var profileShown by mutableStateOf<Pair<io.github.cigizeta.aio64.settings.Site, String>?>(null)
+
+    /** A player's name was clicked: opens the profile popup. */
+    fun showProfile(site: io.github.cigizeta.aio64.settings.Site, username: String) {
+        profileShown = site to username
+    }
+
+    /** The Lichess username a challenge is being prepared for (the
+     * request dialog is open); null when none. */
+    var challengeTo by mutableStateOf<String?>(null)
+
     /** The engine book (the Explorer's Book source); set by the app at
      * startup, [NoBook] when this build has none. */
     var book: BookService = NoBook

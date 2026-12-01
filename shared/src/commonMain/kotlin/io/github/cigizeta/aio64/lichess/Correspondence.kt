@@ -56,6 +56,20 @@ class Correspondence(
     var games: List<OngoingGame> by mutableStateOf(emptyList())
         private set
 
+    /** When [games] was read, on [now]'s clock. */
+    private var readAt = 0L
+
+    /**
+     * Your time left in [game] now, in seconds: the time Lichess gave at
+     * the last read, counted down since, on your turn only (the clock runs
+     * only for the side to move). Null for an unlimited game.
+     */
+    fun secondsLeft(game: OngoingGame): Long? {
+        val left = game.secondsLeft ?: return null
+        if (!game.isMyTurn) return left
+        return (left - (now() - readAt) / 1000).coerceAtLeast(0)
+    }
+
     var challenges: ChallengeLists by mutableStateOf(ChallengeLists(emptyList(), emptyList()))
         private set
 
@@ -294,6 +308,7 @@ class Correspondence(
             }
         }
         store.saveOngoing(me, listed)
+        readAt = now()
         games = sorted(listed)
 
         challenges = withContext(io) { api.challenges() }

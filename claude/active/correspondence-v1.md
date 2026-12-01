@@ -113,24 +113,31 @@ correspondence-plan-v1.md. Requirements: R6 in mentes-desiderata.md
   `games`, `prov`; win, loss and draw only account-wide. Per rating
   records: `GET /api/user/{username}/perf/{perf}`.
 
-## The Players tab (developer, 2026-12-01)
+## Player profiles (developer, 2026-12-01)
 
-- **Search,** with a Lichess | Chess.com switch. Lichess: username
-  autocomplete as you type (`/api/player/autocomplete`).
-  Chess.com: exact username only (its Published-Data API has no
-  search; checked 2026-12-01); case does not matter, an unknown name
-  shows "not found".
+**No Players tab and no search** (developer, 2026-12-01, superseding
+the sixth tab: no room left in the right pane). A profile opens in a
+popup, from a player's name in a game row; there is no free search, so
+only players met in your games (finished or ongoing) can be looked up
+or challenged from Aio64.
+
 - **Profile,** the same card for both sites: username, title, country,
   member since, ratings with correspondence (Lichess) or daily
   (Chess.com) first, and a link to the official profile on the site.
   No online status. No win, loss and draw records (developer,
   2026-12-01): with several accounts tracked, they would be ambiguous.
 - **Challenge:** a button on Lichess profiles only.
-- **From game rows:** clicking an opponent's name opens their profile
-  inside Aio64, in the Players tab (never the website), as a Lichess
-  or Chess.com profile according to where the game was played. So a
-  Lichess opponent can be challenged without leaving Aio64; only the
+- **From game rows:** clicking a player's name opens their profile
+  popup inside Aio64 (never the website), as a Lichess or Chess.com
+  profile according to where the game was played. So a Lichess
+  opponent can be challenged without leaving Aio64; only the
   profile's own link opens the official site.
+- **Game rows (developer, 2026-12-01):** the row itself is no longer
+  clickable. The character → (U+2192), right aligned, opens the game
+  on the board (no chessboard character exists; ▦ was too vague). Both player names, yours
+  included, are clickable (not underlined) and open that player's
+  profile, on the site where the game was played. On hover a name
+  shows only a hand cursor; its text never changes.
 - **Sources:** Lichess `GET /api/user/{username}`;
   Chess.com `GET /pub/player/{username}` and `/stats` (checked: no
   token; one request at a time is never rate limited; data refreshed
@@ -375,5 +382,8 @@ Non-goals, Q11 and Q12 in mentes-desiderata.md.
 
 ## Open
 
-- None.
+- **Find player** (developer, 2026-12-01): a menu item below Paste and
+  above Settings, to search for a player and open the profile popup.
+  Needs its own design (search field, the Lichess | Chess.com switch,
+  Lichess autocomplete, Chess.com exact name); not part of step 8.
 

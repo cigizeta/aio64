@@ -130,6 +130,25 @@ class CorrespondenceTest {
     }
 
     @Test
+    fun theTimeLeftCountsDownOnMyTurnOnly() = runBlocking {
+        var clock = 0L
+        val api = FakeLichessApi()
+        val service = Correspondence(
+            api = api, store = MemoryStore(), owner = { me }, scope = CoroutineScope(Dispatchers.Unconfined),
+            io = Dispatchers.Unconfined, now = { clock },
+        )
+        api.ongoingGames = listOf(game("mine", seconds = 600), game("theirs", myTurn = false, seconds = 600), game("unl", seconds = null))
+        service.readAll()
+        clock = 240_500 // 4 minutes and a half later, no new read
+        val byId = service.games.associateBy { it.gameId }
+        assertEquals(360, service.secondsLeft(byId.getValue("mine")))
+        assertEquals(600, service.secondsLeft(byId.getValue("theirs")), "my clock stops on the opponent's turn")
+        assertNull(service.secondsLeft(byId.getValue("unl")))
+        clock = 10_000_000
+        assertEquals(0, service.secondsLeft(byId.getValue("mine")), "never below zero")
+    }
+
+    @Test
     fun nothingWithoutAToken() = runBlocking {
         val api = FakeLichessApi()
         val service = service(api, MemoryStore(), owner = null)

@@ -18,6 +18,9 @@ data class GameLine(
     val mine: Outcome?,
     val whiteIsYou: Boolean,
     val blackIsYou: Boolean,
+    /** Where the game was played: the players' names open their profiles
+     * there. Null when unknown (names then not clickable). */
+    val site: io.github.cigizeta.aio64.settings.Site? = null,
 )
 
 /** One of your games: you are the side whose name is the account's. */
@@ -41,6 +44,7 @@ fun GameSummary.toLine(): GameLine {
         },
         whiteIsYou = whiteIsYou,
         blackIsYou = blackIsYou,
+        site = account.site,
     )
 }
 

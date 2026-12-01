@@ -133,12 +133,17 @@ fun ExplorerTab(state: AnalysisState, modifier: Modifier) {
                     found == null -> item { Text("Reading...", color = muted) }
                     found.isEmpty() -> item { Text("None of your games reached this position.", color = muted) }
                     else -> items(found, key = { "game/${it.game.account.site}/${it.game.siteId}" }) { at ->
-                        GameLineRow(at.game.toLine(), Modifier.fillMaxWidth().clickable {
-                            scope.launch {
-                                val record = games.game(at.game.account, at.game.siteId)
-                                if (record == null) state.notice = "This game is no longer stored." else state.openPlayed(record, at.ply)
-                            }
-                        })
+                        GameLineRow(
+                            at.game.toLine(),
+                            Modifier.fillMaxWidth(),
+                            onOpen = {
+                                scope.launch {
+                                    val record = games.game(at.game.account, at.game.siteId)
+                                    if (record == null) state.notice = "This game is no longer stored." else state.openPlayed(record, at.ply)
+                                }
+                            },
+                            onPlayer = state::showProfile,
+                        )
                     }
                 }
             }

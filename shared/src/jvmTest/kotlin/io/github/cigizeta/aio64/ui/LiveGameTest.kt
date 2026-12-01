@@ -408,9 +408,24 @@ class LiveGameTest {
     @Test
     fun timeLeftReadsAtAGlance() {
         assertEquals("∞", timeLeft(null))
-        assertEquals("12 min", timeLeft(12 * 60L + 30))
-        assertEquals("5 h 12 min", timeLeft((5 * 60 + 12) * 60L))
-        assertEquals("2 d 4 h", timeLeft(((2 * 24 + 4) * 60 + 30) * 60L))
+        val minute = 60L
+        val hour = 60 * minute
+        val day = 24 * hour
+        // Days and hours from 36 hours, rounded down.
+        assertEquals("2 days 4 hours", timeLeft(2 * day + 4 * hour + 59 * minute))
+        assertEquals("2 days 23 hours", timeLeft(2 * day + 23 * hour + 40 * minute))
+        assertEquals("3 days", timeLeft(3 * day + 59 * minute))
+        assertEquals("1 day 12 hours", timeLeft(36 * hour))
+        // Hours and minutes below 36 hours, rounded down.
+        assertEquals("35 hours 59 minutes", timeLeft(36 * hour - 1))
+        assertEquals("5 hours", timeLeft(5 * hour + 59))
+        assertEquals("1 hour 30 minutes", timeLeft(90 * minute))
+        // Minutes below 90 minutes, rounded down; never "1 hour" alone.
+        assertEquals("89 minutes", timeLeft(90 * minute - 1))
+        assertEquals("60 minutes", timeLeft(hour))
+        assertEquals("1 minute", timeLeft(119))
+        assertEquals("less than a minute", timeLeft(59))
+        assertEquals("less than a minute", timeLeft(0))
     }
 
     @Test

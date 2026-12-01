@@ -97,10 +97,9 @@ class Trees(initial: GameTree = GameTree()) {
     }
 
     /**
-     * The trees' indexes in the order the tree menu lists them: Analysis,
-     * then PGN, then FEN (each as opened, so by number), then live games
-     * (as opened), then played games, the most recent first (ties as
-     * opened). Only the menu is sorted; [list] keeps the order the trees
+     * The trees' indexes in the order the tree menu lists them: live games
+     * first (as opened), then Analysis, PGN, FEN (each as opened, so by
+     * number), then played games, the most recent first (ties as opened). Only the menu is sorted; [list] keeps the order the trees
      * were opened in.
      */
     fun menuOrder(): List<Int> = _list.indices.sortedWith(
@@ -109,11 +108,11 @@ class Trees(initial: GameTree = GameTree()) {
     )
 
     private fun group(tree: GameTree): Int = when {
-        tree.isLive -> 3
+        tree.isLive -> 0
         tree.isPlayedGame -> 4
-        tree.origin == GameTree.Origin.NEW -> 0
-        tree.origin == GameTree.Origin.PGN -> 1
-        else -> 2
+        tree.origin == GameTree.Origin.NEW -> 1
+        tree.origin == GameTree.Origin.PGN -> 2
+        else -> 3
     }
 
     /** "2026.11.24 18:03:12": the game's end in UTC (EndDate, EndTime), for
