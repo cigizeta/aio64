@@ -223,63 +223,27 @@ class LiveGameTest {
     }
 
     @Test
-    fun analysisModeTriesAreNeverSentAndNeverMixWithPlay() {
-        val state = AnalysisState(Trees(GameTree()))
-        val sent = mutableListOf<String>()
-        state.onLiveMove = { _, m -> sent += m.uci }
-        state.openLive(ongoing(), me = "Me")
-        state.applyLive("g1", GameUpdate.Full(GameFull("g1", Player("Me", 1), Player("Bob", 1), true, null, gameState(listOf("e2e4", "e7e5")))))
-        assertTrue(state.inPlayMode)
-
-        state.toggleLiveMode()
-        assertTrue(state.inAnalysisMode)
-        assertFalse(state.inPlayMode)
-        // Still no help of any kind.
-        assertFalse(state.canExplainHere())
-        assertFalse(state.canPaste())
-        // Any piece, anywhere, even the opponent's, even back in the game.
-        state.play(move(state, "g1f3"))
-        state.play(move(state, "b8c6"))
-        assertNull(state.pendingMove)
-        state.first()
-        state.play(move(state, "d2d4"))
-        assertTrue(state.canDeleteHere(), "a try can be deleted")
-        assertTrue(sent.isEmpty())
-
-        // A draw offer (no new move) leaves the tries alone.
-        state.applyLive("g1", GameUpdate.State(gameState(listOf("e2e4", "e7e5"), bdraw = true)))
-        assertEquals(2, state.tree.root.children.size)
-
-        // Back to play: tries gone, board at the latest position.
-        state.toggleLiveMode()
-        assertTrue(state.inPlayMode)
-        assertEquals(1, state.tree.root.children.size)
-        assertEquals(listOf("e2e4", "e7e5"), state.tree.end.path().map { it.move!!.uci })
-        assertTrue(state.tree.current === state.tree.end)
-        state.goTo(state.tree.end.parent!!)
-        assertFalse(state.canDeleteHere(), "a real move can never be deleted")
-    }
-
-    @Test
-    fun anArrivingMoveWaitsForPlayMode() {
+    fun aLiveGameIsOnlyPlayedNeverAnalysed() {
         val state = AnalysisState(Trees(GameTree()))
         state.openLive(ongoing(color = Color.BLACK), me = "Me")
         state.applyLive("g1", GameUpdate.Full(GameFull("g1", Player("Bob", 1), Player("Me", 1), true, null, gameState(emptyList()))))
         state.syncChanged("g1", LiveSync.Live)
-        state.toggleLiveMode()
-        state.play(move(state, "d2d4"))
+        assertTrue(state.inPlayMode, "always: the board is blue")
 
-        // The opponent really plays e4: in-game analysis is not disturbed.
+        // White to move: no piece moves, not even to try a line.
+        assertFalse(state.canMoveHere())
+        state.press(12) // e2 (a1 = 0): a white pawn
+        assertNull(state.selected)
+
+        // The opponent plays e4: seen at once, and it is my turn.
         state.applyLive("g1", GameUpdate.State(gameState(listOf("e2e4"))))
-        assertTrue(state.inAnalysisMode)
-        assertEquals(listOf("d2d4"), state.tree.root.children.map { it.move!!.uci })
-        assertEquals("d4", state.tree.current.san)
-
-        // Back in play mode: the tries go, the arrived move is seen.
-        state.toggleLiveMode()
         assertEquals(listOf("e2e4"), state.tree.root.children.map { it.move!!.uci })
         assertTrue(state.tree.current === state.tree.end)
-        assertTrue(state.canMoveHere(), "Black to move: my turn")
+        assertTrue(state.canMoveHere())
+        // A real move is never deleted; stepping back allows no variation.
+        assertFalse(state.canDeleteHere())
+        state.back()
+        assertFalse(state.canMoveHere())
     }
 
     @Test

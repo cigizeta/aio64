@@ -141,6 +141,8 @@ correspondence-plan-v1.md. Requirements: R6 in mentes-desiderata.md
 
 ## Live game: no help of any kind
 
+(The modes below were dropped on 2026-12-01: see "Settled".)
+
 While a live game is selected, every control that could help cheating
 is disabled (not hidden, so the layout does not move):
 
@@ -358,6 +360,18 @@ Non-goals, Q11 and Q12 in mentes-desiderata.md.
   (lila `SetupForm.scala`, `boardApiHookBase`). So New seek always
   sends `days`. Unlimited games come from the website (casual only
   there) or from challenges received; Aio64 never creates one.
+
+## Settled (developer, 2026-12-01)
+
+- **In-game analysis is dropped** (developer, 2026-12-01; supersedes
+  the two/three modes described above). A live game is only played:
+  the board is always blue, it holds only the real moves (plus the
+  move waiting or on its way), no tries, nothing deletable; arriving
+  moves show at once. The magnifying glass and envelope are gone; the
+  review slot shows the review icon, disabled. The line reads
+  "Ongoing Lichess correspondence game". When it ends, no status line:
+  the finished game shows the Stockfish lines (the short wait until it
+  is downloaded shows nothing).
 
 ## Open
 

@@ -227,7 +227,7 @@ private fun EngineLines(state: AnalysisState, modifier: Modifier) {
                 LivePlay(state, small, muted)
             }
             // Below, only when not connected: what the connection is doing.
-            if (!state.inAnalysisMode) ConnectionLine(state, small, muted)
+            ConnectionLine(state, small, muted)
             return@Column
         }
         val over = when (position.status) {
@@ -323,12 +323,6 @@ private fun ConnectionLine(state: AnalysisState, small: TextStyle, muted: androi
 @Composable
 private fun LivePlay(state: AnalysisState, small: TextStyle, muted: androidx.compose.ui.graphics.Color) {
     val live = state.tree.live ?: return
-    // Analysis mode: tries only, nothing to send; the play actions wait for
-    // play mode (the postcard).
-    if (state.inAnalysisMode) {
-        Text("Lichess correspondence game: analysis mode", style = small, color = muted)
-        return
-    }
     val liveState = state.liveState()
     // Nothing is sent unless the stream is live and the board in step with it.
     val canPlay = state.canPlay()
@@ -337,7 +331,9 @@ private fun LivePlay(state: AnalysisState, small: TextStyle, muted: androidx.com
     // As tall as a row of buttons, so the connection line below never jumps.
     Row(Modifier.height(32.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         when {
-            liveState?.isOver == true -> Text("Lichess correspondence game: over", style = small, color = muted)
+            // Over: no status line; in a moment the game becomes a finished
+            // one and the Stockfish lines take this place.
+            liveState?.isOver == true -> Unit
             sending != null -> Text(sending.action.sending, style = small, color = muted)
             // Offer draw and Resign wait for Confirm, as a move does.
             asking != null -> {
@@ -364,7 +360,7 @@ private fun LivePlay(state: AnalysisState, small: TextStyle, muted: androidx.com
                 ) { Text("Accept") }
             }
             else -> {
-                Text("Lichess correspondence game: play mode", Modifier.weight(1f), style = small, color = muted)
+                Text("Ongoing Lichess correspondence game", Modifier.weight(1f), style = small, color = muted)
                 // Offered as Lichess has it: never assumed from a click.
                 val offered = state.iOfferDraw()
                 OutlinedButton(
@@ -615,20 +611,12 @@ private fun Controls(state: AnalysisState, modifier: Modifier) {
     // whatever the number of buttons on each side.
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            // The review's place is free in a live game (no review while it
-            // runs): there it switches modes. Magnifying glass: to analysis
-            // mode; envelope (correspondence chess was played by mail): back
-            // to play mode.
-            if (live) {
-                TextButton(onClick = state::toggleLiveMode, contentPadding = COMPACT) {
-                    if (state.inAnalysisMode) EnvelopeIcon() else MagnifierIcon()
-                }
-            } else {
-                TextButton(
-                    onClick = { state.notice = "Game review is not implemented yet." },
-                    contentPadding = COMPACT,
-                ) { ReviewIcon() }
-            }
+            // No review while a live game runs.
+            TextButton(
+                onClick = { state.notice = "Game review is not implemented yet." },
+                enabled = !live,
+                contentPadding = COMPACT,
+            ) { ReviewIcon() }
             TextButton(onClick = state::flip, contentPadding = COMPACT) { Text("⇅") }
             TextButton(onClick = state::first, enabled = node.parent != null, contentPadding = COMPACT) { Text("|<") }
             TextButton(onClick = state::back, enabled = node.parent != null, contentPadding = COMPACT) { Text("<") }
@@ -676,38 +664,6 @@ private fun Controls(state: AnalysisState, modifier: Modifier) {
                 contentPadding = COMPACT,
             ) { if (copied) CheckIcon() else CopyIcon() }
         }
-    }
-}
-
-/** "Analysis mode" of a live game: a magnifying glass (a ring and a
- * handle), the usual "inspect" symbol. Same size, stroke and color as
- * [GearIcon]. */
-@Composable
-private fun MagnifierIcon() {
-    val color = LocalContentColor.current
-    Canvas(Modifier.size(16.dp)) {
-        val w = size.width
-        val stroke = 2.dp.toPx()
-        drawCircle(color, radius = w * 0.3f, center = Offset(w * 0.42f, w * 0.42f), style = Stroke(stroke))
-        drawLine(color, Offset(w * 0.64f, w * 0.64f), Offset(w * 0.92f, w * 0.92f), stroke * 1.3f, StrokeCap.Round)
-    }
-}
-
-/** "Play mode" of a live game: an envelope (correspondence chess was
- * played by mail), an outline and its flap. Drawn, like [GearIcon]: the
- * character ✉ came out pale, as if disabled, in the font Windows picks. */
-@Composable
-private fun EnvelopeIcon() {
-    val color = LocalContentColor.current
-    Canvas(Modifier.size(16.dp)) {
-        val w = size.width
-        val stroke = 2.dp.toPx()
-        val top = w * 0.2f
-        val bottom = w * 0.8f
-        drawRect(color, Offset(w * 0.06f, top), Size(w * 0.88f, bottom - top), style = Stroke(stroke))
-        // The flap: from the top corners to the middle.
-        drawLine(color, Offset(w * 0.08f, top + stroke / 2), Offset(w * 0.5f, w * 0.52f), stroke, StrokeCap.Round)
-        drawLine(color, Offset(w * 0.92f, top + stroke / 2), Offset(w * 0.5f, w * 0.52f), stroke, StrokeCap.Round)
     }
 }
 
