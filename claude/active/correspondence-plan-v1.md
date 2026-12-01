@@ -298,5 +298,5 @@ practice. Built beyond the original plan, all in correspondence-v1.md:
 step 7b (restore and fault tolerance), the Gmail-like reconnect,
 confirm-send-retry for moves, draws and resigning, the time-left rules
 and count-down, profiles as a popup. Dropped after being built: the
-in-game analysis mode. Left for later: Find player, end-of-game
-notifications.
+in-game analysis mode. Decided against: end-of-game notifications.
+Left for later: Find player.

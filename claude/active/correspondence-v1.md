@@ -309,10 +309,14 @@ the real position would be played.
 - It is no longer ongoing: it moves at once from Ongoing to All Games,
   without waiting for the next sync.
 - An open entry stays, as an ordinary finished game: analysis enabled.
-- A notification is mandatory, but comes in a second step (developer,
-  2026-12-01); none in the first implementation. It will fire on the
-  row's change from ongoing to finished, which happens once per game,
-  so no "seen" marker and no inbox of finished games are needed.
+- **No notifications** (developer, 2026-12-01, replacing the planned
+  one). Toasts suit server push, which Aio64 does not have: it learns
+  of changes only while running, a move up to 5 minutes late. The app's
+  state is the feedback: opponents' moves show in the "N your turn"
+  count; an ended game leaves Ongoing and appears at the top of All
+  Games, which is sorted by end date (unlike Lichess's app, where a
+  finished game is buried). Also considered and dropped: a "Recently
+  ended" section in Ongoing, and flashing the taskbar button.
 
 ## Dates in PGN (developer, 2026-12-01)
 
