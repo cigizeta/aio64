@@ -1,5 +1,6 @@
 package io.github.cigizeta.aio64.lichess
 
+import io.github.cigizeta.aio64.chess.Color
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -32,7 +33,7 @@ class LichessPlayTest {
         val games = LichessPlay.ongoing(text)
         assertEquals(listOf("corr1", "unl1"), games.map { it.gameId })
         val corr = games[0]
-        assertEquals(Color.White, corr.myColor)
+        assertEquals(Color.WHITE, corr.myColor)
         assertEquals(Player("Bob", 1900), corr.opponent)
         assertTrue(corr.isMyTurn)
         assertEquals(86000L, corr.secondsLeft)
@@ -141,7 +142,7 @@ class LichessPlayTest {
             LichessPlay.gameUpdate("""{"type":"gameState","moves":"e2e4 e7e5 d1h5","status":"resign","winner":"white"}"""),
         ).state
         assertTrue(over.isOver)
-        assertEquals(Color.White, over.winner)
+        assertEquals(Color.WHITE, over.winner)
         // Unlimited games have no clocks.
         assertNull(over.whiteMillis)
 

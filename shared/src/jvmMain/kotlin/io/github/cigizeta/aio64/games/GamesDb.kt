@@ -2,6 +2,9 @@ package io.github.cigizeta.aio64.games
 
 import io.github.cigizeta.aio64.chess.Position
 import io.github.cigizeta.aio64.chess.START_FEN
+import io.github.cigizeta.aio64.chess.Color
+import io.github.cigizeta.aio64.lichess.OngoingGame
+import io.github.cigizeta.aio64.lichess.Player
 import io.github.cigizeta.aio64.settings.Account
 import io.github.cigizeta.aio64.settings.Site
 import java.nio.file.Files
@@ -387,6 +390,70 @@ class GamesDb(val file: Path) : AutoCloseable {
             st.executeQuery().use { rs -> buildList { while (rs.next()) add(rs.getString(1)) } }
         }
 
+    // --- Ongoing Lichess correspondence games ---
+
+    /** Adds [game], or updates it as the ongoing list now shows it. */
+    internal fun saveOngoing(accountId: Long, game: OngoingGame) {
+        conn.prepareStatement(
+            """
+            INSERT OR REPLACE INTO ongoing (account_id, site_id, my_color, opponent, opponent_rating, rated,
+              is_my_turn, seconds_left, fen, last_move)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """.trimIndent(),
+        ).use { st ->
+            st.setLong(1, accountId)
+            st.setString(2, game.gameId)
+            st.setString(3, if (game.myColor == Color.WHITE) "white" else "black")
+            st.setString(4, game.opponent.name)
+            st.setIntOrNull(5, game.opponent.rating)
+            st.setInt(6, if (game.rated) 1 else 0)
+            st.setInt(7, if (game.isMyTurn) 1 else 0)
+            if (game.secondsLeft == null) st.setNull(8, Types.INTEGER) else st.setLong(8, game.secondsLeft)
+            st.setString(9, game.fen)
+            st.setString(10, game.lastMove)
+            st.executeUpdate()
+        }
+    }
+
+    /** The account's ongoing games: your turn first, then the least time
+     * left; unlimited games (no clock) after the timed ones. */
+    internal fun ongoing(accountId: Long): List<OngoingGame> =
+        conn.prepareStatement(
+            """
+            SELECT site_id, my_color, opponent, opponent_rating, rated, is_my_turn, seconds_left, fen, last_move
+            FROM ongoing WHERE account_id = ?
+            ORDER BY is_my_turn DESC, seconds_left IS NULL, seconds_left, site_id
+            """.trimIndent(),
+        ).use { st ->
+            st.setLong(1, accountId)
+            st.executeQuery().use { rs ->
+                buildList {
+                    while (rs.next()) {
+                        add(
+                            OngoingGame(
+                                gameId = rs.getString(1),
+                                myColor = if (rs.getString(2) == "white") Color.WHITE else Color.BLACK,
+                                opponent = Player(rs.getString(3), rs.getInt(4).takeUnless { rs.wasNull() }),
+                                rated = rs.getInt(5) != 0,
+                                isMyTurn = rs.getInt(6) != 0,
+                                secondsLeft = rs.getLong(7).takeUnless { rs.wasNull() },
+                                fen = rs.getString(8),
+                                lastMove = rs.getString(9),
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+
+    internal fun deleteOngoing(accountId: Long, siteId: String) {
+        conn.prepareStatement("DELETE FROM ongoing WHERE account_id = ? AND site_id = ?").use { st ->
+            st.setLong(1, accountId)
+            st.setString(2, siteId)
+            st.executeUpdate()
+        }
+    }
+
     data class Archive(val etag: String?, val lastModified: String?, val complete: Boolean)
 
     internal fun archive(accountId: Long, month: String): Archive? =
@@ -507,6 +574,27 @@ class GamesDb(val file: Path) : AutoCloseable {
               PRIMARY KEY (account_id, site_id)
             ) WITHOUT ROWID
             """.trimIndent(),
+            // Lichess correspondence games in progress, as the ongoing list last
+            // showed them. Kept apart from `games` on purpose: `games` and
+            // `positions` feed All Games, its filters and the Explorer, and no
+            // query there must ever reach a game still being played. When a
+            // game ends, its final version goes to `games` and its row here is
+            // deleted, in one transaction (`finish`).
+            """
+            CREATE TABLE IF NOT EXISTS ongoing (
+              account_id INTEGER NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+              site_id TEXT NOT NULL,
+              my_color TEXT NOT NULL,
+              opponent TEXT NOT NULL,
+              opponent_rating INTEGER,
+              rated INTEGER NOT NULL,
+              is_my_turn INTEGER NOT NULL,
+              seconds_left INTEGER,
+              fen TEXT NOT NULL,
+              last_move TEXT,
+              PRIMARY KEY (account_id, site_id)
+            ) WITHOUT ROWID
+            """.trimIndent(),
             // Chess.com: monthly archives; a complete month is never fetched again.
             """
             CREATE TABLE IF NOT EXISTS archives (
@@ -534,4 +622,20 @@ class AccountGames internal constructor(private val db: GamesDb, val account: Ac
     fun pendingIds(): List<String> = db.pendingIds(id)
     fun archive(month: String): GamesDb.Archive? = db.archive(id, month)
     fun saveArchive(month: String, archive: GamesDb.Archive) = db.saveArchive(id, month, archive)
+
+    fun saveOngoing(game: OngoingGame) = db.saveOngoing(id, game)
+    fun ongoing(): List<OngoingGame> = db.ongoing(id)
+    fun deleteOngoing(siteId: String) = db.deleteOngoing(id, siteId)
+
+    /**
+     * The game [record] has ended: its final version is stored in `games`
+     * (positions indexed only now) and it leaves `ongoing` and `pending`,
+     * all in one transaction. Returns false if it was already stored.
+     */
+    fun finish(record: GameRecord): Boolean = db.transaction {
+        val stored = db.storeGame(id, record)
+        db.deleteOngoing(id, record.siteId)
+        db.deletePending(id, record.siteId)
+        stored
+    }
 }

@@ -103,6 +103,16 @@ row); the owner's row is marked "Lichess token".
 - T: ongoing rows never appear in `games(...)`, `opponents(...)`,
   `gamesAt(...)` or the counts; `finish` moves a row.
 
+Status (2026-12-01): written, tests not run yet. Files: `J/games/GamesDb.kt`
+(table `ongoing`, `AccountGames.saveOngoing`, `ongoing`, `deleteOngoing`,
+`finish`), `T/games/OngoingTest.kt`. No format change after all: the
+table is created with `IF NOT EXISTS`, so existing files gain it and
+`data/accounts/` need not be deleted. The `ongoing` table keeps what
+the ongoing list gives (FEN, last move, turn, time left), not the
+moves: those come from the game's stream. Also: the Lichess code now
+uses the chess package's `Color` (WHITE, BLACK) instead of an enum of
+its own.
+
 ## Step 4: the Correspondence service
 
 - C `Correspondence`: holds the Ongoing state (games, challenges in

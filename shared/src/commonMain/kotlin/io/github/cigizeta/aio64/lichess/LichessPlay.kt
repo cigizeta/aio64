@@ -1,5 +1,6 @@
 package io.github.cigizeta.aio64.lichess
 
+import io.github.cigizeta.aio64.chess.Color
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -17,8 +18,6 @@ import kotlinx.serialization.json.longOrNull
  * per move, as correspondence too); everything else is dropped here, in one
  * place, so the rest of the app never sees a real-time game or a variant.
  */
-
-enum class Color { White, Black }
 
 /** The days per move Lichess accepts for seeks and challenges. */
 val DAYS_PER_MOVE: List<Int> = listOf(1, 2, 3, 5, 7, 10, 14)
@@ -136,8 +135,8 @@ object LichessPlay {
     private fun isStandard(o: JsonObject): Boolean = (o.variantKey() ?: "standard") == "standard"
 
     private fun color(text: String?): Color? = when (text) {
-        "white" -> Color.White
-        "black" -> Color.Black
+        "white" -> Color.WHITE
+        "black" -> Color.BLACK
         else -> null
     }
 
