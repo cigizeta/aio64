@@ -126,6 +126,18 @@ its own.
 - A failing lobby-seeks call hides the seek rows only.
 - T: reconcile and end detection with a fake `LichessApi`.
 
+Status (2026-12-01): written, tests not run yet. Files:
+`C/lichess/Correspondence.kt` (the service: one worker does every read,
+events and the 5-minute timer only ask for one; the event stream
+reconnects, waiting 5 s doubling up to 5 min; actions accept, decline,
+cancel, seek, challenge), `C/lichess/OngoingStore.kt` (implemented by
+`LocalGames`), `D/Main.kt` (started at launch, restarted when the token
+changes, stopped on exit; a finished game refreshes All Games),
+`T/lichess/CorrespondenceTest.kt`. A game that left the list but whose
+download fails stays stored and is tried at the next read; one the
+export still shows in progress (the list lagging) is kept; an aborted
+one is forgotten. Nothing shows in the window until step 7.
+
 ## Step 5: live games in the tree selector
 
 - C `GameTree`: a `live` marker (Lichess game id, my color). `Trees`:

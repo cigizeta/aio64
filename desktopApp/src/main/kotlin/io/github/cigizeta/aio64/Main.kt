@@ -24,8 +24,13 @@ import io.github.cigizeta.aio64.engine.EngineProcess
 import io.github.cigizeta.aio64.explain.ChatCompletions
 import io.github.cigizeta.aio64.games.LocalGames
 import io.github.cigizeta.aio64.games.MAX_ACCOUNTS
+import io.github.cigizeta.aio64.lichess.Correspondence
 import io.github.cigizeta.aio64.lichess.HttpLichessApi
 import io.github.cigizeta.aio64.lichess.LichessToken
+import io.github.cigizeta.aio64.lichess.lichessAccount
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import io.github.cigizeta.aio64.book.ResourceBook
 import io.github.cigizeta.aio64.games.ResourceOpenings
 import io.github.cigizeta.aio64.games.Sync
@@ -115,6 +120,20 @@ fun main() {
     // The engine starts in the background so the window opens at once.
     startEngine(currentSettings.engineOptions())
 
+    // Lichess correspondence games: alive as long as the app, restarted when
+    // the token changes. Its state is Compose state, so it runs on the UI
+    // thread; its blocking calls go to the IO threads.
+    val correspondence = Correspondence(
+        api = HttpLichessApi(token = { lichessToken }),
+        store = localGames,
+        owner = { lichessAccount(currentSettings.lichessTokenOwner) },
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.Main),
+        io = Dispatchers.IO,
+        // A finished game is now in All Games.
+        onFinished = { state.gamesChanged() },
+    )
+    correspondence.restart()
+
     application {
         val windowState = rememberWindowState(
             placement = if (savedWindow?.maximized == true) WindowPlacement.Maximized else WindowPlacement.Floating,
@@ -144,6 +163,7 @@ fun main() {
         Window(
             onCloseRequest = {
                 sessionStore.save(snapshot())
+                correspondence.stop()
                 state.closeEngine()
                 exitApplication()
             },
@@ -183,6 +203,7 @@ fun main() {
                         val added = updated.accounts != settings.accounts
                         updateSettings(updated)
                         if (added) state.gamesChanged()
+                        correspondence.restart()
                         null
                     }
                 },
@@ -190,13 +211,16 @@ fun main() {
                     runCatching { tokenStore.delete() }
                     lichessToken = null
                     updateSettings(LichessToken.withoutToken(settings))
+                    correspondence.restart()
                 },
                 onDeleteAccount = { account ->
-                    if (LichessToken.ownedBy(settings, account)) {
+                    val hadToken = LichessToken.ownedBy(settings, account)
+                    if (hadToken) {
                         runCatching { tokenStore.delete() }
                         lichessToken = null
                     }
                     updateSettings(LichessToken.withoutAccount(settings, account))
+                    if (hadToken) correspondence.restart()
                     // The account leaves the lists at once (they show only the
                     // accounts in Settings); its rows are removed meanwhile.
                     state.gamesChanged()

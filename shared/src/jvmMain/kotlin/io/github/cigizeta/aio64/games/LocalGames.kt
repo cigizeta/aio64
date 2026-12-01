@@ -1,5 +1,7 @@
 package io.github.cigizeta.aio64.games
 
+import io.github.cigizeta.aio64.lichess.OngoingGame
+import io.github.cigizeta.aio64.lichess.OngoingStore
 import io.github.cigizeta.aio64.settings.Account
 import io.github.cigizeta.aio64.settings.DataDir
 import kotlinx.coroutines.Dispatchers
@@ -21,7 +23,7 @@ private const val LAST_SYNC = "last_sync"
 class LocalGames(
     private val accounts: () -> List<Account>,
     val file: Path = DataDir.path.resolve(GamesDb.FILE_NAME),
-) : GamesService {
+) : GamesService, OngoingStore {
 
     private fun <T> db(work: (GamesDb) -> T): T = GamesDb(file).use(work)
 
@@ -80,4 +82,26 @@ class LocalGames(
      * confirmation). Off the UI thread: the file is compacted afterwards,
      * which can take seconds. */
     suspend fun delete(account: Account) = withContext(Dispatchers.IO) { db { it.deleteAccount(account) } }
+
+    // --- Ongoing Lichess correspondence games (OngoingStore) ---
+
+    override suspend fun ongoing(owner: Account): List<OngoingGame> = withContext(Dispatchers.IO) {
+        db { it.of(owner).ongoing() }
+    }
+
+    override suspend fun saveOngoing(owner: Account, games: List<OngoingGame>) = withContext(Dispatchers.IO) {
+        db { db ->
+            val mine = db.of(owner)
+            mine.transaction { games.forEach(mine::saveOngoing) }
+        }
+    }
+
+    override suspend fun deleteOngoing(owner: Account, gameId: String) = withContext(Dispatchers.IO) {
+        db { it.of(owner).deleteOngoing(gameId) }
+    }
+
+    override suspend fun finish(owner: Account, record: GameRecord) = withContext(Dispatchers.IO) {
+        db { it.of(owner).finish(record) }
+        Unit
+    }
 }
