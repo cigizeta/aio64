@@ -1,8 +1,10 @@
 # TODO
 
 **Resume here (2026-12-01): the Windows milestone is complete** and
-squash-merged into `main` from `corrado`. **Next: Android**, the last
-milestone (R18): restore the module (drop-android-v1.md), phone
+squash-merged into `main` from `corrado`. Work continues on the branch
+`dante`. **Next: Android**, the last milestone (R18), starting with its
+design (nothing discussed yet; begin by reading mentes-desiderata.md,
+R18, and drop-android-v1.md): restore the module (drop-android-v1.md), phone
 plumbing (data folder, token storage, Stockfish for ARM, the pending
 Android icon check in rename-to-aio64-v1.md), then phone layouts.
 Design first, one question at a time, then a plan in `active/`.
