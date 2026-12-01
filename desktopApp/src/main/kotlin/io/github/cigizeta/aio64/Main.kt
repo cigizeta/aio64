@@ -23,10 +23,24 @@ import io.github.cigizeta.aio64.engine.EngineException
 import io.github.cigizeta.aio64.engine.EngineProcess
 import io.github.cigizeta.aio64.explain.ChatCompletions
 import io.github.cigizeta.aio64.games.LocalGames
+import io.github.cigizeta.aio64.games.MAX_ACCOUNTS
+import io.github.cigizeta.aio64.lichess.Correspondence
+import io.github.cigizeta.aio64.lichess.HttpLichessApi
+import io.github.cigizeta.aio64.lichess.LichessToken
+import io.github.cigizeta.aio64.lichess.Sent
+import io.github.cigizeta.aio64.players.HttpProfiles
+import io.github.cigizeta.aio64.lichess.lichessAccount
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import java.awt.EventQueue
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import io.github.cigizeta.aio64.book.ResourceBook
 import io.github.cigizeta.aio64.games.ResourceOpenings
 import io.github.cigizeta.aio64.games.Sync
 import io.github.cigizeta.aio64.settings.CredentialStore
+import io.github.cigizeta.aio64.settings.DataDir
 import io.github.cigizeta.aio64.settings.EngineOptions
 import io.github.cigizeta.aio64.settings.SessionStore
 import io.github.cigizeta.aio64.settings.Settings
@@ -46,11 +60,34 @@ import java.util.concurrent.Executors
 fun main() {
     val sessionStore = SessionStore()
     val saved = sessionStore.load()
-    val state = AnalysisState(saved?.restoreTrees() ?: freshTrees())
-    val savedWindow = saved?.window?.takeIf { it.isOnScreen() }
 
     val settingsStore = SettingsStore()
     val secretStore = CredentialStore()
+
+    // The one Lichess token (for playing correspondence games) lives in the
+    // Credential Manager; Settings keeps only its owner. The two are put back
+    // in step at startup: an owner without a token is cleared, a token
+    // without an owner deleted. Development and installed copies each have
+    // their own, as they have their own data folder.
+    val tokenStore = CredentialStore(DataDir.credential("LichessToken"))
+    var lichessToken: String? = runCatching { tokenStore.load() }.getOrNull()
+
+    // The games service reads the accounts from here, kept in step with the
+    // Settings dialog's state below.
+    var currentSettings = settingsStore.load().let { loaded ->
+        val fixed = LichessToken.consistent(loaded, hasToken = lichessToken != null)
+        if (fixed.lichessTokenOwner == null && lichessToken != null) {
+            runCatching { tokenStore.delete() }
+            lichessToken = null
+        }
+        if (fixed != loaded) settingsStore.save(fixed)
+        fixed
+    }
+
+    // Live games come back live only with a token: without one their state
+    // cannot be checked, so they are dropped.
+    val state = AnalysisState(saved?.restoreTrees(liveAllowed = currentSettings.lichessTokenOwner != null) ?: freshTrees())
+    val savedWindow = saved?.window?.takeIf { it.isOnScreen() }
 
     // The bundled Stockfish: Compose's app resources folder holds it, both
     // under `run` and in the installed app (see fetchStockfish in the build).
@@ -84,11 +121,8 @@ fun main() {
             null
         }
     }
-    configureExplain(settingsStore.load())
+    configureExplain(currentSettings)
 
-    // The games service reads the accounts from here, kept in step with the
-    // Settings dialog's state below.
-    var currentSettings = settingsStore.load()
     val localGames = LocalGames(accounts = { currentSettings.accounts })
     state.games = localGames
     state.book = ResourceBook.service
@@ -96,6 +130,59 @@ fun main() {
 
     // The engine starts in the background so the window opens at once.
     startEngine(currentSettings.engineOptions())
+
+    // Lichess correspondence games: alive as long as the app, restarted when
+    // the token changes. Its state is Compose state, so it runs on the UI
+    // thread; its blocking calls go to the IO threads.
+    // On the UI thread (AWT's event thread, where Compose desktop draws):
+    // Dispatchers.Main would need kotlinx-coroutines-swing, which the app
+    // does not include.
+    val appScope = CoroutineScope(SupervisorJob() + UiDispatcher)
+    val correspondence = Correspondence(
+        api = HttpLichessApi(token = { lichessToken }),
+        store = localGames,
+        owner = { lichessAccount(currentSettings.lichessTokenOwner) },
+        scope = appScope,
+        io = Dispatchers.IO,
+        // A finished game is now in All Games, and its open live tree, if
+        // any, becomes an ordinary played game with analysis enabled.
+        onFinished = { record ->
+            state.liveEnded(record)
+            state.gamesChanged()
+        },
+    )
+    correspondence.restart()
+
+    // Playing: the board's confirmed moves, resign and draws go to Lichess;
+    // a refused move leaves the board. The game stream's updates reach the
+    // board's live tree.
+    state.correspondence = correspondence
+    state.profiles = HttpProfiles()
+    state.lichessOwner = { currentSettings.lichessTokenOwner }
+    correspondence.onGameUpdate = state::applyLive
+    correspondence.onSync = state::syncChanged
+    state.onLiveMove = { live, move ->
+        appScope.launch {
+            when (val sent = correspondence.move(live.gameId, move.uci)) {
+                Sent.Done -> state.moveSent(live.gameId)
+                // No message: the connection line shows what is true now.
+                Sent.Offline -> state.moveNotSent(live.gameId)
+                is Sent.Refused -> state.moveRefused(live.gameId, move, sent.message)
+            }
+        }
+    }
+    // Draws and resigning go the same way as a move.
+    fun actionResult(gameId: String, sent: Sent) = when (sent) {
+        Sent.Done -> state.actionSent(gameId)
+        Sent.Offline -> state.actionNotSent(gameId)
+        is Sent.Refused -> state.actionRefused(gameId, sent.message)
+    }
+    state.onResign = { gameId ->
+        appScope.launch { actionResult(gameId, correspondence.resign(gameId)) }
+    }
+    state.onDraw = { gameId, accept ->
+        appScope.launch { actionResult(gameId, correspondence.draw(gameId, accept)) }
+    }
 
     application {
         val windowState = rememberWindowState(
@@ -112,7 +199,14 @@ fun main() {
             settingsStore.save(new)
         }
 
-        fun snapshot() = Session(state.trees.toSaved(), state.trees.currentIndex, windowState.toSaved())
+        fun snapshot() = state.trees.toSession(windowState.toSaved(), state::realMoves)
+
+        // One game stream at most: the live game on the board, followed from
+        // when it is selected until another tree is.
+        LaunchedEffect(Unit) {
+            snapshotFlow { state.revision; state.tree.live?.gameId }
+                .collect { correspondence.watch(it) }
+        }
 
         // Saved one second after the last change (trees or window), and on exit.
         LaunchedEffect(Unit) {
@@ -126,6 +220,7 @@ fun main() {
         Window(
             onCloseRequest = {
                 sessionStore.save(snapshot())
+                correspondence.stop()
                 state.closeEngine()
                 exitApplication()
             },
@@ -152,8 +247,37 @@ fun main() {
                     updateSettings(settings.copy(accounts = settings.accounts + account))
                     state.gamesChanged()
                 },
+                tokenOwner = settings.lichessTokenOwner,
+                checkToken = { token -> LichessToken.check(HttpLichessApi(token = { token }), token) },
+                onTokenAccepted = { token, owner ->
+                    val updated = LichessToken.withOwner(settings, owner)
+                    if (updated == null) {
+                        "The token belongs to $owner, who is not among the accounts, " +
+                            "and there are already $MAX_ACCOUNTS: delete one first."
+                    } else {
+                        tokenStore.save(token)
+                        lichessToken = token
+                        val added = updated.accounts != settings.accounts
+                        updateSettings(updated)
+                        if (added) state.gamesChanged()
+                        correspondence.restart()
+                        null
+                    }
+                },
+                onRemoveToken = {
+                    runCatching { tokenStore.delete() }
+                    lichessToken = null
+                    updateSettings(LichessToken.withoutToken(settings))
+                    correspondence.restart()
+                },
                 onDeleteAccount = { account ->
-                    updateSettings(settings.copy(accounts = settings.accounts - account))
+                    val hadToken = LichessToken.ownedBy(settings, account)
+                    if (hadToken) {
+                        runCatching { tokenStore.delete() }
+                        lichessToken = null
+                    }
+                    updateSettings(LichessToken.withoutAccount(settings, account))
+                    if (hadToken) correspondence.restart()
                     // The account leaves the lists at once (they show only the
                     // accounts in Settings); its rows are removed meanwhile.
                     state.gamesChanged()
@@ -191,6 +315,11 @@ private fun windowIcon(): Painter {
     surface.canvas.scale(16f, 16f)
     dom.render(surface.canvas)
     return BitmapPainter(surface.makeImageSnapshot().toComposeImageBitmap())
+}
+
+/** Runs coroutines on AWT's event thread, the UI thread of Compose desktop. */
+private object UiDispatcher : CoroutineDispatcher() {
+    override fun dispatch(context: CoroutineContext, block: Runnable) = EventQueue.invokeLater(block)
 }
 
 /** The floating bounds; when maximized, the last known ones are kept. */

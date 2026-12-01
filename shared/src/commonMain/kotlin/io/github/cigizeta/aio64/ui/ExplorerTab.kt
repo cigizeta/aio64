@@ -55,6 +55,17 @@ fun ExplorerTab(state: AnalysisState, modifier: Modifier) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
 
     state.revision
+    // A live game: the whole Explorer is off. The book holds engine
+    // evaluations, and your games are personal books: both would help.
+    if (state.isLive) {
+        Text(
+            "Live game on Lichess: the Explorer is off.",
+            modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = muted,
+        )
+        return
+    }
     val current = state.tree.current.position
     val hash = current.zobrist
     LaunchedEffect(hash, state.gamesRevision) {
@@ -89,7 +100,9 @@ fun ExplorerTab(state: AnalysisState, modifier: Modifier) {
                 when {
                     !state.book.available -> item { Text("No book in this build.", color = muted) }
                     shownNow == null -> {}
-                    bookMoves.isEmpty() -> item { Text("Not in the book.", color = muted) }
+                    // Nothing said: "Not in the book" under a named opening
+                    // read as if the opening itself were unknown.
+                    bookMoves.isEmpty() -> {}
                     else -> items(bookMoves, key = { "book/${it.move.uci}" }) { bm ->
                         val legal = position.legalMoves.firstOrNull { it == bm.move }
                         BookRow(
@@ -102,7 +115,8 @@ fun ExplorerTab(state: AnalysisState, modifier: Modifier) {
                 }
                 val found = yours
                 val shown = found?.size ?: 0
-                item {
+                // No header over "None of your games...": the line says it all.
+                if (found == null || found.isNotEmpty()) item {
                     Text(
                         // "Most recent" only when the list was cut at the limit;
                         // below it, the list holds every game.
@@ -120,14 +134,22 @@ fun ExplorerTab(state: AnalysisState, modifier: Modifier) {
                 }
                 when {
                     found == null -> item { Text("Reading...", color = muted) }
-                    found.isEmpty() -> item { Text("None of your games reached this position.", color = muted) }
+                    found.isEmpty() -> item {
+                        // The header's gap, so it stands apart from the book's moves.
+                        Text("None of your games reached this position.", Modifier.padding(top = 12.dp), color = muted)
+                    }
                     else -> items(found, key = { "game/${it.game.account.site}/${it.game.siteId}" }) { at ->
-                        GameLineRow(at.game.toLine(), Modifier.fillMaxWidth().clickable {
-                            scope.launch {
-                                val record = games.game(at.game.account, at.game.siteId)
-                                if (record == null) state.notice = "This game is no longer stored." else state.openPlayed(record, at.ply)
-                            }
-                        })
+                        GameLineRow(
+                            at.game.toLine(),
+                            Modifier.fillMaxWidth(),
+                            onOpen = {
+                                scope.launch {
+                                    val record = games.game(at.game.account, at.game.siteId)
+                                    if (record == null) state.notice = "This game is no longer stored." else state.openPlayed(record, at.ply)
+                                }
+                            },
+                            onPlayer = state::showProfile,
+                        )
                     }
                 }
             }

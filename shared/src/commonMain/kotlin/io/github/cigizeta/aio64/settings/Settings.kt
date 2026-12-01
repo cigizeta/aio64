@@ -4,7 +4,7 @@ import io.github.cigizeta.aio64.cpuCores
 import io.github.cigizeta.aio64.defaultEngineOptions
 import kotlinx.serialization.Serializable
 
-/** Everything Aio64 remembers between runs except the Explain key, which
+/** Everything Aio64 remembers between runs except the Lichess token, which
  * lives in the operating system's credential store. The engine is bundled,
  * so no path is kept (older files' `enginePath` is ignored on reading). */
 @Serializable
@@ -15,6 +15,9 @@ data class Settings(
     val explainBaseUrl: String = "",
     val explainModel: String = "",
     val accounts: List<Account> = emptyList(),
+    /** The Lichess account that owns the one Lichess token, or null when
+     * there is none. Always one of [accounts]. */
+    val lichessTokenOwner: String? = null,
 ) {
     /** The options the engine runs with: the saved ones, or the defaults,
      * within the allowed ranges. */
@@ -27,7 +30,7 @@ data class Account(val site: Site, val username: String)
 @Serializable
 enum class Site { Lichess, ChessCom }
 
-/** Where the Explain API key is kept. */
+/** One secret in the operating system's credential store. */
 interface SecretStore {
     fun load(): String?
     fun save(secret: String)

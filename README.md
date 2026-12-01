@@ -1,18 +1,30 @@
+<div align="center">
+
+<img src="assets/aio64-icon.svg" alt="Aio64's icon: a 2x2 chessboard with a slanted 6 and an accented 4" width="160">
+
+<br>
+
 # Aio64
 
-**Aio64** is a chess database application for the Windows desktop, written in Kotlin with
-Compose Multiplatform.
+</div>
+
+**Aio64** is a chess analysis app that teaches you chess ("aio" is Italian for tutor), for the
+Windows desktop, written in Kotlin with Compose Multiplatform.
 
 ## Features
 
-- **Analysis board** with move trees and variations, PGN import and export, and the session
-  restored on the next start.
+- **Analysis board** with move trees and variations, Paste PGN or FEN (one game at a time),
+  Copy PGN and Copy FEN, and the session restored on the next start.
 - **Live engine:** Stockfish, embedded in the app, ready right after install, offline too. Lines,
   depth (or infinite), threads and memory are set in Settings.
 - **Explain:** asks a language model on your PC (such as Ollama or LM Studio) about the current
   position, with streamed Markdown answers. No API keys, no paid services.
 - **Your games:** syncs your Lichess and Chess.com games into a local database, listed in
   All Games with filters.
+- **Lichess correspondence play:** with a Lichess API token (Settings, Lichess Token), the
+  Ongoing tab lists your correspondence games, challenges and seeks; play them on the board,
+  every move confirmed, with no engine or other help while a game runs. Player names open
+  their profile, with a Challenge button on Lichess.
 - **Explorer:** for the current position, the engine book's moves (Stockfish's evaluation of each
   known opening move), then your own games that reached it.
 
@@ -21,7 +33,6 @@ Compose Multiplatform.
 - Windows, with Git Bash as the shell for the commands below.
 - Java 17 or later on the path, only to start the Gradle wrapper. The build itself runs on
   JDK 25, downloaded automatically when missing.
-- Optionally, for Explain, a local model server with an OpenAI-compatible API (Ollama, LM Studio).
 
 The build downloads the official Stockfish release it embeds (see below), about 80 MB, once.
 
@@ -72,10 +83,22 @@ Aio64 uses calendar versioning, `YY.MM.N`.
 
 ## License
 
-Copyright (C) 2026 Calogero Zarba.
+Copyright (C) 2026 Calogero Zarba
 
-Aio64 is free software: you can redistribute it and/or modify it under the terms of the GNU Affero
-General Public License, version 3, as published by the Free Software Foundation (see `LICENSE`).
+This program is free software: you can redistribute it and/or modify it
+under the terms of the GNU Affero General Public License as published by
+the Free Software Foundation, version 3.
+
+This program is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public
+License for more details: the full text is in `LICENSE`.
+
+As an additional term under section 7(e) of the license, no right is granted to use the name
+"Aio64" or its icon (the `aio64-icon*.svg` files in `assets/`) for a modified version. Forks are
+welcome, under another name and without the icon: the window title and the installer's icon
+included. Unmodified copies of this repository and of its releases may of course keep both.
+
 Stockfish, embedded as a separate program, is under the GNU General Public License, version 3. The
 opening names come from [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings)
 (public domain), and the pieces are the cburnett set by Colin M.L. Burnett (GPLv2 or later).

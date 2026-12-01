@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -33,6 +34,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -85,6 +87,8 @@ import androidx.compose.ui.text.withLink
 import io.github.cigizeta.aio64.appVersion
 import io.github.cigizeta.aio64.chess.Color
 import io.github.cigizeta.aio64.chess.Status
+import io.github.cigizeta.aio64.lichess.LiveSync
+import kotlinx.coroutines.delay
 import io.github.cigizeta.aio64.engine.Uci
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -93,6 +97,7 @@ import io.github.cigizeta.aio64.chess.Pgn
 import io.github.cigizeta.aio64.chess.Node
 import io.github.cigizeta.aio64.supportsDrag
 import io.github.cigizeta.aio64.ui.board.Board
+import io.github.cigizeta.aio64.ui.board.BoardColors
 
 private val PADDING = 12.dp
 private val ROW_HEIGHT = 36.dp
@@ -101,10 +106,25 @@ private val ENGINE_LINE = 21.dp
 private val GAP = 6.dp
 
 /** The engine panel's height for [lines] lines (at least one, for messages). */
-private fun engineHeight(lines: Int) = ENGINE_LINE * lines.coerceAtLeast(1) + 1.dp
+// At least two lines: room for the one row of a live game's buttons, and the
+// board keeps its size whichever tree is on it.
+// At least 3 lines: a live game needs a row of buttons (32 dp) plus the
+// connection line under it.
+private fun engineHeight(lines: Int) = ENGINE_LINE * lines.coerceAtLeast(3) + 1.dp
+
+/** Buttons in the live game's row: as compact as the controls row's. */
+private val LIVE_BUTTON = Modifier.height(32.dp)
+
+/** A player strip above or below the board, on every tree. */
+private val STRIP = 26.dp
+/** Between a strip and the board. */
+private val STRIP_GAP = 8.dp
+/** Extra room under the bottom strip (a spacer, plus the column's gap). */
+private val AFTER_STRIP = 2.dp
 
 /** Height taken on the left by everything except the board. */
-private fun leftReserved(lines: Int) = PADDING * 2 + ROW_HEIGHT * 2 + engineHeight(lines) + GAP * 3
+private fun leftReserved(lines: Int) =
+    PADDING * 2 + ROW_HEIGHT * 2 + (STRIP + STRIP_GAP) * 2 + AFTER_STRIP + engineHeight(lines) + GAP * 4
 private val RIGHT_MIN = 320.dp
 private val COMPACT = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
 /** Room on the right for a scroll bar. */
@@ -150,6 +170,7 @@ fun AnalysisScreen(state: AnalysisState, modifier: Modifier = Modifier) {
     }
 
     if (state.promotionChoices.isNotEmpty()) PromotionDialog(state)
+    ProfileHost(state)
     state.notice?.let { message ->
         AlertDialog(
             onDismissRequest = { state.notice = null },
@@ -167,17 +188,29 @@ private fun BoardColumn(state: AnalysisState, boardSize: Dp, modifier: Modifier)
     val node = tree.current
     Column(modifier.padding(PADDING), verticalArrangement = Arrangement.spacedBy(GAP)) {
         TreeRow(state, Modifier.fillMaxWidth().height(ROW_HEIGHT))
+        // The board between its two player strips, each set off from the
+        // board by a small gap, as in Lichess's mobile app. Top: the side
+        // playing down the board.
+        Column(verticalArrangement = Arrangement.spacedBy(STRIP_GAP)) {
+        PlayerStrip(state, white = tree.flipped, Modifier.width(boardSize).height(STRIP))
         Board(
             position = node.position,
             flipped = tree.flipped,
             lastMove = node.move,
             selected = state.selected,
             targets = state.targets(),
-            dragEnabled = supportsDrag,
+            dragEnabled = supportsDrag && state.canMoveHere(),
             onPress = state::press,
             onRelease = state::release,
             modifier = Modifier.size(boardSize),
+            // Blue only where moves are real: a live game in play mode.
+            colors = if (state.inPlayMode) BoardColors.Play else BoardColors.Analysis,
         )
+        PlayerStrip(state, white = !tree.flipped, Modifier.width(boardSize).height(STRIP))
+        }
+        // A little more room after the bottom strip, so it is not crowded
+        // by the line below.
+        Spacer(Modifier.height(AFTER_STRIP))
         EngineLines(state, Modifier.fillMaxWidth().height(engineHeight(state.engineLines)))
         Controls(state, Modifier.fillMaxWidth().height(ROW_HEIGHT))
     }
@@ -192,6 +225,31 @@ private fun EngineLines(state: AnalysisState, modifier: Modifier) {
     val small = MaterialTheme.typography.bodySmall
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Column(modifier) {
+        // A live game: no engine, whatever is known about the position. A
+        // move made on the board waits here for confirmation.
+        if (state.isLive) {
+            val pending = state.pendingMove
+            val sending = state.sending?.takeIf { it.isMainLine && state.tree.end === it }
+            if (sending != null && state.inPlayMode) {
+                // As tall as the button rows, so the line below does not jump.
+                Row(Modifier.height(32.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Sending ${moveLabel(sending)}…", style = small, color = muted)
+                }
+            } else if (pending != null) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Your move: ${moveLabel(pending)}", Modifier.weight(1f), style = small)
+                    OutlinedButton(onClick = state::cancelMove, modifier = LIVE_BUTTON, contentPadding = COMPACT) { Text("Cancel") }
+                    Button(onClick = state::confirmMove, enabled = state.canPlay(), modifier = LIVE_BUTTON, contentPadding = COMPACT) {
+                        Text("Confirm")
+                    }
+                }
+            } else {
+                LivePlay(state, small, muted)
+            }
+            // Below, only when not connected: what the connection is doing.
+            ConnectionLine(state, small, muted)
+            return@Column
+        }
         val over = when (position.status) {
             Status.CHECKMATE -> if (position.sideToMove == Color.WHITE) "Checkmate: Black wins." else "Checkmate: White wins."
             Status.STALEMATE -> "Stalemate: draw."
@@ -232,6 +290,118 @@ private fun EngineLines(state: AnalysisState, modifier: Modifier) {
     }
 }
 
+/** "45s" under a minute, "1:30" above. */
+internal fun countdown(millis: Long): String {
+    val s = (millis + 999) / 1000
+    return if (s < 60) "${s}s" else "${s / 60}:${(s % 60).toString().padStart(2, '0')}"
+}
+
+/**
+ * The live game's connection, on its own line under the mode line or the
+ * waiting move; nothing while Live. As Gmail does: a countdown to the next
+ * try, and Try now.
+ */
+@Composable
+private fun ConnectionLine(state: AnalysisState, small: TextStyle, muted: androidx.compose.ui.graphics.Color) {
+    val sync = state.liveSync() ?: return
+    if (sync == LiveSync.Live || state.liveState()?.isOver == true) return
+    val service = state.correspondence
+    val retryAt = service?.retryAt
+    var tick by remember { mutableStateOf(0) }
+    LaunchedEffect(retryAt) {
+        while (retryAt != null) {
+            delay(1000)
+            tick++
+        }
+    }
+    tick
+    val retryIn = service?.retryInMillis()
+    // One text line, Try now a link in it (as Gmail has it): no button row.
+    Row(Modifier.height(ENGINE_LINE), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val text = if (retryIn != null) "Not connected to Lichess, retrying in ${countdown(retryIn)}" else "Connecting to Lichess…"
+        Text(text, style = small, color = muted)
+        if (retryIn != null) {
+            Text(
+                "Try now",
+                Modifier.clickable { service.tryNow() },
+                style = small,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+}
+
+/**
+ * The live game's actions, where the engine lines would be. The opponent's
+ * draw offer replaces everything else: the offer, Decline and Accept
+ * (making your move also declines it). Otherwise Offer draw ("Draw
+ * offered" while Lichess shows it) and Resign, both confirmed on this
+ * line as a move is; then "Offering a draw…" or "Resigning…" until
+ * Lichess answers.
+ */
+@Composable
+private fun LivePlay(state: AnalysisState, small: TextStyle, muted: androidx.compose.ui.graphics.Color) {
+    val live = state.tree.live ?: return
+    val liveState = state.liveState()
+    // Nothing is sent unless the stream is live and the board in step with it.
+    val canPlay = state.canPlay()
+    val asking = state.asking?.takeIf { it.gameId == live.gameId }
+    val sending = state.sendingAction?.takeIf { it.gameId == live.gameId }
+    // As tall as a row of buttons, so the connection line below never jumps.
+    Row(Modifier.height(32.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        when {
+            // Over: no status line; in a moment the game becomes a finished
+            // one and the Stockfish lines take this place.
+            liveState?.isOver == true -> Unit
+            sending != null -> Text(sending.action.sending, style = small, color = muted)
+            // Offer draw and Resign wait for Confirm, as a move does.
+            asking != null -> {
+                Text(asking.action.asking, Modifier.weight(1f), style = small)
+                OutlinedButton(onClick = state::cancelAction, modifier = LIVE_BUTTON, contentPadding = COMPACT) { Text("Cancel") }
+                Button(onClick = state::confirmAction, enabled = canPlay, modifier = LIVE_BUTTON, contentPadding = COMPACT) {
+                    Text("Confirm")
+                }
+            }
+            // Accept and Decline need no Confirm.
+            state.opponentOffersDraw() -> {
+                Text("Your opponent offers a draw.", Modifier.weight(1f), style = small)
+                OutlinedButton(
+                    onClick = { state.answerDraw(false) },
+                    enabled = canPlay,
+                    modifier = LIVE_BUTTON,
+                    contentPadding = COMPACT,
+                ) { Text("Decline") }
+                Button(
+                    onClick = { state.answerDraw(true) },
+                    enabled = canPlay,
+                    modifier = LIVE_BUTTON,
+                    contentPadding = COMPACT,
+                ) { Text("Accept") }
+            }
+            else -> {
+                Text("Ongoing Lichess correspondence game", Modifier.weight(1f), style = small, color = muted)
+                // Offered as Lichess has it: never assumed from a click.
+                val offered = state.iOfferDraw()
+                OutlinedButton(
+                    onClick = { state.ask(AnalysisState.PlayAction.OFFER_DRAW) },
+                    enabled = !offered && canPlay,
+                    modifier = LIVE_BUTTON,
+                    contentPadding = COMPACT,
+                ) { Text(if (offered) "Draw offered" else "Offer draw") }
+                OutlinedButton(
+                    onClick = { state.ask(AnalysisState.PlayAction.RESIGN) },
+                    enabled = canPlay,
+                    modifier = LIVE_BUTTON,
+                    contentPadding = COMPACT,
+                ) {
+                    Text("Resign")
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun TreeRow(state: AnalysisState, modifier: Modifier) {
     // The trees are plain objects: reading revision is what redraws this
@@ -242,11 +412,27 @@ private fun TreeRow(state: AnalysisState, modifier: Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) {
             TextButton(onClick = { expanded = true }, contentPadding = COMPACT) {
-                Text("${trees.label(trees.currentIndex)}  ▾", maxLines = 1)
-                CircledCount(trees.list.size, Modifier.padding(start = 8.dp))
+                // No tree count here (developer: it was ambiguous next to a
+                // live game); reaching the limit is said when it happens.
+                // A long name ends in "…" (cut at a word, it left a dangling
+                // comma); the ▾ stays visible.
+                Text(
+                    trees.label(trees.currentIndex),
+                    Modifier.weight(1f, fill = false),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    softWrap = false,
+                )
+                Text("  ▾", maxLines = 1)
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                trees.menuOrder().forEach { i ->
+                val order = trees.menuOrder()
+                order.forEachIndexed { at, i ->
+                    // A rule between sections: the live game, analyses,
+                    // finished games (developer, 2026-12-01).
+                    if (at > 0 && trees.menuSection(order[at - 1]) != trees.menuSection(i)) {
+                        HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                    }
                     DropdownMenuItem(
                         text = {
                             Text(
@@ -270,14 +456,21 @@ private fun TreeRow(state: AnalysisState, modifier: Modifier) {
         if (confirmClose) {
             AlertDialog(
                 onDismissRequest = { confirmClose = false },
-                title = { Text("Close this tree?") },
+                title = { Text("Close this board?") },
                 text = {
                     // Numbers run without gaps, so later trees of the same
                     // kind are renamed; said here, or the renamed tree on
                     // the board would look as if nothing was closed.
                     val renames = trees.renamesOnClose(trees.currentIndex)
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("\"${trees.label(trees.currentIndex)}\" and all its variations will be closed.")
+                        // A live game has no variations.
+                        Text(
+                            if (state.isLive) {
+                                "\"${trees.label(trees.currentIndex)}\" will be closed."
+                            } else {
+                                "\"${trees.label(trees.currentIndex)}\" and all its variations will be closed."
+                            },
+                        )
                         if (renames.isNotEmpty()) {
                             Text("Renamed: " + renames.joinToString(", ") { (now, then) -> "$now becomes $then" } + ".")
                         }
@@ -296,21 +489,32 @@ private fun TreeRow(state: AnalysisState, modifier: Modifier) {
     }
 }
 
-/** The app menu (⋮): Paste PGN or FEN, Settings, About. More items enter only once each is designed. */
+/** The app menu (⋮): Paste PGN or FEN, Find player, Settings, About. More items enter only once each is designed. */
 @Composable
 private fun AppMenu(state: AnalysisState) {
     var open by remember { mutableStateOf(false) }
     var about by remember { mutableStateOf(false) }
     var paste by remember { mutableStateOf(false) }
+    var find by remember { mutableStateOf(false) }
     Box {
         TextButton(onClick = { open = true }, contentPadding = COMPACT) { DotsIcon() }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             DropdownMenuItem(
                 text = { Text("Paste PGN or FEN") },
                 leadingIcon = { PasteIcon() },
+                enabled = !state.isLive,
                 onClick = {
                     open = false
                     if (state.canPaste()) paste = true
+                },
+            )
+            // Allowed in a live game too: a profile is no help with it.
+            DropdownMenuItem(
+                text = { Text("Find player") },
+                leadingIcon = { MagnifierIcon() },
+                onClick = {
+                    open = false
+                    find = true
                 },
             )
             DropdownMenuItem(
@@ -333,6 +537,20 @@ private fun AppMenu(state: AnalysisState) {
     }
     if (about) AboutDialog(onClose = { about = false })
     if (paste) PasteDialog(onOpen = state::paste, onClose = { paste = false })
+    if (find) FindPlayerDialog(state, onClose = { find = false })
+}
+
+/** "Find player": a magnifying glass (a ring and a handle). Same size,
+ * stroke and color as [GearIcon]. */
+@Composable
+private fun MagnifierIcon() {
+    val color = LocalContentColor.current
+    Canvas(Modifier.size(16.dp)) {
+        val w = size.width
+        val stroke = 2.dp.toPx()
+        drawCircle(color, radius = w * 0.3f, center = Offset(w * 0.42f, w * 0.42f), style = Stroke(stroke))
+        drawLine(color, Offset(w * 0.64f, w * 0.64f), Offset(w * 0.92f, w * 0.92f), stroke * 1.3f, StrokeCap.Round)
+    }
 }
 
 /** A text area for a FEN or a PGN, focused on open. Open reads it: on
@@ -454,19 +672,23 @@ private fun Controls(state: AnalysisState, modifier: Modifier) {
     // Redraw on every change: which buttons are enabled depends on the move.
     state.revision
     val node = state.tree.current
+    // A live game: flip and stepping through the moves only.
+    val live = state.isLive
     // Two equal halves around the depth square, so it stays in the middle
     // whatever the number of buttons on each side.
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+            // No review while a live game runs.
             TextButton(
                 onClick = { state.notice = "Game review is not implemented yet." },
+                enabled = !live,
                 contentPadding = COMPACT,
             ) { ReviewIcon() }
             TextButton(onClick = state::flip, contentPadding = COMPACT) { Text("⇅") }
             TextButton(onClick = state::first, enabled = node.parent != null, contentPadding = COMPACT) { Text("|<") }
             TextButton(onClick = state::back, enabled = node.parent != null, contentPadding = COMPACT) { Text("<") }
         }
-        DepthBox(state.resultFor(node.position.fen)?.depth, state.enginePaused, onClick = state::toggleEnginePause)
+        DepthBox(state.resultFor(node.position.fen)?.depth, state.enginePaused, enabled = !live, onClick = state::toggleEnginePause)
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = state::forward, enabled = node.children.isNotEmpty(), contentPadding = COMPACT) { Text(">") }
             TextButton(onClick = state::last, enabled = node.children.isNotEmpty(), contentPadding = COMPACT) { Text(">|") }
@@ -505,6 +727,7 @@ private fun Controls(state: AnalysisState, modifier: Modifier) {
                     copyToClipboard(fen)
                     copied = true
                 },
+                enabled = !live,
                 contentPadding = COMPACT,
             ) { if (copied) CheckIcon() else CopyIcon() }
         }
@@ -603,20 +826,20 @@ private fun GearIcon() {
     }
 }
 
-/** How many trees are open, as a number in a filled circle (a badge),
- * drawn rather than a Unicode circled digit, which depends on the font. */
+/** A number in a filled circle (a badge), drawn rather than a Unicode
+ * circled digit, which depends on the font. Ongoing's games on your turn. */
 @Composable
-private fun CircledCount(count: Int, modifier: Modifier = Modifier) {
+internal fun CircledCount(count: Int, modifier: Modifier = Modifier) {
     Box(
         modifier
             .size(20.dp)
-            .background(LocalContentColor.current, CircleShape),
+            .background(MaterialTheme.colorScheme.primary, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             count.toString(),
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.surface,
+            color = MaterialTheme.colorScheme.onPrimary,
         )
     }
 }
@@ -625,14 +848,14 @@ private fun CircledCount(count: Int, modifier: Modifier = Modifier) {
  * without analysis); a click pauses or resumes the engine, as in Lichess's
  * mobile app. Paused, it shows a pause mark instead of the depth. */
 @Composable
-private fun DepthBox(depth: Int?, paused: Boolean, onClick: () -> Unit) {
+private fun DepthBox(depth: Int?, paused: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(4.dp)
     Box(
         Modifier
             .size(30.dp)
             .clip(shape)
-            .border(1.dp, MaterialTheme.colorScheme.outline, shape)
-            .clickable(onClick = onClick),
+            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = if (enabled) 1f else 0.38f), shape)
+            .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         if (paused) {
@@ -691,7 +914,7 @@ private fun moveLabel(node: Node): String {
 
 /** In display order; Explain stays last as tabs are added. */
 private enum class AnalysisTab(val title: String) {
-    Pgn("PGN"), Explorer("Explorer"), AllGames("All Games"), Explain("Explain"),
+    Pgn("PGN"), Explorer("Explorer"), AllGames("All Games"), Ongoing("Ongoing"), Explain("Explain"),
 }
 
 /** The right side: tabs at full height. [scope] belongs to the whole
@@ -713,6 +936,7 @@ private fun RightSide(state: AnalysisState, scope: CoroutineScope, modifier: Mod
             AnalysisTab.Explain -> ExplainPane(state, scope, content)
             AnalysisTab.Explorer -> ExplorerTab(state, content)
             AnalysisTab.AllGames -> AllGamesTab(state, content)
+            AnalysisTab.Ongoing -> OngoingTab(state, content)
         }
     }
 }
@@ -730,12 +954,23 @@ private fun PgnText(state: AnalysisState, modifier: Modifier) {
         // next to it, at the Android milestone.
         val pgn = Pgn.write(tree)
         var copied by remember(pgn) { mutableStateOf(false) }
-        Row(Modifier.fillMaxWidth().padding(end = SCROLLBAR_GAP), horizontalArrangement = Arrangement.End) {
+        Row(Modifier.fillMaxWidth().padding(end = SCROLLBAR_GAP), verticalAlignment = Alignment.CenterVertically) {
+            // The opening of the board's position, as in the Explorer; its
+            // name is no help in a live game, so it shows there too.
+            Text(
+                state.openingName()?.let { (eco, name) -> "$eco $name" }.orEmpty(),
+                Modifier.weight(1f).padding(start = PADDING),
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             TextButton(
                 onClick = {
                     copyToClipboard(pgn)
                     copied = true
                 },
+                // Never in a live game: one click from an outside engine.
+                enabled = !state.isLive,
                 contentPadding = COMPACT,
             ) { if (copied) CheckIcon() else CopyIcon() }
         }
@@ -850,7 +1085,10 @@ private fun ExplainPane(state: AnalysisState, scope: CoroutineScope, modifier: M
             )
             when {
                 running != null -> OutlinedButton(onClick = state::stopExplain) { Text("Stop") }
-                answer == null -> Button(onClick = { state.explain(scope) }) { Text("Explain this position") }
+                // canExplainHere is false in a live game.
+                answer == null -> Button(onClick = { state.explain(scope) }, enabled = state.canExplainHere()) {
+                    Text("Explain this position")
+                }
                 else -> Button(onClick = { state.explain(scope) }, enabled = state.canExplainHere()) {
                     Text("Explain again")
                 }

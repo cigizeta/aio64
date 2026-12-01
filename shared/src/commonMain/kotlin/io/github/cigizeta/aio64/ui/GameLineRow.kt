@@ -23,9 +23,18 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.ui.text.withLink
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.unit.dp
 import io.github.cigizeta.aio64.games.GameLine
 import io.github.cigizeta.aio64.games.Outcome
+import io.github.cigizeta.aio64.settings.Site
 
 private val WON = Color(0xFF43A047)
 private val LOST = Color(0xFFE53935)
@@ -39,17 +48,34 @@ private val DRAWN = Color(0xFF9E9E9E)
  * played. One line had no room for long names, ratings and the site
  * together. No result text: every listed game is yours, and the square
  * already says how it went.
+ *
+ * The row itself is not clickable: → on the right opens the game
+ * ([onOpen]), and each player's name, yours included, opens that
+ * player's profile ([onPlayer], on the game's site). Names show only a
+ * hand cursor on hover: no underline, no color change.
  */
 @Composable
-fun GameLineRow(line: GameLine, modifier: Modifier) {
+fun GameLineRow(
+    line: GameLine,
+    modifier: Modifier,
+    /** Drawn in the result square's place (an ongoing game has no result:
+     * Ongoing puts its "your turn" marker there). */
+    marker: (@Composable () -> Unit)? = null,
+    onOpen: (() -> Unit)? = null,
+    onPlayer: ((Site, String) -> Unit)? = null,
+) {
     val small = MaterialTheme.typography.bodySmall
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val text = LocalContentColor.current
+    val site = line.site
+    val open: ((String) -> Unit)? = if (onPlayer != null && site != null) { name -> onPlayer(site, name) } else null
     Column(modifier) {
         Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(24.dp)) {
+                marker?.invoke()
                 // A draw is hollow, so it differs from a win or loss by shape
                 // too, not by color alone.
-                line.mine?.let { outcome ->
+                if (marker == null) line.mine?.let { outcome ->
                     val shape = RoundedCornerShape(2.dp)
                     val square = Modifier.size(12.dp).clip(shape)
                     Box(
@@ -63,14 +89,26 @@ fun GameLineRow(line: GameLine, modifier: Modifier) {
             }
             Text(
                 buildAnnotatedString {
-                    player(line.white, line.whiteElo, line.whiteIsYou)
+                    player(line.white, line.whiteElo, line.whiteIsYou, open, text)
                     append("  -  ")
-                    player(line.black, line.blackElo, line.blackIsYou)
+                    player(line.black, line.blackElo, line.blackIsYou, open, text)
                 },
                 Modifier.weight(1f).padding(end = 8.dp),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            // On line 1, the game's line: a plain clickable character, so
+            // the line keeps its height (a button would make it taller).
+            if (onOpen != null) {
+                Text(
+                    "→",
+                    Modifier
+                        .clickable(onClick = onOpen)
+                        .pointerHoverIcon(PointerIcon.Hand)
+                        .padding(horizontal = 12.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
         }
         // Line 2, aligned under the names, past the square's column.
         Text(
@@ -85,7 +123,28 @@ fun GameLineRow(line: GameLine, modifier: Modifier) {
     }
 }
 
-private fun androidx.compose.ui.text.AnnotatedString.Builder.player(name: String, elo: Int?, you: Boolean) {
-    val text = name + (elo?.let { " ($it)" } ?: "")
-    if (you) withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(text) } else append(text)
+/** One player: the name and the rating, together a link to the profile
+ * when [open] is given (with no style of its own). */
+private fun androidx.compose.ui.text.AnnotatedString.Builder.player(
+    name: String,
+    elo: Int?,
+    you: Boolean,
+    open: ((String) -> Unit)?,
+    color: Color,
+) {
+    val style = if (you) SpanStyle(fontWeight = FontWeight.Bold) else SpanStyle()
+    // The rating belongs to the name: one link for both.
+    val shown = name + (elo?.let { " ($it)" } ?: "")
+    withStyle(style) {
+        if (open != null) {
+            // Explicit plain styles: the default link style is blue and
+            // underlined; a name looks like any text (the hand cursor is the
+            // only hint), in every state.
+            val plain = SpanStyle(color = color, textDecoration = TextDecoration.None)
+            val styles = TextLinkStyles(style = plain, focusedStyle = plain, hoveredStyle = plain, pressedStyle = plain)
+            withLink(LinkAnnotation.Clickable(name, styles) { open(name) }) { append(shown) }
+        } else {
+            append(shown)
+        }
+    }
 }

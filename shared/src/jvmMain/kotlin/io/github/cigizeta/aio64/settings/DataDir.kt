@@ -17,6 +17,18 @@ object DataDir {
     const val PROPERTY = "aio64.dataDir"
     const val INSTALLED_NAME = "io.github.cigizeta.aio64"
 
+    /** True in development (`run` passes the data folder), false installed. */
+    val isDevelopment: Boolean get() = !System.getProperty(PROPERTY).isNullOrBlank()
+
+    /**
+     * A secret's name in the Windows Credential Manager, apart for each
+     * version like the data folder: "Aio64/LichessToken" installed,
+     * "Aio64-dev/LichessToken" in development. Shared, each version would
+     * see the other's token without its owner in its own settings and
+     * delete it at startup.
+     */
+    fun credential(name: String): String = (if (isDevelopment) "Aio64-dev/" else "Aio64/") + name
+
     val path: Path by lazy {
         val dir = System.getProperty(PROPERTY)?.takeIf { it.isNotBlank() }?.let { Paths.get(it) }
             ?: localAppData().resolve(INSTALLED_NAME)

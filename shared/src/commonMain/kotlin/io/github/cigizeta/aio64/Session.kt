@@ -1,6 +1,8 @@
 package io.github.cigizeta.aio64
 
+import io.github.cigizeta.aio64.chess.Color
 import io.github.cigizeta.aio64.chess.GameRef
+import io.github.cigizeta.aio64.chess.LiveGame
 import io.github.cigizeta.aio64.chess.GameTree
 import io.github.cigizeta.aio64.chess.Pgn
 import io.github.cigizeta.aio64.chess.PgnException
@@ -26,6 +28,10 @@ data class SavedTree(
     val refId: String? = null,
     /** "FEN" or "PGN" for a pasted tree (its name); absent otherwise. */
     val origin: String? = null,
+    /** A Lichess game still being played: its ID and your color ("white"
+     * or "black"); absent otherwise. */
+    val liveId: String? = null,
+    val liveColor: String? = null,
 )
 
 /** Window bounds in dp. */
@@ -38,20 +44,47 @@ data class SavedWindow(
     val maximized: Boolean = false,
 )
 
-fun Trees.toSaved(): List<SavedTree> = list.map { tree ->
-    val path = generateSequence(tree.current) { it.parent }
+/**
+ * The open trees as the session saves them. A live game is saved with its
+ * real moves only (the first [realMoves] of its main line; null: all of
+ * them): tries never are, and it comes back in play mode at its latest
+ * position.
+ */
+fun Trees.toSession(window: SavedWindow?, realMoves: (GameTree) -> Int? = { null }): Session =
+    Session(list.map { it.toSaved(realMoves) }, currentIndex, window)
+
+private fun GameTree.toSaved(realMoves: (GameTree) -> Int?): SavedTree {
+    val live = live
+    if (live != null) {
+        val moves = root.mainContinuation().drop(1).let { line -> realMoves(this)?.let { line.take(it) } ?: line }
+        val real = GameTree.fromUci(root.position.fen, moves.map { it.move!!.uci }, headers, ref, live)!!
+        return SavedTree(
+            Pgn.write(real), List(moves.size) { 0 }, flipped, ref?.site, ref?.id,
+            liveId = live.gameId, liveColor = live.myColor.name.lowercase(),
+        )
+    }
+    val path = generateSequence(current) { it.parent }
         .mapNotNull { node -> node.parent?.children?.indexOf(node) }
         .toList()
         .asReversed()
-    SavedTree(
-        Pgn.write(tree), path, tree.flipped, tree.ref?.site, tree.ref?.id,
-        tree.origin.takeIf { it != GameTree.Origin.NEW }?.name,
+    return SavedTree(
+        Pgn.write(this), path, flipped, ref?.site, ref?.id,
+        origin.takeIf { it != GameTree.Origin.NEW }?.name,
     )
 }
 
-/** The saved trees, skipping any that no longer read; null when none do. */
-fun Session.restoreTrees(): Trees? {
-    val restored = trees.mapNotNull { saved ->
+/**
+ * The saved trees, skipping any that no longer read; null when none do.
+ * Live games come back live when [liveAllowed] (there is a Lichess token),
+ * and are dropped otherwise: their state could not be checked.
+ */
+fun Session.restoreTrees(liveAllowed: Boolean = true): Trees? {
+    // At most one live game: the current tree if live, else the first.
+    // (Older sessions could hold several.)
+    val liveKept = trees.getOrNull(currentTree)?.liveId?.let { currentTree }
+        ?: trees.indexOfFirst { it.liveId != null }
+    val kept = trees.indices.filter { trees[it].liveId == null || (liveAllowed && it == liveKept) }
+    val restored = kept.map { trees[it] }.mapNotNull { saved ->
         val ref = if (saved.refSite != null && saved.refId != null) GameRef(saved.refSite, saved.refId) else null
         val tree = try {
             Pgn.read(saved.pgn) { ref }.singleOrNull()?.tree
@@ -64,10 +97,18 @@ fun Session.restoreTrees(): Trees? {
         tree.flipped = saved.flipped
         // Older sessions, or an unknown value: a plain analysis.
         tree.origin = GameTree.Origin.entries.firstOrNull { it.name == saved.origin } ?: GameTree.Origin.NEW
+        if (saved.liveId != null) {
+            val color = Color.entries.firstOrNull { it.name.equals(saved.liveColor, ignoreCase = true) } ?: return@mapNotNull null
+            tree.live = LiveGame(saved.liveId, color)
+            tree.last()
+        }
         tree
-    }.take(Trees.MAX)
+    }.take(Trees.MAX + 1)
     if (restored.isEmpty()) return null
-    return Trees.of(restored, currentTree.coerceIn(0, restored.lastIndex))
+    // The current tree's place among the kept ones; a dropped current tree
+    // gives way to the nearest kept one before it.
+    val current = kept.indexOfLast { it <= currentTree }.coerceAtLeast(0)
+    return Trees.of(restored, current.coerceIn(0, restored.lastIndex))
 }
 
 /** Convenience for a fresh start. */

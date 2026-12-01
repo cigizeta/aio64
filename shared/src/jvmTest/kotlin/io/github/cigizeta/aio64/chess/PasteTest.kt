@@ -103,29 +103,51 @@ class PasteTest {
         trees.open(GameTree())
         trees.open(pasted(START_FEN))
         assertEquals(
-            listOf("Analysis 1", "FEN 1", "PGN 1", "PGN: Alice vs Bob, 1-0", "Analysis 2", "FEN 2"),
+            // In the menu's order: by kind, each kind as opened.
+            listOf("Analysis 1", "Analysis 2", "PGN 1", "PGN: Alice vs Bob, 1-0", "FEN 1", "FEN 2"),
             trees.list.indices.map { trees.label(it) },
         )
     }
 
     @Test
-    fun theMenuIsGroupedAndPlayedGamesAreMostRecentFirst() {
+    fun theMenuIsGroupedAndPlayedGamesAreMostRecentlyEndedFirst() {
         fun pasted(text: String) = assertIs<Paste.Result.Ok>(Paste.read(text)).tree
-        fun played(id: String, date: String, time: String) = GameTree(
-            headers = mapOf("White" to "W$id", "Black" to "B$id", "Result" to "*", "Date" to date, "UTCTime" to time),
+        fun played(id: String, start: String, end: String?, endTime: String = "12:00:00") = GameTree(
+            headers = buildMap {
+                put("White", "W$id"); put("Black", "B$id"); put("Result", "*")
+                put("Date", start); put("UTCTime", "08:00:00")
+                end?.let { put("EndDate", it); put("EndTime", endTime) }
+            },
             ref = GameRef("lichess", id),
         )
         val trees = Trees(GameTree())
-        trees.open(played("old", "2026.11.01", "10:00:00"))
+        // Started first but ended last: a long correspondence game.
+        trees.open(played("long", "2026.09.01", "2026.11.25"))
         trees.open(pasted(START_FEN))
-        trees.open(played("new", "2026.11.20", "09:00:00"))
+        trees.open(played("new", "2026.11.20", "2026.11.20", "09:00:00"))
         trees.open(pasted("1. e4 *"))
         trees.open(GameTree())
-        trees.open(played("later", "2026.11.20", "21:00:00"))
+        trees.open(played("later", "2026.11.20", "2026.11.20", "21:00:00"))
+        // Saved before the end was recorded: after the others.
+        trees.open(played("unknown", "2026.11.30", null))
+        // A live game, opened last, comes first.
+        trees.open(
+            GameTree(
+                headers = mapOf("White" to "Me", "Black" to "Bob"),
+                ref = GameRef("lichess", "live1"),
+                live = LiveGame("live1", Color.WHITE),
+            ),
+        )
         assertEquals(
-            listOf("Analysis 1", "Analysis 2", "PGN 1", "FEN 1", "Wlater vs Blater, *", "Wnew vs Bnew, *", "Wold vs Bold, *"),
+            listOf(
+                "Lichess: vs Bob",
+                "Analysis 1", "Analysis 2", "PGN 1", "FEN 1",
+                "Wlong vs Blong, *", "Wlater vs Blater, *", "Wnew vs Bnew, *", "Wunknown vs Bunknown, *",
+            ),
             trees.menuOrder().map { trees.label(it) },
         )
+        // Three sections, split by rules: the live game, analyses, finished games.
+        assertEquals(listOf(0, 1, 1, 1, 1, 2, 2, 2, 2), trees.menuOrder().map { trees.menuSection(it) })
     }
 
     @Test

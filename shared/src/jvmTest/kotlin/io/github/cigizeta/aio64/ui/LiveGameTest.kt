@@ -1,0 +1,466 @@
+package io.github.cigizeta.aio64.ui
+
+import io.github.cigizeta.aio64.chess.Color
+import io.github.cigizeta.aio64.chess.GameTree
+import io.github.cigizeta.aio64.chess.LiveGame
+import io.github.cigizeta.aio64.chess.Move
+import io.github.cigizeta.aio64.chess.START_FEN
+import io.github.cigizeta.aio64.chess.Trees
+import io.github.cigizeta.aio64.engine.InfoLine
+import io.github.cigizeta.aio64.games.GameRecord
+import io.github.cigizeta.aio64.lichess.GameFull
+import io.github.cigizeta.aio64.lichess.GameState
+import io.github.cigizeta.aio64.lichess.GameUpdate
+import io.github.cigizeta.aio64.lichess.OngoingGame
+import io.github.cigizeta.aio64.lichess.Player
+import io.github.cigizeta.aio64.lichess.LiveSync
+import io.github.cigizeta.aio64.settings.Site
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class LiveGameTest {
+    private fun ongoing(id: String = "g1", color: Color = Color.WHITE, fen: String = START_FEN) = OngoingGame(
+        gameId = id, myColor = color, opponent = Player("Bob", 1900), isMyTurn = true,
+        secondsLeft = 1000, fen = fen, lastMove = null, rated = true,
+    )
+
+    private fun move(state: AnalysisState, uci: String): Move =
+        assertNotNull(state.tree.current.position.legalMoves.firstOrNull { it.uci == uci }, uci)
+
+    /** Game g1's stream opens: its full state with [moves], then Live. */
+    private fun connect(state: AnalysisState, moves: List<String> = emptyList()) {
+        state.applyLive("g1", GameUpdate.Full(GameFull("g1", Player("Me", 1), Player("Bob", 1), true, null, gameState(moves))))
+        state.syncChanged("g1", LiveSync.Live)
+    }
+
+    @Test
+    fun nothingThatCouldHelpInALiveGame() {
+        val state = AnalysisState(Trees(GameTree()))
+        state.openLive(ongoing(), me = "Me")
+        assertTrue(state.isLive)
+        assertEquals("Lichess: vs Bob (1900)", state.trees.label(state.trees.currentIndex))
+
+        // Engine lines known for the same position (from an analysis) stay hidden.
+        state.onEngineLines(START_FEN, listOf(InfoLine(multipv = 1, depth = 30, cp = 20, mate = null, pv = listOf("e2e4"))))
+        assertNull(state.resultFor(START_FEN))
+        assertFalse(state.canExplainHere())
+        assertFalse(state.canDeleteHere())
+        assertFalse(state.canPaste())
+        assertEquals("Not during a live game.", state.paste(START_FEN))
+        assertEquals(2, state.trees.list.size, "nothing was pasted")
+        state.toggleEnginePause()
+        assertFalse(state.enginePaused, "the depth square does nothing")
+
+        // Back in the analysis tree (below the live game), everything works again.
+        state.selectTree(1)
+        assertFalse(state.isLive)
+        assertTrue(state.canExplainHere())
+        assertTrue(state.canPaste())
+    }
+
+    @Test
+    fun onlyMyMovesOnMyTurnAtTheEnd() {
+        val state = AnalysisState(Trees(GameTree()))
+        val sent = mutableListOf<String>()
+        state.onLiveMove = { live, m -> sent += "${live.gameId} ${m.uci}" }
+        state.openLive(ongoing(color = Color.WHITE), me = "Me")
+        assertFalse(state.canMoveHere(), "not before the stream is live")
+        connect(state)
+        assertTrue(state.canMoveHere())
+
+        state.play(move(state, "e2e4"))
+        // Shown, not sent: every move in a live game is confirmed first.
+        assertTrue(sent.isEmpty())
+        assertEquals("e4", state.pendingMove?.san)
+        state.confirmMove()
+        assertEquals(listOf("g1 e2e4"), sent)
+        assertNull(state.pendingMove)
+        // Now Black (the opponent) is to move: the board takes nothing.
+        assertFalse(state.canMoveHere())
+        state.press(52) // e7 is square 52 (a1 = 0): a black pawn
+        assertNull(state.selected)
+
+        // Stepping back is allowed, but no variation can be played there.
+        state.back()
+        assertFalse(state.canMoveHere())
+        state.play(move(state, "d2d4"))
+        assertEquals(listOf("g1 e2e4"), sent)
+        assertEquals(1, state.tree.root.children.size)
+    }
+
+    @Test
+    fun aMoveWaitingForConfirmationCanBeTakenBack() {
+        val state = AnalysisState(Trees(GameTree()))
+        val sent = mutableListOf<String>()
+        state.onLiveMove = { _, m -> sent += m.uci }
+        state.openLive(ongoing(), me = "Me")
+        connect(state)
+
+        state.play(move(state, "e2e4"))
+        assertFalse(state.canMoveHere(), "one move at a time")
+        state.cancelMove()
+        assertNull(state.pendingMove)
+        assertEquals(0, state.tree.end.ply)
+        assertTrue(state.canMoveHere())
+
+        // Another move instead; leaving the tree takes it back unsent.
+        state.play(move(state, "d2d4"))
+        state.selectTree(1)
+        assertNull(state.pendingMove)
+        assertEquals(0, state.trees.list[0].end.ply)
+        assertTrue(sent.isEmpty())
+    }
+
+    @Test
+    fun atMostOneLiveGameAndNotCounted() {
+        val state = AnalysisState(Trees(GameTree()))
+        state.openLive(ongoing("g1"), me = "Me")
+        // The live game goes first, as in the menu.
+        assertEquals(0, state.trees.currentIndex)
+        state.selectTree(1)
+        // Another game takes the live game's place, and becomes current.
+        state.openLive(ongoing("g2").copy(opponent = Player("Carl", 1800)), me = "Me")
+        assertEquals(2, state.trees.list.size)
+        assertEquals(0, state.trees.currentIndex)
+        assertEquals("g2", state.tree.live?.gameId)
+        assertEquals(-1, state.trees.liveIndex("g1"))
+
+        // Ten analyses besides the live game: the limit ignores it.
+        repeat(9) { state.open(GameTree()) }
+        assertEquals(11, state.trees.list.size)
+        assertEquals(10, state.trees.list.count { !it.isLive })
+        state.open(GameTree())
+        assertEquals(Trees.FULL_MESSAGE, state.notice)
+    }
+
+    @Test
+    fun blackIsFlippedAndWaits() {
+        val state = AnalysisState(Trees(GameTree()))
+        state.openLive(ongoing(color = Color.BLACK), me = "Me")
+        assertTrue(state.tree.flipped)
+        assertFalse(state.canMoveHere(), "White to move")
+        assertEquals("Me", state.tree.headers["Black"])
+    }
+
+    @Test
+    fun openingTwiceSelectsTheSameTree() {
+        val state = AnalysisState(Trees(GameTree()))
+        state.openLive(ongoing(), me = "Me")
+        state.selectTree(1)
+        state.openLive(ongoing(), me = "Me")
+        assertEquals(2, state.trees.list.size)
+        assertEquals(0, state.trees.currentIndex)
+    }
+
+    @Test
+    fun theEndMakesItAnOrdinaryPlayedGame() {
+        val state = AnalysisState(Trees(GameTree()))
+        state.openLive(ongoing(), me = "Me")
+        connect(state)
+        state.play(move(state, "e2e4"))
+        state.confirmMove()
+        val record = GameRecord(
+            site = Site.Lichess, siteId = "g1", white = "Me", black = "Bob", whiteRating = 1800, blackRating = 1900,
+            result = "1-0", termination = "resignation", timeControl = "3d", rated = true,
+            startedAt = 1_000, endedAt = 2_000, initialFen = null, moves = listOf("e2e4", "e7e5", "g1f3"),
+        )
+        state.liveEnded(record)
+        assertFalse(state.isLive)
+        assertTrue(state.tree.isPlayedGame)
+        assertEquals("1-0", state.tree.headers["Result"])
+        assertNotNull(state.tree.headers["EndDate"])
+        assertEquals(listOf("e2e4", "e7e5", "g1f3"), state.tree.end.path().map { it.move!!.uci })
+        // The board was at the end: it follows to the new end.
+        assertTrue(state.tree.current === state.tree.end)
+        assertTrue(state.canExplainHere())
+        assertTrue(state.canPaste())
+    }
+
+    @Test
+    fun aTreeOpenedMidGameIsRebuiltFromTheWholeGame() {
+        val afterE4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"
+        val state = AnalysisState(Trees(GameTree()))
+        state.openLive(ongoing(color = Color.BLACK, fen = afterE4), me = "Me")
+        val record = GameRecord(
+            site = Site.Lichess, siteId = "g1", white = "Bob", black = "Me", whiteRating = 1900, blackRating = 1800,
+            result = "0-1", termination = "resignation", timeControl = "3d", rated = true,
+            startedAt = 1_000, endedAt = 2_000, initialFen = null, moves = listOf("e2e4", "e7e5"),
+        )
+        state.liveEnded(record)
+        assertFalse(state.isLive)
+        assertEquals(START_FEN, state.tree.root.position.fen)
+        assertEquals(2, state.tree.end.ply)
+        assertTrue(state.tree.flipped)
+    }
+
+    private fun gameState(moves: List<String>, wdraw: Boolean = false, bdraw: Boolean = false) = GameState(
+        moves = moves, whiteMillis = 1000, blackMillis = 1000, status = "started", winner = null,
+        whiteOffersDraw = wdraw, blackOffersDraw = bdraw,
+    )
+
+    @Test
+    fun theStreamBringsTheMovesAndTheDrawOffers() {
+        val afterE4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"
+        val state = AnalysisState(Trees(GameTree()))
+        // Opened from the listed position: the moves are not known yet.
+        state.openLive(ongoing(color = Color.WHITE, fen = afterE4), me = "Me")
+
+        val full = GameFull(
+            gameId = "g1", white = Player("Me", 1800), black = Player("Bob", 1910), rated = true,
+            initialFen = null, state = gameState(listOf("e2e4", "e7e5")),
+        )
+        state.applyLive("g1", GameUpdate.Full(full))
+        state.syncChanged("g1", LiveSync.Live)
+        assertEquals(START_FEN, state.tree.root.position.fen, "rebuilt from the game's start")
+        assertEquals(listOf("e2e4", "e7e5"), state.tree.end.path().map { it.move!!.uci })
+        assertTrue(state.tree.current === state.tree.end)
+        assertTrue(state.isLive)
+        assertEquals("1910", state.tree.headers["BlackElo"])
+        assertTrue(state.canMoveHere())
+
+        // The opponent offers a draw; then plays on instead.
+        state.applyLive("g1", GameUpdate.State(gameState(listOf("e2e4", "e7e5"), bdraw = true)))
+        assertTrue(state.opponentOffersDraw())
+        assertFalse(state.iOfferDraw())
+        state.applyLive("g1", GameUpdate.State(gameState(listOf("e2e4", "e7e5", "g1f3", "b8c6"))))
+        assertFalse(state.opponentOffersDraw())
+        assertEquals(4, state.tree.end.ply)
+    }
+
+    @Test
+    fun aMoveLichessRefusesLeavesTheBoard() {
+        val state = AnalysisState(Trees(GameTree()))
+        state.openLive(ongoing(), me = "Me")
+        connect(state)
+        val e4 = move(state, "e2e4")
+        state.play(e4)
+        state.confirmMove()
+        state.moveRefused("g1", e4, "not your turn")
+        assertEquals(0, state.tree.end.ply)
+        assertEquals("Move not sent: not your turn", state.notice)
+    }
+
+    @Test
+    fun aLiveGameIsOnlyPlayedNeverAnalysed() {
+        val state = AnalysisState(Trees(GameTree()))
+        state.openLive(ongoing(color = Color.BLACK), me = "Me")
+        state.applyLive("g1", GameUpdate.Full(GameFull("g1", Player("Bob", 1), Player("Me", 1), true, null, gameState(emptyList()))))
+        state.syncChanged("g1", LiveSync.Live)
+        assertTrue(state.inPlayMode, "always: the board is blue")
+
+        // White to move: no piece moves, not even to try a line.
+        assertFalse(state.canMoveHere())
+        state.press(12) // e2 (a1 = 0): a white pawn
+        assertNull(state.selected)
+
+        // The opponent plays e4: seen at once, and it is my turn.
+        state.applyLive("g1", GameUpdate.State(gameState(listOf("e2e4"))))
+        assertEquals(listOf("e2e4"), state.tree.root.children.map { it.move!!.uci })
+        assertTrue(state.tree.current === state.tree.end)
+        assertTrue(state.canMoveHere())
+        // A real move is never deleted; stepping back allows no variation.
+        assertFalse(state.canDeleteHere())
+        state.back()
+        assertFalse(state.canMoveHere())
+    }
+
+    @Test
+    fun nothingIsSentUnlessLiveAndInStep() {
+        val state = AnalysisState(Trees(GameTree()))
+        val sent = mutableListOf<String>()
+        state.onLiveMove = { _, m -> sent += m.uci }
+        state.openLive(ongoing(), me = "Me")
+        connect(state)
+        assertEquals(LiveSync.Live, state.liveSync())
+
+        // The connection drops with a move waiting: it stays, unconfirmable.
+        state.play(move(state, "e2e4"))
+        state.syncChanged("g1", LiveSync.Disconnected)
+        assertEquals("e4", state.pendingMove?.san)
+        assertFalse(state.canPlay())
+        state.confirmMove()
+        assertTrue(sent.isEmpty())
+        assertNull(state.pendingMove, "a Confirm slipping through takes it back")
+
+        // The same, then back with the game unchanged: the move stays, and goes.
+        state.notice = null
+        connect(state)
+        state.play(move(state, "e2e4"))
+        state.syncChanged("g1", LiveSync.Disconnected)
+        connect(state)
+        assertEquals("e4", state.pendingMove?.san)
+        assertNull(state.notice)
+        state.confirmMove()
+        assertEquals(listOf("e2e4"), sent)
+        // Sent, not yet echoed by the stream: nothing more may go.
+        assertFalse(state.canPlay())
+        state.applyLive("g1", GameUpdate.State(gameState(listOf("e2e4"))))
+        state.applyLive("g1", GameUpdate.State(gameState(listOf("e2e4", "e7e5"))))
+        assertTrue(state.canPlay())
+        assertTrue(state.canMoveHere())
+    }
+
+    @Test
+    fun aGameChangedElsewhereTakesTheWaitingMoveBackAndSaysSo() {
+        val state = AnalysisState(Trees(GameTree()))
+        state.openLive(ongoing(), me = "Me")
+        connect(state)
+        state.play(move(state, "e2e4"))
+        state.syncChanged("g1", LiveSync.Disconnected)
+        // Meanwhile d4 was played from another device.
+        connect(state, listOf("d2d4"))
+        assertNull(state.pendingMove)
+        assertEquals(listOf("d2d4"), state.tree.end.path().map { it.move!!.uci })
+        assertEquals("Your move e4 was taken back: the game changed on Lichess.", state.notice)
+    }
+
+    @Test
+    fun aMoveSentWithoutAConnectionWaitsAgainWithoutAMessage() {
+        val state = AnalysisState(Trees(GameTree()))
+        val sent = mutableListOf<String>()
+        state.onLiveMove = { _, m -> sent += m.uci }
+        state.openLive(ongoing(), me = "Me")
+        connect(state)
+        state.play(move(state, "e2e4"))
+        state.confirmMove()
+        assertEquals("e4", state.sending?.san)
+        assertNull(state.pendingMove)
+
+        // No answer: back to waiting for confirmation, no message.
+        state.moveNotSent("g1")
+        assertNull(state.sending)
+        assertEquals("e4", state.pendingMove?.san)
+        assertNull(state.notice)
+        state.syncChanged("g1", LiveSync.Disconnected)
+
+        // Back, unchanged: confirmed again, and this time it goes.
+        connect(state)
+        state.confirmMove()
+        assertEquals(listOf("e2e4", "e2e4"), sent)
+        state.moveSent("g1")
+        assertNull(state.sending)
+    }
+
+    @Test
+    fun aSendThatTimedOutButArrivedComesBackAsARealMove() {
+        val state = AnalysisState(Trees(GameTree()))
+        state.openLive(ongoing(), me = "Me")
+        connect(state)
+        state.play(move(state, "e2e4"))
+        state.confirmMove()
+        state.moveNotSent("g1")
+        state.syncChanged("g1", LiveSync.Disconnected)
+        // Lichess had it after all.
+        connect(state, listOf("e2e4"))
+        assertNull(state.pendingMove)
+        assertNull(state.notice, "nothing was taken back")
+        assertEquals(listOf("e2e4"), state.tree.end.path().map { it.move!!.uci })
+    }
+
+    @Test
+    fun drawOffersAndResigningGoTheWayOfAMove() {
+        val state = AnalysisState(Trees(GameTree()))
+        val calls = mutableListOf<String>()
+        state.onDraw = { id, accept -> calls += "draw $id $accept" }
+        state.onResign = { id -> calls += "resign $id" }
+        state.openLive(ongoing(), me = "Me")
+        connect(state)
+
+        // Offer draw waits for Confirm; nothing moves on the board meanwhile.
+        state.ask(AnalysisState.PlayAction.OFFER_DRAW)
+        assertFalse(state.canMoveHere())
+        state.cancelAction()
+        assertTrue(calls.isEmpty())
+        state.ask(AnalysisState.PlayAction.OFFER_DRAW)
+        state.confirmAction()
+        assertEquals(listOf("draw g1 true"), calls)
+        assertEquals(AnalysisState.PlayAction.OFFER_DRAW, state.sendingAction?.action)
+        assertFalse(state.canPlay(), "one action at a time")
+
+        // No answer: waits for Confirm again, no message.
+        state.actionNotSent("g1")
+        assertEquals(AnalysisState.PlayAction.OFFER_DRAW, state.asking?.action)
+        assertNull(state.notice)
+
+        // Back: Lichess shows the offer (the send had reached it): silently done.
+        state.syncChanged("g1", LiveSync.Disconnected)
+        state.applyLive("g1", GameUpdate.Full(GameFull("g1", Player("Me", 1), Player("Bob", 1), true, null, gameState(emptyList(), wdraw = true))))
+        state.syncChanged("g1", LiveSync.Live)
+        assertNull(state.asking)
+        assertNull(state.notice)
+        assertTrue(state.iOfferDraw())
+
+        // Resign waiting, and the game changes elsewhere: taken back, said so.
+        state.ask(AnalysisState.PlayAction.RESIGN)
+        state.applyLive("g1", GameUpdate.State(gameState(listOf("e2e4"))))
+        assertNull(state.asking)
+        assertEquals("Your resignation was taken back: the game changed on Lichess.", state.notice)
+    }
+
+    @Test
+    fun acceptAndDeclineNeedNoConfirm() {
+        val state = AnalysisState(Trees(GameTree()))
+        val calls = mutableListOf<String>()
+        state.onDraw = { id, accept -> calls += "draw $id $accept" }
+        state.openLive(ongoing(), me = "Me")
+        state.applyLive("g1", GameUpdate.Full(GameFull("g1", Player("Me", 1), Player("Bob", 1), true, null, gameState(emptyList(), bdraw = true))))
+        state.syncChanged("g1", LiveSync.Live)
+        state.answerDraw(false)
+        assertEquals(listOf("draw g1 false"), calls)
+        assertEquals("Declining the draw…", state.sendingAction?.action?.sending)
+        // Offline: no message, and nothing waits; Decline is pressed again.
+        state.actionNotSent("g1")
+        assertNull(state.asking)
+        assertNull(state.sendingAction)
+        assertNull(state.notice)
+    }
+
+    @Test
+    fun theRetryCountdownReadsAtAGlance() {
+        assertEquals("5s", countdown(4_200))
+        assertEquals("59s", countdown(59_000))
+        assertEquals("1:30", countdown(90_000))
+        assertEquals("5:00", countdown(300_000))
+    }
+
+    @Test
+    fun timeLeftReadsAtAGlance() {
+        assertEquals("∞", timeLeft(null))
+        val minute = 60L
+        val hour = 60 * minute
+        val day = 24 * hour
+        // Days and hours from 36 hours, rounded down.
+        assertEquals("2 days 4 hours", timeLeft(2 * day + 4 * hour + 59 * minute))
+        assertEquals("2 days 23 hours", timeLeft(2 * day + 23 * hour + 40 * minute))
+        assertEquals("3 days", timeLeft(3 * day + 59 * minute))
+        assertEquals("1 day 12 hours", timeLeft(36 * hour))
+        // Hours and minutes below 36 hours, rounded down.
+        assertEquals("35 hours 59 minutes", timeLeft(36 * hour - 1))
+        assertEquals("5 hours", timeLeft(5 * hour + 59))
+        assertEquals("1 hour 30 minutes", timeLeft(90 * minute))
+        // Minutes below 90 minutes, rounded down; never "1 hour" alone.
+        assertEquals("89 minutes", timeLeft(90 * minute - 1))
+        assertEquals("60 minutes", timeLeft(hour))
+        assertEquals("1 minute", timeLeft(119))
+        assertEquals("less than a minute", timeLeft(59))
+        assertEquals("less than a minute", timeLeft(0))
+    }
+
+    @Test
+    fun extendingTheMainLine() {
+        val tree = GameTree(live = LiveGame("g", Color.WHITE))
+        assertTrue(tree.extendMainLine(listOf("e2e4")))
+        assertTrue(tree.current === tree.end)
+        assertTrue(tree.extendMainLine(listOf("e2e4", "e7e5")))
+        assertEquals(2, tree.end.ply)
+        // A different move, an illegal one, or fewer moves: nothing changes.
+        assertFalse(tree.extendMainLine(listOf("d2d4", "e7e5", "g1f3")))
+        assertFalse(tree.extendMainLine(listOf("e2e4", "e7e5", "e1e8")))
+        assertFalse(tree.extendMainLine(listOf("e2e4")))
+        assertEquals(2, tree.end.ply)
+    }
+}

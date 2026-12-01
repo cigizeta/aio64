@@ -36,6 +36,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.cigizeta.aio64.explain.ChatCompletions
@@ -44,6 +45,8 @@ import io.github.cigizeta.aio64.games.MAX_ACCOUNTS
 import io.github.cigizeta.aio64.games.MAX_GAMES_PER_ACCOUNT
 import io.github.cigizeta.aio64.games.label
 import io.github.cigizeta.aio64.games.title
+import io.github.cigizeta.aio64.lichess.LichessToken
+import io.github.cigizeta.aio64.lichess.REQUIRED_SCOPES
 import io.github.cigizeta.aio64.settings.Account
 import io.github.cigizeta.aio64.settings.EngineOptions
 import io.github.cigizeta.aio64.settings.Settings
@@ -53,7 +56,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class SettingsTab(val title: String) { Engine("Engine"), Explain("Explain"), Accounts("Accounts") }
+private enum class SettingsTab(val title: String) {
+    Engine("Engine"), Explain("Explain"), Accounts("Accounts"),
+    // Apart from Accounts: accounts are synced (public, read-only, up to
+    // 10, both sites); the token plays (one, private, Lichess only).
+    LichessToken("Lichess Token"),
+}
 
 /** Explain fields are applied this long after the last keystroke. */
 private const val APPLY_DELAY_MS = 600L
@@ -77,6 +85,13 @@ fun SettingsScreen(
     /** Null if the account exists on its site, else a message. Blocking. */
     checkAccount: (Account) -> String?,
     onAddAccount: (Account) -> Unit,
+    /** The Lichess account owning the one Lichess token, or null. */
+    tokenOwner: String?,
+    /** Checks a token with Lichess. Blocking. */
+    checkToken: (String) -> LichessToken.Check,
+    /** Stores a checked token for [owner]; null when done, else a message. */
+    onTokenAccepted: (token: String, owner: String) -> String?,
+    onRemoveToken: () -> Unit,
     onDeleteAccount: (Account) -> Unit,
     onBack: () -> Unit,
 ) {
@@ -92,6 +107,8 @@ fun SettingsScreen(
         var newUser by remember { mutableStateOf("") }
         var accountMessage by remember { mutableStateOf<String?>(null) }
         var toDelete by remember { mutableStateOf<Account?>(null) }
+        var newToken by remember { mutableStateOf("") }
+        var tokenMessage by remember { mutableStateOf<String?>(null) }
         var busy by remember { mutableStateOf(false) }
         val scope = rememberCoroutineScope()
 
@@ -227,8 +244,17 @@ fun SettingsScreen(
                                     // Each account once, with a red Delete (confirmed: it deletes
                                     // the account's games from this PC).
                                     accounts.forEach { account ->
+                                        val owner = account.site == Site.Lichess && account.username.equals(tokenOwner, ignoreCase = true)
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Text(account.label, Modifier.weight(1f))
+                                            if (owner) {
+                                                Text(
+                                                    "Lichess token",
+                                                    Modifier.padding(end = 12.dp),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = muted,
+                                                )
+                                            }
                                             OutlinedButton(onClick = { toDelete = account }) { Text("Delete", color = error) }
                                         }
                                     }
@@ -275,6 +301,60 @@ fun SettingsScreen(
                                     }
                                     accountMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = error) }
                                 }
+
+                                // The one Lichess token, for playing correspondence games.
+                                SettingsTab.LichessToken -> {
+                                    Text(
+                                        "A free personal token from lichess.org (Preferences, API access tokens), " +
+                                            "to play your Lichess correspondence games here. Not a key for a paid " +
+                                            "service: Aio64 never accepts one. One token only, owned by one of your " +
+                                            "Lichess accounts (added to Accounts if missing); deleting that account " +
+                                            "deletes the token. Scopes needed: " +
+                                            "${REQUIRED_SCOPES.sorted().joinToString(", ")}.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = muted,
+                                    )
+                                    if (tokenOwner != null) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text("Lichess user: $tokenOwner", Modifier.weight(1f))
+                                            OutlinedButton(onClick = {
+                                                onRemoveToken()
+                                                tokenMessage = null
+                                            }) { Text("Remove token", color = error) }
+                                        }
+                                    } else {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            OutlinedTextField(
+                                                value = newToken,
+                                                onValueChange = { newToken = it; tokenMessage = null },
+                                                label = { Text("Token") },
+                                                singleLine = true,
+                                                visualTransformation = PasswordVisualTransformation(),
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            OutlinedButton(
+                                                enabled = newToken.isNotBlank() && !busy,
+                                                onClick = {
+                                                    val token = newToken.trim()
+                                                    busy = true
+                                                    tokenMessage = "Checking..."
+                                                    scope.launch {
+                                                        val check = withContext(Dispatchers.IO) { checkToken(token) }
+                                                        busy = false
+                                                        tokenMessage = when (check) {
+                                                            is LichessToken.Check.Refused -> check.message
+                                                            is LichessToken.Check.Ok -> onTokenAccepted(token, check.owner)
+                                                        }
+                                                        if (tokenMessage == null) newToken = ""
+                                                    }
+                                                },
+                                            ) { Text("Set") }
+                                        }
+                                    }
+                                    tokenMessage?.let {
+                                        Text(it, style = MaterialTheme.typography.bodySmall, color = if (it == "Checking...") muted else error)
+                                    }
+                                }
                             }
                         }
                     }
@@ -286,9 +366,11 @@ fun SettingsScreen(
                     onDismissRequest = { toDelete = null },
                     title = { Text("Delete ${account.label}?") },
                     text = {
+                        val token = account.site == Site.Lichess && account.username.equals(tokenOwner, ignoreCase = true)
                         Text(
                             "Its games will be deleted from this PC. They stay on ${account.site.title}, " +
-                                "and a later Sync can download them again.",
+                                "and a later Sync can download them again." +
+                                if (token) " Its Lichess token is deleted too." else "",
                         )
                     },
                     confirmButton = {
