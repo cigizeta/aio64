@@ -32,13 +32,20 @@ mentes-desiderata.md (R10, phone notifications, waits for the phone).
 
 - **A fifth tab, Ongoing,** right after All Games: PGN, Explorer, All
   Games, Ongoing, Explain (Explain stays last).
+- **A sixth tab, Players** (developer, 2026-12-01: "try six tabs"; the
+  phone will need something else): search Lichess players and view
+  their profiles; challenges are sent from a profile. Right after
+  Ongoing: PGN, Explorer, All Games, Ongoing, Players, Explain.
+- **Ongoing content (developer, 2026-12-01):** the list of ongoing
+  games; open challenges and your open seeks, when there are any, are
+  shown above it.
 - **Rows:** the two-line game rows of All Games (game-rows-v1.md). The
   result square becomes a "your turn" marker, and each row shows the
   time left on your clock. Games where it is your turn come first.
 - **Seeks:** a "New seek" button in the Ongoing header opens a small
   dialog (days per move, rated or casual, color; standard chess only).
-  The pane shows a count of your open correspondence seeks, posted from
-  any device (for example "2 open seeks"). No Cancel.
+  Your open correspondence seeks, posted from any device, show as rows
+  above the games (this replaces the earlier count). No Cancel.
 - **Where the count comes from (checked 2026-12-01):** `GET
   /lobby/seeks`, the endpoint the official mobile app uses, lists every
   correspondence seek in the lobby (id, username, rating, days, color,
@@ -55,6 +62,75 @@ mentes-desiderata.md (R10, phone notifications, waits for the phone).
   selector, clearly marked (for example "Lichess: vs opponent", with an
   icon). Clicking the same game again selects its entry; never two
   entries for one game.
+
+## Challenges received (developer, 2026-12-01)
+
+- Shown above the games in Ongoing, each with Accept and Decline.
+- Only standard-chess correspondence challenges, unlimited included.
+  Others (real-time, variants) are left alone, to be answered on
+  lichess.org; Aio64 never declines them by itself.
+
+## Challenges sent (developer, 2026-12-01)
+
+- Your open challenges also show above the games in Ongoing, each
+  with Cancel.
+- **Challenge dialog** (from Challenge on a Lichess profile): days per
+  move (1, 2, 3, 5, 7, 10 or 14), rated or casual, color (white, black
+  or random); it remembers your last choices. New seek uses the same
+  dialog.
+- **Aio64 never sends unlimited challenges or seeks** (developer,
+  2026-12-01). Unlimited is only tolerated when it comes from others:
+  received challenges and the games they lead to.
+
+## Lichess API facts (checked 2026-12-01, OpenAPI spec and lila source)
+
+- **Token scopes:** `board:play` (moves, resign, draws, seeks),
+  `challenge:read` (list challenges), `challenge:write` (create,
+  accept, decline, cancel challenges).
+- **Challenges:** the event stream sends a `challenge` event for
+  challenges received and sent, so no polling is needed for them.
+  `GET /api/challenge` lists `in` and `out` at startup. Each has
+  `timeControl.type`: `clock`, `correspondence` (with `daysPerTurn`)
+  or `unlimited`; unlimited has speed `correspondence`.
+  Accept: `POST /api/challenge/{id}/accept` (then a `gameStart`
+  event). Decline: `POST /api/challenge/{id}/decline`, optional
+  `reason` (generic, later, tooFast, tooSlow, timeControl, rated,
+  casual, standard, variant, ...). Cancel your own:
+  `POST /api/challenge/{id}/cancel`.
+  Create: `POST /api/challenge/{username}` with `days` (1, 2, 3, 5, 7,
+  10, 14), or neither days nor clock for unlimited; `rated`, `color`.
+  Correspondence challenges expire after two weeks if not answered.
+- **Players:** `GET /api/player/autocomplete?term=...&object=true`,
+  no token, at least 4 characters typed. `GET /api/user/{username}`:
+  title, `profile.flag`, `createdAt`, `url`, and per rating `rating`,
+  `games`, `prov`; win, loss and draw only account-wide. Per rating
+  records: `GET /api/user/{username}/perf/{perf}`.
+
+## The Players tab (developer, 2026-12-01)
+
+- **Search,** with a Lichess | Chess.com switch. Lichess: username
+  autocomplete as you type (`/api/player/autocomplete`, to verify).
+  Chess.com: exact username only (its Published-Data API has no
+  search; checked 2026-12-01); case does not matter, an unknown name
+  shows "not found".
+- **Profile,** the same card for both sites: username, title, country,
+  member since, ratings with correspondence (Lichess) or daily
+  (Chess.com) first, and a link to the official profile on the site.
+  No online status. No win, loss and draw records (developer,
+  2026-12-01): with several accounts tracked, they would be ambiguous.
+- **Challenge:** a button on Lichess profiles only.
+- **From game rows:** clicking an opponent's name opens their profile
+  inside Aio64, in the Players tab (never the website), as a Lichess
+  or Chess.com profile according to where the game was played. So a
+  Lichess opponent can be challenged without leaving Aio64; only the
+  profile's own link opens the official site.
+- **Sources:** Lichess `GET /api/user/{username}` (to verify);
+  Chess.com `GET /pub/player/{username}` and `/stats` (checked: no
+  token; one request at a time is never rate limited; data refreshed
+  at most every 12 to 24 hours).
+- **Chess.com IP:** its API terms ask to respect its board palettes,
+  piece designs, sounds and "move classification glyphs". Game review
+  must not copy Chess.com's glyphs.
 
 ## Live game: no help of any kind
 
@@ -140,9 +216,11 @@ the analysis actions in the controls.
   `days` creates a real-time 10+5 seek, never an unlimited one
   (lila `SetupForm.scala`, `boardApiHookBase`). So New seek always
   sends `days`. Unlimited games come from the website (casual only
-  there) or from challenges.
+  there) or from challenges received; Aio64 never creates one.
 
 ## Open
 
-- None in the layout. Next: update the desiderata, then the plan.
+- The challenge dialog (days per move or unlimited, rated or casual,
+  color), and whether the Lichess challenge API allows unlimited.
+- Then: update the desiderata, then the plan.
 
