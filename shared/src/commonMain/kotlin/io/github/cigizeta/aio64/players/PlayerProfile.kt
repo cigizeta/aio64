@@ -35,10 +35,28 @@ data class RatingLine(val name: String, val rating: Int, val games: Int?, val pr
 /** A failed profile read, with a message fit for the user. */
 class ProfileException(message: String) : Exception(message)
 
-/** Reads profiles; blocking. Null when the player does not exist. */
-fun interface Profiles {
+/** Reads profiles; blocking. */
+interface Profiles {
+    /** Null when the player does not exist. */
     fun profile(site: Site, username: String): PlayerProfile?
+
+    /** Lichess usernames starting with [term] (see [suggestTerm]). */
+    fun suggest(term: String): List<io.github.cigizeta.aio64.lichess.PlayerHit> = emptyList()
 }
+
+/**
+ * Suggestions in a fixed order: shortest name first (Lichess's own rule,
+ * so an exact match always leads), then alphabetical ignoring case, then
+ * by exact spelling, so the order never depends on how Lichess happens
+ * to send names of equal length (its code leaves those unordered).
+ */
+fun sortSuggestions(hits: List<io.github.cigizeta.aio64.lichess.PlayerHit>): List<io.github.cigizeta.aio64.lichess.PlayerHit> =
+    hits.sortedWith(compareBy({ it.name.length }, { it.name.lowercase() }, { it.name }))
+
+/** The term to ask suggestions for, or null: Lichess only, from 4
+ * characters (shorter terms match too many players). */
+fun suggestTerm(site: Site, text: String): String? =
+    text.trim().takeIf { site == Site.Lichess && it.length >= 4 }
 
 object ProfileParsers {
     private val json = Json { ignoreUnknownKeys = true }

@@ -454,12 +454,13 @@ private fun TreeRow(state: AnalysisState, modifier: Modifier) {
     }
 }
 
-/** The app menu (⋮): Paste PGN or FEN, Settings, About. More items enter only once each is designed. */
+/** The app menu (⋮): Paste PGN or FEN, Find player, Settings, About. More items enter only once each is designed. */
 @Composable
 private fun AppMenu(state: AnalysisState) {
     var open by remember { mutableStateOf(false) }
     var about by remember { mutableStateOf(false) }
     var paste by remember { mutableStateOf(false) }
+    var find by remember { mutableStateOf(false) }
     Box {
         TextButton(onClick = { open = true }, contentPadding = COMPACT) { DotsIcon() }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
@@ -470,6 +471,15 @@ private fun AppMenu(state: AnalysisState) {
                 onClick = {
                     open = false
                     if (state.canPaste()) paste = true
+                },
+            )
+            // Allowed in a live game too: a profile is no help with it.
+            DropdownMenuItem(
+                text = { Text("Find player") },
+                leadingIcon = { MagnifierIcon() },
+                onClick = {
+                    open = false
+                    find = true
                 },
             )
             DropdownMenuItem(
@@ -492,6 +502,20 @@ private fun AppMenu(state: AnalysisState) {
     }
     if (about) AboutDialog(onClose = { about = false })
     if (paste) PasteDialog(onOpen = state::paste, onClose = { paste = false })
+    if (find) FindPlayerDialog(state, onClose = { find = false })
+}
+
+/** "Find player": a magnifying glass (a ring and a handle). Same size,
+ * stroke and color as [GearIcon]. */
+@Composable
+private fun MagnifierIcon() {
+    val color = LocalContentColor.current
+    Canvas(Modifier.size(16.dp)) {
+        val w = size.width
+        val stroke = 2.dp.toPx()
+        drawCircle(color, radius = w * 0.3f, center = Offset(w * 0.42f, w * 0.42f), style = Stroke(stroke))
+        drawLine(color, Offset(w * 0.64f, w * 0.64f), Offset(w * 0.92f, w * 0.92f), stroke * 1.3f, StrokeCap.Round)
+    }
 }
 
 /** A text area for a FEN or a PGN, focused on open. Open reads it: on

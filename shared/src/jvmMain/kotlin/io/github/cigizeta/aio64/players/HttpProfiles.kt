@@ -26,6 +26,11 @@ class HttpProfiles : Profiles {
         read(site, username)?.let { it.copy(country = it.country?.let(::countryName)) }
     }
 
+    override fun suggest(term: String): List<io.github.cigizeta.aio64.lichess.PlayerHit> = synchronized(lock) {
+        val body = get("https://lichess.org/api/player/autocomplete?object=true&term=${enc(term)}", "Lichess")
+        body?.let { io.github.cigizeta.aio64.lichess.LichessPlay.autocomplete(it) }.orEmpty()
+    }
+
     /**
      * "IQ" -> "Iraq". Both sites give two-letter codes, plus a few of their
      * own (Chess.com "XE" for England, Lichess "GB-SCT", "_earth"...): those

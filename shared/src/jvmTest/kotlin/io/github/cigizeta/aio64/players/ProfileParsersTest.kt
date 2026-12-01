@@ -55,6 +55,23 @@ class ProfileParsersTest {
     }
 
     @Test
+    fun suggestionsOnLichessFromFourLetters() {
+        assertNull(suggestTerm(Site.Lichess, "mag"))
+        assertNull(suggestTerm(Site.Lichess, "  mag  "), "spaces do not count")
+        assertEquals("magn", suggestTerm(Site.Lichess, " magn "))
+        assertNull(suggestTerm(Site.ChessCom, "magnus"), "Chess.com has no search")
+    }
+
+    @Test
+    fun suggestionsShortestFirstThenAlphabetical() {
+        val sent = listOf("fatto", "Fattt", "Fattn", "fatt", "fattu", "FATTO").map { io.github.cigizeta.aio64.lichess.PlayerHit(it, null) }
+        val expected = listOf("fatt", "Fattn", "FATTO", "fatto", "Fattt", "fattu")
+        assertEquals(expected, sortSuggestions(sent).map { it.name })
+        // The same names in any order give the same list.
+        assertEquals(expected, sortSuggestions(sent.reversed()).map { it.name })
+    }
+
+    @Test
     fun challengeOnlyOnOthersLichessProfilesWithAToken() {
         fun profile(site: Site, name: String, closed: Boolean = false) =
             PlayerProfile(site, name, null, null, null, emptyList(), "u", closed)

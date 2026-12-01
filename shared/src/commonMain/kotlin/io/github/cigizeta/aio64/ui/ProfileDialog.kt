@@ -84,7 +84,7 @@ private fun ProfileDialog(state: AnalysisState, site: Site, username: String) {
     val uri = LocalUriHandler.current
     AlertDialog(
         onDismissRequest = close,
-        title = { Text(found?.let { listOfNotNull(it.title, it.username).joinToString(" ") } ?: username) },
+        title = { Text(found?.let { titledName(it.title, it.username) } ?: titledName(null, username)) },
         text = {
             when (val v = view) {
                 ProfileView.Loading -> Text("Reading the profile...")

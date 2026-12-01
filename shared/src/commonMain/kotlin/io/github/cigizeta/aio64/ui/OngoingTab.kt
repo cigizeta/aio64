@@ -34,6 +34,7 @@ import io.github.cigizeta.aio64.lichess.Challenge
 import io.github.cigizeta.aio64.lichess.OngoingGame
 import io.github.cigizeta.aio64.lichess.Player
 import io.github.cigizeta.aio64.settings.Site
+import androidx.compose.ui.text.AnnotatedString
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.LaunchedEffect
@@ -94,19 +95,19 @@ fun OngoingTab(state: AnalysisState, modifier: Modifier) {
 
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             items(challenges.incoming, key = { "in-" + it.id }) { c ->
-                RequestRow("Challenge from ${who(c.challenger)}", terms(c.daysPerTurn, c.rated, c.color)) {
+                RequestRow(AnnotatedString("Challenge from ") + who(c.challenger), terms(c.daysPerTurn, c.rated, c.color)) {
                     TextButton(onClick = { act { service.decline(c) } }) { Text("Decline") }
                     TextButton(onClick = { act { service.accept(c) } }) { Text("Accept") }
                 }
             }
             items(challenges.outgoing, key = { "out-" + it.id }) { c ->
-                RequestRow("Challenge to ${who(c.destination)}", terms(c.daysPerTurn, c.rated, c.color)) {
+                RequestRow(AnnotatedString("Challenge to ") + who(c.destination), terms(c.daysPerTurn, c.rated, c.color)) {
                     TextButton(onClick = { act { service.cancel(c) } }) { Text("Cancel") }
                 }
             }
             items(seeks, key = { "seek-" + it.id }) { s ->
                 // No Cancel: Lichess offers none for correspondence seeks.
-                RequestRow("Your seek", terms(s.days, s.rated, s.color ?: "random") + " · open until someone joins") {}
+                RequestRow(AnnotatedString("Your seek"), terms(s.days, s.rated, s.color ?: "random") + " · open until someone joins") {}
             }
             items(games, key = { it.gameId }) { g ->
                 GameLineRow(
@@ -141,7 +142,7 @@ fun OngoingTab(state: AnalysisState, modifier: Modifier) {
 
 /** A challenge or seek: what it is, its terms, and its buttons. */
 @Composable
-private fun RequestRow(title: String, terms: String, buttons: @Composable () -> Unit) {
+private fun RequestRow(title: AnnotatedString, terms: String, buttons: @Composable () -> Unit) {
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
@@ -162,8 +163,7 @@ private fun TurnMarker(myTurn: Boolean) {
     Box(if (myTurn) dot.background(color, CircleShape) else dot.border(1.5.dp, color, CircleShape))
 }
 
-private fun who(p: Player): String =
-    listOfNotNull(p.title, p.name).joinToString(" ") + (p.rating?.let { " ($it)" } ?: "")
+private fun who(p: Player): AnnotatedString = titledName(p.title, p.name, p.rating?.let { " ($it)" } ?: "")
 
 /** "3 days per move · rated · you play white", or "unlimited · casual". */
 private fun terms(days: Int?, rated: Boolean, color: String?): String = listOfNotNull(
