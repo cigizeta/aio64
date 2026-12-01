@@ -248,16 +248,24 @@ class LiveGameTest {
     }
 
     @Test
-    fun anOpponentMoveEndsTheTries() {
+    fun anArrivingMoveWaitsForPlayMode() {
         val state = AnalysisState(Trees(GameTree()))
         state.openLive(ongoing(color = Color.BLACK), me = "Me")
         state.applyLive("g1", GameUpdate.Full(GameFull("g1", Player("Bob", 1), Player("Me", 1), true, null, gameState(emptyList()))))
         state.toggleLiveMode()
         state.play(move(state, "d2d4"))
-        // The opponent really plays e4: the try d4 goes, analysis mode stays.
+
+        // The opponent really plays e4: in-game analysis is not disturbed.
         state.applyLive("g1", GameUpdate.State(gameState(listOf("e2e4"))))
-        assertEquals(listOf("e2e4"), state.tree.root.children.map { it.move!!.uci })
         assertTrue(state.inAnalysisMode)
+        assertEquals(listOf("d2d4"), state.tree.root.children.map { it.move!!.uci })
+        assertEquals("d4", state.tree.current.san)
+
+        // Back in play mode: the tries go, the arrived move is seen.
+        state.toggleLiveMode()
+        assertEquals(listOf("e2e4"), state.tree.root.children.map { it.move!!.uci })
+        assertTrue(state.tree.current === state.tree.end)
+        assertTrue(state.canMoveHere(), "Black to move: my turn")
     }
 
     @Test

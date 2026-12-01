@@ -164,8 +164,12 @@ the analysis actions in the controls.
   board is blue (Lichess's blue theme, light `#DEE3E6`, dark `#8CA2AD`)
   in play mode only, brown everywhere else, so a real move never looks
   like a try. Back in play mode the tries are removed and the board
-  goes to the latest position; an opponent's move also ends them. A
-  live game always opens in play mode.
+  goes to the latest position. A live game always opens in play mode.
+- **Three modes in all (developer, 2026-12-01):** post-game analysis
+  (a finished game or any other tree: full analysis), in-game analysis
+  (tries, no help) and play. In in-game analysis an arriving move never
+  disturbs the board or the tries: it is kept, and seen only back in
+  play mode.
 - **Every move is confirmed (developer, 2026-12-01).** A move made on
   the board shows there but is not sent: the engine lines area says
   "Your move: 12. Nf3" with Cancel and Confirm. Confirm sends it, Cancel
