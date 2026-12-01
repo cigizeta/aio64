@@ -32,6 +32,10 @@ correspondence-plan-v1.md. Requirements: R6 in mentes-desiderata.md
   token.
 - Stored in the Windows Credential Manager. It costs nothing, so the
   no-API-keys rule (R7) does not apply to it.
+- One per version (developer, 2026-12-01), like the data folder:
+  `Aio64/LichessToken` installed, `Aio64-dev/LichessToken` in
+  development. Shared, the installed copy's first start (empty
+  settings, so no owner) would have deleted the development token.
 
 ## Layout
 

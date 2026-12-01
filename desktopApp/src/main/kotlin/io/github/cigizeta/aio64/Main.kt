@@ -40,6 +40,7 @@ import io.github.cigizeta.aio64.book.ResourceBook
 import io.github.cigizeta.aio64.games.ResourceOpenings
 import io.github.cigizeta.aio64.games.Sync
 import io.github.cigizeta.aio64.settings.CredentialStore
+import io.github.cigizeta.aio64.settings.DataDir
 import io.github.cigizeta.aio64.settings.EngineOptions
 import io.github.cigizeta.aio64.settings.SessionStore
 import io.github.cigizeta.aio64.settings.Settings
@@ -66,8 +67,9 @@ fun main() {
     // The one Lichess token (for playing correspondence games) lives in the
     // Credential Manager; Settings keeps only its owner. The two are put back
     // in step at startup: an owner without a token is cleared, a token
-    // without an owner deleted.
-    val tokenStore = CredentialStore("Aio64/LichessToken")
+    // without an owner deleted. Development and installed copies each have
+    // their own, as they have their own data folder.
+    val tokenStore = CredentialStore(DataDir.credential("LichessToken"))
     var lichessToken: String? = runCatching { tokenStore.load() }.getOrNull()
 
     // The games service reads the accounts from here, kept in step with the
