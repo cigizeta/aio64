@@ -1,5 +1,17 @@
 # TODO
 
+**Decided (developer, 2026-12-01): game review is postponed** (the
+brainstorm below stays in game-review-brainstorm.md, to resume later).
+**Distribution settled:**
+
+- Android: no APK. On the phone, only enthusiasts use Aio64, building
+  it from the source code themselves.
+- Windows: an MSI installer is allowed.
+- No releases on GitHub yet.
+- Development only: work on branches, squash-merged into `main`.
+
+Next step: not chosen yet.
+
 **Resume here (2026-11-24, latest): game review brainstorm, in
 game-review-brainstorm.md.** Branch `corrado` (the previous milestone is
 squash-merged into main). Settled so far: the starting features (move
@@ -231,6 +243,8 @@ resume, read this file, then mentes-v1-design.md.
 
 ## Later
 
+- Distribution (decided 2026-12-01, see the top of this file): no APK,
+  MSI on Windows, no GitHub releases yet. The notes below predate it.
 - Publication (WinGet, Microsoft Store): not soon. Only a compelling,
   good product gets published (developer, 2026-11-12). Checklist when
   the time comes: first run works for a newcomer (guides engine and
