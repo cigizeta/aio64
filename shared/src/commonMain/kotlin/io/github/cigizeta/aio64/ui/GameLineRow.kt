@@ -28,8 +28,9 @@ import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.ui.text.withLink
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.material3.TextButton
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.unit.dp
 import io.github.cigizeta.aio64.games.GameLine
 import io.github.cigizeta.aio64.games.Outcome
@@ -69,8 +70,6 @@ fun GameLineRow(
     val site = line.site
     val open: ((String) -> Unit)? = if (onPlayer != null && site != null) { name -> onPlayer(site, name) } else null
     Column(modifier) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-    Column(Modifier.weight(1f)) {
         Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(24.dp)) {
                 marker?.invoke()
@@ -98,6 +97,18 @@ fun GameLineRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            // On line 1, the game's line: a plain clickable character, so
+            // the line keeps its height (a button would make it taller).
+            if (onOpen != null) {
+                Text(
+                    "→",
+                    Modifier
+                        .clickable(onClick = onOpen)
+                        .pointerHoverIcon(PointerIcon.Hand)
+                        .padding(horizontal = 12.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
         }
         // Line 2, aligned under the names, past the square's column.
         Text(
@@ -108,12 +119,7 @@ fun GameLineRow(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-    }
-    if (onOpen != null) {
-        TextButton(onClick = onOpen, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("→") }
-    }
-    }
-    HorizontalDivider(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.outlineVariant)
+        HorizontalDivider(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 
