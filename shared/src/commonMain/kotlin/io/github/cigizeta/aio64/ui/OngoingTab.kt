@@ -113,7 +113,10 @@ fun OngoingTab(state: AnalysisState, modifier: Modifier) {
                 // No Cancel: Lichess offers none for correspondence seeks.
                 RequestRow(AnnotatedString("Your seek"), terms(s.days, s.rated, s.color ?: "random") + " · open until someone joins") {}
             }
-            items(games, key = { it.gameId }) { g ->
+            // No key: with one, the list keeps the first visible game in
+            // view, so a game moving down after a move would scroll the list.
+            // Without, the list stays where it is.
+            items(games) { g ->
                 GameLineRow(
                     // Reading tick here makes each row redraw with it.
                     line = g.toLine(me, service.secondsLeft(g).also { tick }),

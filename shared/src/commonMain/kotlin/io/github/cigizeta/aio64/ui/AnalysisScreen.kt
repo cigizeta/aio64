@@ -833,13 +833,13 @@ internal fun CircledCount(count: Int, modifier: Modifier = Modifier) {
     Box(
         modifier
             .size(20.dp)
-            .background(LocalContentColor.current, CircleShape),
+            .background(MaterialTheme.colorScheme.primary, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             count.toString(),
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.surface,
+            color = MaterialTheme.colorScheme.onPrimary,
         )
     }
 }

@@ -1,10 +1,28 @@
 package io.github.cigizeta.aio64.chess
 
-/** The open trees (at most [MAX]) and which one is on the board. There is
- * always at least one. */
+/**
+ * The open trees (the user's "boards": at most [MAX], plus one live game)
+ * and which one is on the board. There is always at least one. [list] is
+ * kept in the menu's order (developer, 2026-12-01: one order, the one
+ * shown): the live game, then Analysis, PGN, FEN (each as opened), then
+ * played games, the most recently ended first (ties as opened). So "the
+ * next board" is the next one in the menu.
+ */
 class Trees(initial: GameTree = GameTree()) {
     private val _list = mutableListOf(initial)
     val list: List<GameTree> get() = _list
+
+    /** The menu's order; stable, so equal keys keep the order of opening. */
+    private val order: Comparator<GameTree> = compareBy<GameTree> { group(it) }
+        .thenByDescending { if (it.isPlayedGame && !it.isLive) endedAt(it) else "" }
+
+    /** Puts [list] back in the menu's order (after a tree changed kind, a
+     * live game ending), the current tree staying current. */
+    fun regroup() {
+        val cur = current
+        _list.sortWith(order)
+        currentIndex = _list.indexOfFirst { it === cur }
+    }
 
     var currentIndex: Int = 0
         private set
@@ -43,8 +61,10 @@ class Trees(initial: GameTree = GameTree()) {
         } else if (_list.count { !it.isLive } >= MAX) {
             return OpenResult.Full
         }
+        // Into its place in the menu's order.
         _list += tree
         currentIndex = _list.lastIndex
+        regroup()
         return OpenResult.Opened(currentIndex)
     }
 
@@ -55,12 +75,17 @@ class Trees(initial: GameTree = GameTree()) {
 
     val canClose: Boolean get() = _list.size > 1
 
-    /** Closes the tree at [index]; the last remaining tree cannot be closed. */
+    /**
+     * Closes the tree at [index]; the last remaining tree cannot be closed.
+     * Closing the current tree makes the next one in the menu current, or
+     * the one above when it was the last; any other stays current.
+     */
     fun close(index: Int) {
         require(index in _list.indices)
         if (!canClose) return
         _list.removeAt(index)
-        if (currentIndex >= index && currentIndex > 0) currentIndex--
+        if (currentIndex > index) currentIndex--
+        currentIndex = currentIndex.coerceAtMost(_list.lastIndex)
     }
 
     /** The names that closing the tree at [index] would change, as
@@ -81,17 +106,20 @@ class Trees(initial: GameTree = GameTree()) {
     /** The open live tree of Lichess game [gameId], or -1. */
     fun liveIndex(gameId: String): Int = _list.indexOfFirst { it.live?.gameId == gameId }
 
-    /** Puts [tree] in place of the tree at [index], current if that one was. */
+    /** Puts [tree] in place of the tree at [index], current if that one
+     * was, then where its kind belongs in the menu. */
     fun replace(index: Int, tree: GameTree) {
         require(index in _list.indices)
         _list[index] = tree
+        regroup()
     }
 
     /**
      * The tree's name. A played game: "<white> (1850) vs <black> (1987), 1-0".
      * An analysis: "Analysis N" (from "+"), "FEN N" (pasted FEN), "PGN N"
      * (pasted PGN without player names) or "PGN: <white> vs <black>, 1-0".
-     * N counts the trees of the same name in the order they were opened,
+     * N counts the trees of the same name in the order they were opened
+     * (their order in [list]),
      * so the numbers always run from 1 without gaps: closing a tree
      * renumbers the later ones of its kind (the developer's choice over
      * fixed numbers with gaps). Pasted trees are marked at the front,
@@ -113,16 +141,8 @@ class Trees(initial: GameTree = GameTree()) {
         return "$prefix $n"
     }
 
-    /**
-     * The trees' indexes in the order the tree menu lists them: live games
-     * first (as opened), then Analysis, PGN, FEN (each as opened, so by
-     * number), then played games, the most recent first (ties as opened). Only the menu is sorted; [list] keeps the order the trees
-     * were opened in.
-     */
-    fun menuOrder(): List<Int> = _list.indices.sortedWith(
-        compareBy<Int> { group(_list[it]) }
-            .thenByDescending { if (_list[it].isPlayedGame && !_list[it].isLive) endedAt(_list[it]) else "" },
-    )
+    /** The trees' indexes in the menu's order: [list]'s own order. */
+    fun menuOrder(): List<Int> = _list.indices.toList()
 
     /**
      * The menu's section of tree [index], split by a rule from the next:
@@ -181,6 +201,8 @@ class Trees(initial: GameTree = GameTree()) {
             val result = Trees(trees.first())
             result._list.addAll(trees.drop(1))
             result.currentIndex = current.coerceIn(0, trees.lastIndex)
+            // Sessions saved before the list kept the menu's order.
+            result.regroup()
             return result
         }
 

@@ -71,8 +71,9 @@ class SessionTest {
 
         val restored = assertNotNull(session.restoreTrees(liveAllowed = true))
         assertEquals(3, restored.list.size)
-        assertEquals(1, restored.currentIndex)
-        val r = restored.list[1]
+        // The live game first, as in the menu, and still current.
+        assertEquals(0, restored.currentIndex)
+        val r = restored.list[0]
         assertEquals(LiveGame("live1", Color.BLACK), r.live)
         assertEquals(GameRef("lichess", "live1"), r.ref)
         assertTrue(r.flipped)
@@ -85,10 +86,8 @@ class SessionTest {
     @Test
     fun anOlderSessionWithSeveralLiveGamesKeepsOne() {
         fun live(id: String) = GameTree.fromUci(null, emptyList(), emptyMap(), GameRef("lichess", id), LiveGame(id, Color.WHITE))!!
-        val session = Session(
-            Trees.of(listOf(GameTree(), live("a"), live("b")), current = 2).toSession(null).trees,
-            currentTree = 2,
-        )
+        // "b" current, as the session records it.
+        val session = Trees.of(listOf(GameTree(), live("a"), live("b")), current = 2).toSession(null)
         val restored = assertNotNull(session.restoreTrees())
         // The current one stays; the other goes.
         assertEquals(listOf("b"), restored.list.mapNotNull { it.live?.gameId })

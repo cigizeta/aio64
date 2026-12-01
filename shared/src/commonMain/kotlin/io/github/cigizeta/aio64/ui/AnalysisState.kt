@@ -987,6 +987,8 @@ class AnalysisState(val trees: Trees = Trees()) {
         } else {
             tree.headers = playedHeaders(record)
             tree.live = null
+            // Now a finished game: it moves among the finished games.
+            trees.regroup()
         }
         changed()
     }

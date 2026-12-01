@@ -150,6 +150,32 @@ class TreeTest {
     }
 
     @Test
+    fun closingTheCurrentBoardGoesToTheNextInTheMenu() {
+        val played = GameTree(headers = mapOf("White" to "A", "Black" to "B", "Result" to "1-0"), ref = GameRef("lichess", "p1"))
+        val trees = Trees()
+        trees.open(played)
+        trees.open(GameTree())
+        // Kept in the menu's order: the analyses before the played game,
+        // whatever the order of opening.
+        assertEquals(listOf("Analysis 1", "Analysis 2", "A vs B, 1-0"), trees.list.indices.map { trees.label(it) })
+        assertEquals(1, trees.currentIndex)
+
+        // The current one closed: the next below becomes current.
+        trees.close(1)
+        assertEquals("A vs B, 1-0", trees.label(trees.currentIndex))
+        // The last one closed: the one above.
+        trees.close(1)
+        assertEquals("Analysis 1", trees.label(trees.currentIndex))
+
+        // Closing another board leaves the current one current.
+        trees.open(GameTree())
+        trees.select(1)
+        trees.close(0)
+        assertEquals("Analysis 1", trees.label(trees.currentIndex), "renumbered, still the same board")
+        assertEquals(0, trees.currentIndex)
+    }
+
+    @Test
     fun treesPlayedGameOpensOnce() {
         val trees = Trees()
         val ref = GameRef("lichess", "abcd1234")

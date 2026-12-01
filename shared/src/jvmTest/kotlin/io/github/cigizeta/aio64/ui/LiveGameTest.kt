@@ -55,8 +55,8 @@ class LiveGameTest {
         state.toggleEnginePause()
         assertFalse(state.enginePaused, "the depth square does nothing")
 
-        // Back in the analysis tree, everything works again.
-        state.selectTree(0)
+        // Back in the analysis tree (below the live game), everything works again.
+        state.selectTree(1)
         assertFalse(state.isLive)
         assertTrue(state.canExplainHere())
         assertTrue(state.canPaste())
@@ -109,9 +109,9 @@ class LiveGameTest {
 
         // Another move instead; leaving the tree takes it back unsent.
         state.play(move(state, "d2d4"))
-        state.selectTree(0)
+        state.selectTree(1)
         assertNull(state.pendingMove)
-        assertEquals(0, state.trees.list[1].end.ply)
+        assertEquals(0, state.trees.list[0].end.ply)
         assertTrue(sent.isEmpty())
     }
 
@@ -119,11 +119,13 @@ class LiveGameTest {
     fun atMostOneLiveGameAndNotCounted() {
         val state = AnalysisState(Trees(GameTree()))
         state.openLive(ongoing("g1"), me = "Me")
-        state.selectTree(0)
+        // The live game goes first, as in the menu.
+        assertEquals(0, state.trees.currentIndex)
+        state.selectTree(1)
         // Another game takes the live game's place, and becomes current.
         state.openLive(ongoing("g2").copy(opponent = Player("Carl", 1800)), me = "Me")
         assertEquals(2, state.trees.list.size)
-        assertEquals(1, state.trees.currentIndex)
+        assertEquals(0, state.trees.currentIndex)
         assertEquals("g2", state.tree.live?.gameId)
         assertEquals(-1, state.trees.liveIndex("g1"))
 
@@ -148,10 +150,10 @@ class LiveGameTest {
     fun openingTwiceSelectsTheSameTree() {
         val state = AnalysisState(Trees(GameTree()))
         state.openLive(ongoing(), me = "Me")
-        state.selectTree(0)
+        state.selectTree(1)
         state.openLive(ongoing(), me = "Me")
         assertEquals(2, state.trees.list.size)
-        assertEquals(1, state.trees.currentIndex)
+        assertEquals(0, state.trees.currentIndex)
     }
 
     @Test

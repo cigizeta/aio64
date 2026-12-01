@@ -103,7 +103,8 @@ class PasteTest {
         trees.open(GameTree())
         trees.open(pasted(START_FEN))
         assertEquals(
-            listOf("Analysis 1", "FEN 1", "PGN 1", "PGN: Alice vs Bob, 1-0", "Analysis 2", "FEN 2"),
+            // In the menu's order: by kind, each kind as opened.
+            listOf("Analysis 1", "Analysis 2", "PGN 1", "PGN: Alice vs Bob, 1-0", "FEN 1", "FEN 2"),
             trees.list.indices.map { trees.label(it) },
         )
     }
