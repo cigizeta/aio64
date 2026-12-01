@@ -269,6 +269,14 @@ class LiveGameTest {
     }
 
     @Test
+    fun timeLeftReadsAtAGlance() {
+        assertEquals("∞", timeLeft(null))
+        assertEquals("12 min", timeLeft(12 * 60L + 30))
+        assertEquals("5 h 12 min", timeLeft((5 * 60 + 12) * 60L))
+        assertEquals("2 d 4 h", timeLeft(((2 * 24 + 4) * 60 + 30) * 60L))
+    }
+
+    @Test
     fun extendingTheMainLine() {
         val tree = GameTree(live = LiveGame("g", Color.WHITE))
         assertTrue(tree.extendMainLine(listOf("e2e4")))

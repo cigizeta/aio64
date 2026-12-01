@@ -832,7 +832,7 @@ private fun moveLabel(node: Node): String {
 
 /** In display order; Explain stays last as tabs are added. */
 private enum class AnalysisTab(val title: String) {
-    Pgn("PGN"), Explorer("Explorer"), AllGames("All Games"), Explain("Explain"),
+    Pgn("PGN"), Explorer("Explorer"), AllGames("All Games"), Ongoing("Ongoing"), Explain("Explain"),
 }
 
 /** The right side: tabs at full height. [scope] belongs to the whole
@@ -854,6 +854,7 @@ private fun RightSide(state: AnalysisState, scope: CoroutineScope, modifier: Mod
             AnalysisTab.Explain -> ExplainPane(state, scope, content)
             AnalysisTab.Explorer -> ExplorerTab(state, content)
             AnalysisTab.AllGames -> AllGamesTab(state, content)
+            AnalysisTab.Ongoing -> OngoingTab(state, content)
         }
     }
 }

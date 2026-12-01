@@ -142,6 +142,8 @@ fun main() {
     // Playing: the board's confirmed moves, resign and draws go to Lichess;
     // a refused move leaves the board. The game stream's updates reach the
     // board's live tree.
+    state.correspondence = correspondence
+    state.lichessOwner = { currentSettings.lichessTokenOwner }
     correspondence.onGameUpdate = state::applyLive
     state.onLiveMove = { live, move ->
         appScope.launch {

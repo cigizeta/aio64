@@ -22,6 +22,8 @@ import io.github.cigizeta.aio64.chess.GameRef
 import io.github.cigizeta.aio64.chess.LiveGame
 import io.github.cigizeta.aio64.chess.Position
 import io.github.cigizeta.aio64.chess.START_FEN
+import io.github.cigizeta.aio64.lichess.Correspondence
+import io.github.cigizeta.aio64.lichess.GameRequest
 import io.github.cigizeta.aio64.lichess.GameState
 import io.github.cigizeta.aio64.lichess.GameUpdate
 import io.github.cigizeta.aio64.lichess.OngoingGame
@@ -81,6 +83,15 @@ class AnalysisState(val trees: Trees = Trees()) {
 
     /** The local game databases; set by the app at startup. */
     var games: GamesService? = null
+
+    /** Lichess correspondence play (the Ongoing tab); set by the app. */
+    var correspondence: Correspondence? = null
+
+    /** The Lichess token's account, or null without a token; set by the app. */
+    var lichessOwner: () -> String? = { null }
+
+    /** The seek and challenge dialog's last choices, for its next opening. */
+    var lastRequest: GameRequest = GameRequest(days = 3, rated = true, color = "random")
 
     /** The engine book (the Explorer's Book source); set by the app at
      * startup, [NoBook] when this build has none. */

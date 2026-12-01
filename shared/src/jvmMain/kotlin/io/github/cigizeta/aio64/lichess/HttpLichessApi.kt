@@ -41,7 +41,7 @@ class HttpLichessApi(
     private fun builder(path: String, auth: Boolean): HttpRequest.Builder {
         val b = HttpRequest.newBuilder(URI.create(base + path)).header("User-Agent", USER_AGENT)
         if (auth) {
-            val t = token() ?: throw LichessException("No Lichess token: set one in Settings, Accounts.")
+            val t = token() ?: throw LichessException("No Lichess token: set one in Settings, Lichess Token.")
             b.header("Authorization", "Bearer $t")
         }
         return b

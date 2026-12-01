@@ -208,6 +208,16 @@ check needs the Ongoing tab (step 7) to open a game.
 - Click on a game: opens or selects its live entry.
 - Without a token: a line pointing to Settings, Accounts.
 
+Status (2026-12-01): written, not run yet. Files: `C/ui/OngoingTab.kt`
+(header "N games, M your turn" and New seek; rows for challenges
+received (Decline, Accept), sent (Cancel), your seeks (no Cancel), then
+the games with a filled dot on your turn and the time left, ∞ for
+unlimited), `C/ui/GameRequestDialog.kt` (shared with step 8; the last
+choices are kept while the app runs, not across restarts),
+`C/ui/GameLineRow.kt` (a marker slot), `AnalysisTab.Ongoing`,
+`D/Main.kt`. This is the first step that talks to the real Lichess:
+the manual check covers steps 1 to 7.
+
 ## Step 8: the Players tab
 
 - C `AnalysisTab`: Players after Ongoing.

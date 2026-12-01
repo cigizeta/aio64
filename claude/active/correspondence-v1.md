@@ -23,8 +23,10 @@ correspondence-plan-v1.md. Requirements: R6 in mentes-desiderata.md
 
 - At most one Lichess API token in the app, to prevent abuse (rating
   farming with several accounts, for instance).
-- It is owned by exactly one synced Lichess account and is set on that
-  account's row in Settings. If the token's account is not synced yet,
+- It is owned by exactly one synced Lichess account and is set in its
+  own Settings section, "Lichess Token" (developer, 2026-12-01: apart
+  from Accounts, which syncs games; Aio64 never logs in, the token is
+  pasted), after Accounts; the owner's row in Accounts is marked. If the token's account is not synced yet,
   Aio64 adds it, counting toward the 10-account cap; with the cap
   reached, the token is refused. Removing the account deletes the
   token.

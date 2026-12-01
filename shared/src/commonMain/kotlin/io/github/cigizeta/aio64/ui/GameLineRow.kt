@@ -41,15 +41,22 @@ private val DRAWN = Color(0xFF9E9E9E)
  * already says how it went.
  */
 @Composable
-fun GameLineRow(line: GameLine, modifier: Modifier) {
+fun GameLineRow(
+    line: GameLine,
+    modifier: Modifier,
+    /** Drawn in the result square's place (an ongoing game has no result:
+     * Ongoing puts its "your turn" marker there). */
+    marker: (@Composable () -> Unit)? = null,
+) {
     val small = MaterialTheme.typography.bodySmall
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Column(modifier) {
         Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(24.dp)) {
+                marker?.invoke()
                 // A draw is hollow, so it differs from a win or loss by shape
                 // too, not by color alone.
-                line.mine?.let { outcome ->
+                if (marker == null) line.mine?.let { outcome ->
                     val shape = RoundedCornerShape(2.dp)
                     val square = Modifier.size(12.dp).clip(shape)
                     Box(

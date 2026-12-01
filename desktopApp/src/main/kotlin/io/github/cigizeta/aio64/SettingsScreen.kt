@@ -56,7 +56,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class SettingsTab(val title: String) { Engine("Engine"), Explain("Explain"), Accounts("Accounts") }
+private enum class SettingsTab(val title: String) {
+    Engine("Engine"), Explain("Explain"), Accounts("Accounts"),
+    // Apart from Accounts: accounts are synced (public, read-only, up to
+    // 10, both sites); the token plays (one, private, Lichess only).
+    LichessToken("Lichess Token"),
+}
 
 /** Explain fields are applied this long after the last keystroke. */
 private const val APPLY_DELAY_MS = 600L
@@ -295,20 +300,23 @@ fun SettingsScreen(
                                         Text("$MAX_ACCOUNTS accounts: delete one to add another.", style = MaterialTheme.typography.bodySmall, color = muted)
                                     }
                                     accountMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = error) }
+                                }
 
-                                    // The one Lichess token, for playing correspondence games.
-                                    HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                                    Text("Lichess token", style = MaterialTheme.typography.titleSmall)
+                                // The one Lichess token, for playing correspondence games.
+                                SettingsTab.LichessToken -> {
                                     Text(
-                                        "To play Lichess correspondence games. One token only, owned by one Lichess " +
-                                            "account here (added if missing). Scopes needed: " +
+                                        "A free personal token from lichess.org (Preferences, API access tokens), " +
+                                            "to play your Lichess correspondence games here. Not a key for a paid " +
+                                            "service: Aio64 never accepts one. One token only, owned by one of your " +
+                                            "Lichess accounts (added to Accounts if missing); deleting that account " +
+                                            "deletes the token. Scopes needed: " +
                                             "${REQUIRED_SCOPES.sorted().joinToString(", ")}.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = muted,
                                     )
                                     if (tokenOwner != null) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Text("Lichess: $tokenOwner", Modifier.weight(1f))
+                                            Text("Owned by Lichess: $tokenOwner", Modifier.weight(1f))
                                             OutlinedButton(onClick = {
                                                 onRemoveToken()
                                                 tokenMessage = null
