@@ -10,6 +10,11 @@ mentes-desiderata.md (R10, phone notifications, waits for the phone).
   `commonMain` as usual, so the rules below carry over; only the layout
   will be redone.
 - Distribution does not change it (TODO.md, 2026-12-01).
+- **Correspondence games only (developer, 2026-12-01):** no other time
+  control is supported. Real-time games that Lichess reports (the
+  Ongoing list, the event stream) are ignored; seeks are posted with
+  days per move only. Standard chess only (R6).
+- No Refresh button in Ongoing (developer, 2026-12-01).
 
 ## Token
 
@@ -65,7 +70,28 @@ is disabled (not hidden, so the layout does not move):
 
 The board accepts only your legal moves, only on your turn; stepping
 through the moves played stays possible. Play actions take the place of
-the analysis actions in the controls (list to be designed).
+the analysis actions in the controls.
+
+- **Play actions (developer, 2026-12-01):** resign, offer a draw, and
+  accept a draw offered by the opponent.
+- **A draw offered by the opponent (developer, 2026-12-01)** shows in
+  the engine lines area, empty in a live game: the offer, with Accept
+  and Decline buttons (Board API: `POST
+  /api/board/game/{id}/draw/yes` or `/no`). Making your move also
+  declines it, as on Lichess; the offer then goes away. Ongoing rows
+  cannot show offers (see "Updates from Lichess").
+- **Resign and Offer draw** sit in the same area. Resign asks for
+  confirmation; Offer draw becomes "Draw offered" (disabled) until the
+  opponent answers or moves. Both are hidden while the opponent's draw
+  offer is shown, which leaves only Accept and Decline (developer,
+  2026-12-01).
+- **The controls row is unchanged:** flip and stepping through moves
+  work; game review, the depth square, delete from here and Copy FEN
+  are disabled.
+- **Not offered:** claiming victory (Lichess already ends a
+  correspondence game on time by itself), chat, and takebacks (neither
+  asked nor answered; an opponent's request can be answered on
+  lichess.org).
 
 ## When a game ends
 
@@ -74,6 +100,27 @@ the analysis actions in the controls (list to be designed).
 - An open entry stays, as an ordinary finished game: analysis enabled.
 - Feedback (a notification or a popup) is chosen later; none for now.
 
+## Updates from Lichess: streaming (developer, 2026-12-01)
+
+- The event stream (`/api/stream/event`) stays open while a token is
+  set: games starting and finishing.
+- At most one game stream (`/api/board/game/stream/{id}`): the live
+  game selected in the tree selector, opened when selected, closed when
+  another entry is selected. It starts with the full game state, so a
+  selected game is always current; other open live entries may be
+  stale until selected.
+- The Ongoing list (`/api/account/playing`: `isMyTurn`, `secondsLeft`,
+  up to 50 games) is read at startup, on every event-stream change, and
+  every 5 minutes (developer, 2026-12-01). It has no draw offers, so
+  Ongoing rows do not show them; a draw offer is seen on selecting the
+  game.
+- Why polling (checked 2026-12-01): the documented API reports no
+  opponent move in a game without an open stream. The official mobile
+  app gets Firebase pushes from Lichess (`gameMove`, `gameDrawOffer`,
+  `gameFinish`, ...), which only the official app can receive; the
+  site's WebSocket is undocumented. One stream per game was rejected:
+  too many connections.
+
 ## Desiderata to update
 
 - R6 says "the Explorer with the master book is allowed": no longer
@@ -81,8 +128,21 @@ the analysis actions in the controls (list to be designed).
 - The Play Store lines (R1 and around it) contradict the distribution
   decided on 2026-12-01.
 
+## Unlimited games (developer, 2026-12-01)
+
+- Shown and playable like any correspondence game: Lichess classifies
+  a game with no clock as speed `correspondence` (scalachess
+  `Speed.scala`; checked 2026-12-01).
+- Their Ongoing row shows the infinity symbol (∞) where the time left
+  would be; `secondsLeft` is probably absent for them (the official
+  mobile app treats it as optional), so Aio64 must not require it.
+- Aio64 cannot post unlimited seeks: `POST /api/board/seek` without
+  `days` creates a real-time 10+5 seek, never an unlimited one
+  (lila `SetupForm.scala`, `boardApiHookBase`). So New seek always
+  sends `days`. Unlimited games come from the website (casual only
+  there) or from challenges.
+
 ## Open
 
-- Play actions (resign, draw, takeback, claim victory, chat) and where
-  they go.
-- How Aio64 learns about moves and new games (streaming or polling).
+- None in the layout. Next: update the desiderata, then the plan.
+
