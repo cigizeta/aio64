@@ -38,7 +38,20 @@ data class SavedWindow(
     val maximized: Boolean = false,
 )
 
-fun Trees.toSaved(): List<SavedTree> = list.map { tree ->
+/**
+ * The open trees as the session saves them. Live games are left out: a
+ * live game restored from the file would come back as a plain tree, with
+ * analysis enabled; after a restart it is opened again from Ongoing.
+ */
+fun Trees.toSession(window: SavedWindow?): Session {
+    val kept = list.indices.filter { !list[it].isLive }
+    // The current tree's place among the kept ones; a live current tree
+    // gives way to the nearest kept one before it.
+    val current = kept.indexOfLast { it <= currentIndex }.coerceAtLeast(0)
+    return Session(toSaved(kept), current, window)
+}
+
+private fun Trees.toSaved(indices: List<Int>): List<SavedTree> = indices.map { list[it] }.map { tree ->
     val path = generateSequence(tree.current) { it.parent }
         .mapNotNull { node -> node.parent?.children?.indexOf(node) }
         .toList()

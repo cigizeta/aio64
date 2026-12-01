@@ -64,6 +64,15 @@ class Trees(initial: GameTree = GameTree()) {
 
     fun indexOf(ref: GameRef): Int = _list.indexOfFirst { it.ref == ref }
 
+    /** The open live tree of Lichess game [gameId], or -1. */
+    fun liveIndex(gameId: String): Int = _list.indexOfFirst { it.live?.gameId == gameId }
+
+    /** Puts [tree] in place of the tree at [index], current if that one was. */
+    fun replace(index: Int, tree: GameTree) {
+        require(index in _list.indices)
+        _list[index] = tree
+    }
+
     /**
      * The tree's name. A played game: "<white> (1850) vs <black> (1987), 1-0".
      * An analysis: "Analysis N" (from "+"), "FEN N" (pasted FEN), "PGN N"
@@ -77,6 +86,10 @@ class Trees(initial: GameTree = GameTree()) {
      */
     fun label(index: Int): String {
         val tree = _list[index]
+        tree.live?.let { live ->
+            val opponent = tree.headers[if (live.myColor == Color.WHITE) "Black" else "White"] ?: "?"
+            return "Lichess: vs $opponent"
+        }
         if (tree.isPlayedGame) return players(tree)
         val prefix = numberedPrefix(tree) ?: return "PGN: ${players(tree)}"
         val n = _list.take(index + 1).count { !it.isPlayedGame && numberedPrefix(it) == prefix }
@@ -85,17 +98,19 @@ class Trees(initial: GameTree = GameTree()) {
 
     /**
      * The trees' indexes in the order the tree menu lists them: Analysis,
-     * then PGN, then FEN (each as opened, so by number), then played
-     * games, the most recent first (ties as opened). Only the menu is
-     * sorted; [list] keeps the order the trees were opened in.
+     * then PGN, then FEN (each as opened, so by number), then live games
+     * (as opened), then played games, the most recent first (ties as
+     * opened). Only the menu is sorted; [list] keeps the order the trees
+     * were opened in.
      */
     fun menuOrder(): List<Int> = _list.indices.sortedWith(
         compareBy<Int> { group(_list[it]) }
-            .thenByDescending { if (_list[it].isPlayedGame) endedAt(_list[it]) else "" },
+            .thenByDescending { if (_list[it].isPlayedGame && !_list[it].isLive) endedAt(_list[it]) else "" },
     )
 
     private fun group(tree: GameTree): Int = when {
-        tree.isPlayedGame -> 3
+        tree.isLive -> 3
+        tree.isPlayedGame -> 4
         tree.origin == GameTree.Origin.NEW -> 0
         tree.origin == GameTree.Origin.PGN -> 1
         else -> 2

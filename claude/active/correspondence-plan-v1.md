@@ -158,6 +158,21 @@ one is forgotten. Nothing shows in the window until step 7.
 - T: every gate off for a live tree and on again after the end; a
   live tree is not saved.
 
+Status (2026-12-01): written, tests not run yet. Files: `C/chess/GameTree.kt`
+(`LiveGame`, `live`, `headers` now replaceable, `extendMainLine`),
+`C/chess/Trees.kt` (label "Lichess: vs opponent", live games grouped
+before played games, `liveIndex`, `replace`), `C/Session.kt`
+(`toSession` leaves live trees out), `C/ui/AnalysisState.kt` (`isLive`
+behind every gate, `canMoveHere`, `onLiveMove`, `openLive`,
+`liveEnded`), `C/ui/AnalysisScreen.kt` and `C/ui/ExplorerTab.kt` (the
+disabled controls), `D/Main.kt` (a finished game ends its live tree),
+`T/ui/LiveGameTest.kt`, `T/SessionTest.kt`. Choices: in a live game the
+board takes moves only at the game's last position (trying lines on
+the board would be analysis); a live tree opened from the listed
+position (moves unknown until step 6) is rebuilt from the whole game
+when it ends. Nothing opens a live game yet: that is the Ongoing tab,
+step 7.
+
 ## Step 6: playing a live game
 
 - The selected live game's stream (one at most), opened on select,

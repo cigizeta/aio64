@@ -17,7 +17,12 @@ import io.github.cigizeta.aio64.games.title
 import io.github.cigizeta.aio64.games.isoDate
 import io.github.cigizeta.aio64.games.speedOf
 import io.github.cigizeta.aio64.settings.Site
+import io.github.cigizeta.aio64.chess.Color
 import io.github.cigizeta.aio64.chess.GameRef
+import io.github.cigizeta.aio64.chess.LiveGame
+import io.github.cigizeta.aio64.chess.Position
+import io.github.cigizeta.aio64.chess.START_FEN
+import io.github.cigizeta.aio64.lichess.OngoingGame
 import io.github.cigizeta.aio64.explain.ExplainException
 import io.github.cigizeta.aio64.explain.Explainer
 import kotlinx.coroutines.CancellationException
@@ -57,6 +62,17 @@ class AnalysisState(val trees: Trees = Trees()) {
     var notice by mutableStateOf<String?>(null)
 
     val tree: GameTree get() = trees.current
+
+    /**
+     * True while the board shows a Lichess correspondence game still being
+     * played. Then nothing that could help is allowed: no engine, no
+     * Explain, no Explorer, no copy or paste, no moves but your own on your
+     * turn at the game's last position. Every such feature checks this.
+     */
+    val isLive: Boolean get() {
+        revision
+        return tree.isLive
+    }
 
     /** True while the Settings dialog is open. */
     var settingsOpen by mutableStateOf(false)
@@ -103,7 +119,9 @@ class AnalysisState(val trees: Trees = Trees()) {
     /** The deepest result seen per FEN; written from the engine's thread. */
     private val results = mutableStateMapOf<String, EngineResult>()
 
-    fun resultFor(fen: String): EngineResult? = results[fen]
+    /** The engine's lines for [fen]; none in a live game, even ones known
+     * from an analysis of the same position. */
+    fun resultFor(fen: String): EngineResult? = if (isLive) null else results[fen]
 
     /** Replaces the engine (closing the old one); null removes it, with
      * [status] saying why. Known results are dropped: they were computed
@@ -168,7 +186,7 @@ class AnalysisState(val trees: Trees = Trees()) {
      * runs; always without a complete answer (none, stopped, failed);
      * with one, only once the engine is deeper than when it was asked. */
     fun canExplainHere(): Boolean {
-        if (running != null) return false
+        if (isLive || running != null) return false
         val answer = answerHere() ?: return true
         if (!answer.complete) return true
         val asked = answer.depth ?: return false
@@ -298,6 +316,7 @@ class AnalysisState(val trees: Trees = Trees()) {
         private set
 
     fun toggleEnginePause() {
+        if (tree.isLive) return
         enginePaused = !enginePaused
         analyzeCurrent()
     }
@@ -305,7 +324,7 @@ class AnalysisState(val trees: Trees = Trees()) {
     private fun analyzeCurrent() {
         val engine = engine ?: return
         val position = tree.current.position
-        if (enginePaused || position.legalMoves.isEmpty()) engine.stop() else engine.analyze(position.fen)
+        if (tree.isLive || enginePaused || position.legalMoves.isEmpty()) engine.stop() else engine.analyze(position.fen)
     }
 
     /** Whether the board's move may be deleted: not the start, and in a
@@ -314,8 +333,21 @@ class AnalysisState(val trees: Trees = Trees()) {
     fun canDeleteHere(): Boolean {
         revision
         val node = tree.current
-        return node.parent != null && !(tree.isPlayedGame && node.isMainLine)
+        return !tree.isLive && node.parent != null && !(tree.isPlayedGame && node.isMainLine)
     }
+
+    /** Whether a piece may be moved on the board. Always in an analysis; in
+     * a live game only your own pieces, on your turn, at the game's last
+     * position (no variations: trying lines on the board is analysis). */
+    fun canMoveHere(): Boolean {
+        revision
+        val live = tree.live ?: return true
+        val position = tree.current.position
+        return tree.current === tree.end && position.sideToMove == live.myColor && position.legalMoves.isNotEmpty()
+    }
+
+    /** Sends a move made in a live game to Lichess; set by the app. */
+    var onLiveMove: ((LiveGame, Move) -> Unit)? = null
 
     /** How many moves deleting the board's move removes (it and every move
      * after it, variations included). */
@@ -361,6 +393,10 @@ class AnalysisState(val trees: Trees = Trees()) {
      */
     fun press(square: Int) {
         pressedPiece = null
+        if (!canMoveHere()) {
+            selected = null
+            return
+        }
         val from = selected
         if (from != null && square in targets()) {
             moveTo(from, square)
@@ -405,7 +441,9 @@ class AnalysisState(val trees: Trees = Trees()) {
     }
 
     fun play(move: Move) {
+        if (!canMoveHere()) return
         tree.play(move)
+        tree.live?.let { live -> onLiveMove?.invoke(live, move) }
         changed()
     }
 
@@ -444,6 +482,7 @@ class AnalysisState(val trees: Trees = Trees()) {
     /** True when the paste box may open; with the trees full it says so
      * instead, before anything is typed. */
     fun canPaste(): Boolean {
+        if (tree.isLive) return false
         if (trees.list.size < Trees.MAX) return true
         notice = Trees.FULL_MESSAGE
         return false
@@ -451,7 +490,7 @@ class AnalysisState(val trees: Trees = Trees()) {
 
     /** Opens [text], a FEN or a PGN, as a new tree: null when opened, else
      * why not (shown in the paste box, which stays open). */
-    fun paste(text: String): String? = when (val result = Paste.read(text)) {
+    fun paste(text: String): String? = if (tree.isLive) "Not during a live game." else when (val result = Paste.read(text)) {
         is Paste.Result.Refused -> result.message
         is Paste.Result.Ok -> {
             open(result.tree)
@@ -483,9 +522,65 @@ class AnalysisState(val trees: Trees = Trees()) {
      * (and moves to [ply] when given).
      */
     fun openPlayed(record: GameRecord, ply: Int? = null) {
-        // As the sites' own PGN exports write them, so a copied PGN carries
-        // the game's details.
+        openGame(GameTree.fromUci(record.initialFen, record.moves, playedHeaders(record), GameRef(record.site.key, record.siteId)), ply)
+    }
+
+    /**
+     * Opens a Lichess correspondence game still being played, played by
+     * [me], as a live tree, or selects it if already open. Its moves come
+     * from the game's stream; until then the tree starts at the position
+     * Lichess listed.
+     */
+    fun openLive(game: OngoingGame, me: String) {
+        val index = trees.liveIndex(game.gameId)
+        if (index >= 0) {
+            selectTree(index)
+            return
+        }
+        val white = if (game.myColor == Color.WHITE) me else game.opponent.name
+        val black = if (game.myColor == Color.WHITE) game.opponent.name else me
         val headers = buildMap {
+            put("Event", "${if (game.rated) "Rated" else "Casual"} correspondence game")
+            put("Site", "https://lichess.org/${game.gameId}")
+            put("Date", "????.??.??")
+            put("Round", "-")
+            put("White", white)
+            put("Black", black)
+            put("Result", "*")
+            game.opponent.rating?.let { put(if (game.myColor == Color.WHITE) "BlackElo" else "WhiteElo", it.toString()) }
+        }
+        val tree = GameTree(game.fen, headers, GameRef(Site.Lichess.key, game.gameId), LiveGame(game.gameId, game.myColor))
+        tree.flipped = game.myColor == Color.BLACK
+        open(tree)
+    }
+
+    /**
+     * A live game has ended: its open tree, if any, becomes an ordinary
+     * played game, with the final moves and headers, and analysis enabled.
+     */
+    fun liveEnded(record: GameRecord) {
+        val index = trees.liveIndex(record.siteId)
+        if (index < 0) return
+        val tree = trees.list[index]
+        val sameStart = tree.root.position.fen == (Position.fromFen(record.initialFen ?: START_FEN)?.fen)
+        if (!sameStart || !tree.extendMainLine(record.moves)) {
+            // The tree does not start where the game did (opened from a
+            // listed position): rebuilt from the full game.
+            val rebuilt = GameTree.fromUci(record.initialFen, record.moves, playedHeaders(record), GameRef(record.site.key, record.siteId))
+                ?: return
+            rebuilt.flipped = tree.flipped
+            rebuilt.last()
+            trees.replace(index, rebuilt)
+        } else {
+            tree.headers = playedHeaders(record)
+            tree.live = null
+        }
+        changed()
+    }
+
+    /** As the sites' own PGN exports write them, so a copied PGN carries the
+     * game's details. */
+    private fun playedHeaders(record: GameRecord): Map<String, String> = buildMap {
             val speed = speedOf(record.timeControl).title
             put("Event", "${if (record.rated) "Rated" else "Casual"} $speed game")
             put("Site", gameUrl(record))
@@ -506,8 +601,6 @@ class AnalysisState(val trees: Trees = Trees()) {
             record.blackRating?.let { put("BlackElo", it.toString()) }
             put("TimeControl", record.timeControl)
             put("Termination", record.termination)
-        }
-        openGame(GameTree.fromUci(record.initialFen, record.moves, headers, GameRef(record.site.key, record.siteId)), ply)
     }
 
     private fun openGame(newTree: GameTree?, ply: Int?) {

@@ -129,8 +129,12 @@ fun main() {
         owner = { lichessAccount(currentSettings.lichessTokenOwner) },
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Main),
         io = Dispatchers.IO,
-        // A finished game is now in All Games.
-        onFinished = { state.gamesChanged() },
+        // A finished game is now in All Games, and its open live tree, if
+        // any, becomes an ordinary played game with analysis enabled.
+        onFinished = { record ->
+            state.liveEnded(record)
+            state.gamesChanged()
+        },
     )
     correspondence.restart()
 
@@ -149,7 +153,7 @@ fun main() {
             settingsStore.save(new)
         }
 
-        fun snapshot() = Session(state.trees.toSaved(), state.trees.currentIndex, windowState.toSaved())
+        fun snapshot() = state.trees.toSession(windowState.toSaved())
 
         // Saved one second after the last change (trees or window), and on exit.
         LaunchedEffect(Unit) {

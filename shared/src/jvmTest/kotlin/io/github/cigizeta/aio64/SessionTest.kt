@@ -1,7 +1,9 @@
 package io.github.cigizeta.aio64
 
+import io.github.cigizeta.aio64.chess.Color
 import io.github.cigizeta.aio64.chess.GameRef
 import io.github.cigizeta.aio64.chess.GameTree
+import io.github.cigizeta.aio64.chess.LiveGame
 import io.github.cigizeta.aio64.chess.Trees
 import io.github.cigizeta.aio64.chess.moveFromSan
 import io.github.cigizeta.aio64.settings.SessionStore
@@ -32,7 +34,7 @@ class SessionTest {
         val trees = Trees.of(listOf(analysis, played), current = 0)
         val dir = Files.createTempDirectory("aio64-session-test")
         val window = SavedWindow(10f, 20f, 800f, 600f, maximized = true)
-        SessionStore(dir).save(Session(trees.toSaved(), trees.currentIndex, window))
+        SessionStore(dir).save(trees.toSession(window))
 
         val loaded = assertNotNull(SessionStore(dir).load())
         assertEquals(window, loaded.window)
@@ -49,6 +51,23 @@ class SessionTest {
         assertEquals(GameRef("lichess", "abcd1234"), p.ref)
         assertEquals("Alice vs Bob, 1-0", restored.label(1))
         assertTrue(p.current === p.root)
+    }
+
+    @Test
+    fun liveGamesAreNeverSaved() {
+        val analysis = GameTree()
+        val live = GameTree.fromUci(
+            null, listOf("e2e4"), mapOf("White" to "Me", "Black" to "Bob"),
+            GameRef("lichess", "live1"), LiveGame("live1", Color.WHITE),
+        )!!
+        val other = GameTree()
+        // The live game is current: the tree before it takes its place.
+        val session = Trees.of(listOf(analysis, live, other), current = 1).toSession(null)
+        assertEquals(2, session.trees.size)
+        assertEquals(0, session.currentTree)
+        assertTrue(session.trees.none { it.refId == "live1" })
+        // Only live games open: nothing to save, a fresh start next time.
+        assertNull(Session(Trees.of(listOf(live), current = 0).toSession(null).trees).restoreTrees())
     }
 
     @Test

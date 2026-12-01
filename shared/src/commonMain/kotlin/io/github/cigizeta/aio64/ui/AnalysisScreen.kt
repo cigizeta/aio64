@@ -173,7 +173,7 @@ private fun BoardColumn(state: AnalysisState, boardSize: Dp, modifier: Modifier)
             lastMove = node.move,
             selected = state.selected,
             targets = state.targets(),
-            dragEnabled = supportsDrag,
+            dragEnabled = supportsDrag && state.canMoveHere(),
             onPress = state::press,
             onRelease = state::release,
             modifier = Modifier.size(boardSize),
@@ -192,6 +192,11 @@ private fun EngineLines(state: AnalysisState, modifier: Modifier) {
     val small = MaterialTheme.typography.bodySmall
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Column(modifier) {
+        // A live game: no engine, whatever is known about the position.
+        if (state.isLive) {
+            Text("Live game on Lichess: no engine, no help of any kind.", style = small, color = muted)
+            return@Column
+        }
         val over = when (position.status) {
             Status.CHECKMATE -> if (position.sideToMove == Color.WHITE) "Checkmate: Black wins." else "Checkmate: White wins."
             Status.STALEMATE -> "Stalemate: draw."
@@ -308,6 +313,7 @@ private fun AppMenu(state: AnalysisState) {
             DropdownMenuItem(
                 text = { Text("Paste PGN or FEN") },
                 leadingIcon = { PasteIcon() },
+                enabled = !state.isLive,
                 onClick = {
                     open = false
                     if (state.canPaste()) paste = true
@@ -454,19 +460,22 @@ private fun Controls(state: AnalysisState, modifier: Modifier) {
     // Redraw on every change: which buttons are enabled depends on the move.
     state.revision
     val node = state.tree.current
+    // A live game: flip and stepping through the moves only.
+    val live = state.isLive
     // Two equal halves around the depth square, so it stays in the middle
     // whatever the number of buttons on each side.
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             TextButton(
                 onClick = { state.notice = "Game review is not implemented yet." },
+                enabled = !live,
                 contentPadding = COMPACT,
             ) { ReviewIcon() }
             TextButton(onClick = state::flip, contentPadding = COMPACT) { Text("⇅") }
             TextButton(onClick = state::first, enabled = node.parent != null, contentPadding = COMPACT) { Text("|<") }
             TextButton(onClick = state::back, enabled = node.parent != null, contentPadding = COMPACT) { Text("<") }
         }
-        DepthBox(state.resultFor(node.position.fen)?.depth, state.enginePaused, onClick = state::toggleEnginePause)
+        DepthBox(state.resultFor(node.position.fen)?.depth, state.enginePaused, enabled = !live, onClick = state::toggleEnginePause)
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = state::forward, enabled = node.children.isNotEmpty(), contentPadding = COMPACT) { Text(">") }
             TextButton(onClick = state::last, enabled = node.children.isNotEmpty(), contentPadding = COMPACT) { Text(">|") }
@@ -505,6 +514,7 @@ private fun Controls(state: AnalysisState, modifier: Modifier) {
                     copyToClipboard(fen)
                     copied = true
                 },
+                enabled = !live,
                 contentPadding = COMPACT,
             ) { if (copied) CheckIcon() else CopyIcon() }
         }
@@ -625,14 +635,14 @@ private fun CircledCount(count: Int, modifier: Modifier = Modifier) {
  * without analysis); a click pauses or resumes the engine, as in Lichess's
  * mobile app. Paused, it shows a pause mark instead of the depth. */
 @Composable
-private fun DepthBox(depth: Int?, paused: Boolean, onClick: () -> Unit) {
+private fun DepthBox(depth: Int?, paused: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(4.dp)
     Box(
         Modifier
             .size(30.dp)
             .clip(shape)
-            .border(1.dp, MaterialTheme.colorScheme.outline, shape)
-            .clickable(onClick = onClick),
+            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = if (enabled) 1f else 0.38f), shape)
+            .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         if (paused) {
@@ -736,6 +746,8 @@ private fun PgnText(state: AnalysisState, modifier: Modifier) {
                     copyToClipboard(pgn)
                     copied = true
                 },
+                // Never in a live game: one click from an outside engine.
+                enabled = !state.isLive,
                 contentPadding = COMPACT,
             ) { if (copied) CheckIcon() else CopyIcon() }
         }
@@ -850,7 +862,10 @@ private fun ExplainPane(state: AnalysisState, scope: CoroutineScope, modifier: M
             )
             when {
                 running != null -> OutlinedButton(onClick = state::stopExplain) { Text("Stop") }
-                answer == null -> Button(onClick = { state.explain(scope) }) { Text("Explain this position") }
+                // canExplainHere is false in a live game.
+                answer == null -> Button(onClick = { state.explain(scope) }, enabled = state.canExplainHere()) {
+                    Text("Explain this position")
+                }
                 else -> Button(onClick = { state.explain(scope) }, enabled = state.canExplainHere()) {
                     Text("Explain again")
                 }

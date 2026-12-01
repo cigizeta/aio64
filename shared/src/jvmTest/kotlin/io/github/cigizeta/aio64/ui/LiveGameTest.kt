@@ -1,0 +1,149 @@
+package io.github.cigizeta.aio64.ui
+
+import io.github.cigizeta.aio64.chess.Color
+import io.github.cigizeta.aio64.chess.GameTree
+import io.github.cigizeta.aio64.chess.LiveGame
+import io.github.cigizeta.aio64.chess.Move
+import io.github.cigizeta.aio64.chess.START_FEN
+import io.github.cigizeta.aio64.chess.Trees
+import io.github.cigizeta.aio64.engine.InfoLine
+import io.github.cigizeta.aio64.games.GameRecord
+import io.github.cigizeta.aio64.lichess.OngoingGame
+import io.github.cigizeta.aio64.lichess.Player
+import io.github.cigizeta.aio64.settings.Site
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class LiveGameTest {
+    private fun ongoing(id: String = "g1", color: Color = Color.WHITE, fen: String = START_FEN) = OngoingGame(
+        gameId = id, myColor = color, opponent = Player("Bob", 1900), isMyTurn = true,
+        secondsLeft = 1000, fen = fen, lastMove = null, rated = true,
+    )
+
+    private fun move(state: AnalysisState, uci: String): Move =
+        assertNotNull(state.tree.current.position.legalMoves.firstOrNull { it.uci == uci }, uci)
+
+    @Test
+    fun nothingThatCouldHelpInALiveGame() {
+        val state = AnalysisState(Trees(GameTree()))
+        state.openLive(ongoing(), me = "Me")
+        assertTrue(state.isLive)
+        assertEquals("Lichess: vs Bob", state.trees.label(state.trees.currentIndex))
+
+        // Engine lines known for the same position (from an analysis) stay hidden.
+        state.onEngineLines(START_FEN, listOf(InfoLine(multipv = 1, depth = 30, cp = 20, mate = null, pv = listOf("e2e4"))))
+        assertNull(state.resultFor(START_FEN))
+        assertFalse(state.canExplainHere())
+        assertFalse(state.canDeleteHere())
+        assertFalse(state.canPaste())
+        assertEquals("Not during a live game.", state.paste(START_FEN))
+        assertEquals(2, state.trees.list.size, "nothing was pasted")
+        state.toggleEnginePause()
+        assertFalse(state.enginePaused, "the depth square does nothing")
+
+        // Back in the analysis tree, everything works again.
+        state.selectTree(0)
+        assertFalse(state.isLive)
+        assertTrue(state.canExplainHere())
+        assertTrue(state.canPaste())
+    }
+
+    @Test
+    fun onlyMyMovesOnMyTurnAtTheEnd() {
+        val state = AnalysisState(Trees(GameTree()))
+        val sent = mutableListOf<String>()
+        state.onLiveMove = { live, m -> sent += "${live.gameId} ${m.uci}" }
+        state.openLive(ongoing(color = Color.WHITE), me = "Me")
+        assertTrue(state.canMoveHere())
+
+        state.play(move(state, "e2e4"))
+        assertEquals(listOf("g1 e2e4"), sent)
+        // Now Black (the opponent) is to move: the board takes nothing.
+        assertFalse(state.canMoveHere())
+        state.press(52) // e7 is square 52 (a1 = 0): a black pawn
+        assertNull(state.selected)
+
+        // Stepping back is allowed, but no variation can be played there.
+        state.back()
+        assertFalse(state.canMoveHere())
+        state.play(move(state, "d2d4"))
+        assertEquals(listOf("g1 e2e4"), sent)
+        assertEquals(1, state.tree.root.children.size)
+    }
+
+    @Test
+    fun blackIsFlippedAndWaits() {
+        val state = AnalysisState(Trees(GameTree()))
+        state.openLive(ongoing(color = Color.BLACK), me = "Me")
+        assertTrue(state.tree.flipped)
+        assertFalse(state.canMoveHere(), "White to move")
+        assertEquals("Me", state.tree.headers["Black"])
+    }
+
+    @Test
+    fun openingTwiceSelectsTheSameTree() {
+        val state = AnalysisState(Trees(GameTree()))
+        state.openLive(ongoing(), me = "Me")
+        state.selectTree(0)
+        state.openLive(ongoing(), me = "Me")
+        assertEquals(2, state.trees.list.size)
+        assertEquals(1, state.trees.currentIndex)
+    }
+
+    @Test
+    fun theEndMakesItAnOrdinaryPlayedGame() {
+        val state = AnalysisState(Trees(GameTree()))
+        state.openLive(ongoing(), me = "Me")
+        state.play(move(state, "e2e4"))
+        val record = GameRecord(
+            site = Site.Lichess, siteId = "g1", white = "Me", black = "Bob", whiteRating = 1800, blackRating = 1900,
+            result = "1-0", termination = "resignation", timeControl = "3d", rated = true,
+            startedAt = 1_000, endedAt = 2_000, initialFen = null, moves = listOf("e2e4", "e7e5", "g1f3"),
+        )
+        state.liveEnded(record)
+        assertFalse(state.isLive)
+        assertTrue(state.tree.isPlayedGame)
+        assertEquals("1-0", state.tree.headers["Result"])
+        assertNotNull(state.tree.headers["EndDate"])
+        assertEquals(listOf("e2e4", "e7e5", "g1f3"), state.tree.end.path().map { it.move!!.uci })
+        // The board was at the end: it follows to the new end.
+        assertTrue(state.tree.current === state.tree.end)
+        assertTrue(state.canExplainHere())
+        assertTrue(state.canPaste())
+    }
+
+    @Test
+    fun aTreeOpenedMidGameIsRebuiltFromTheWholeGame() {
+        val afterE4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"
+        val state = AnalysisState(Trees(GameTree()))
+        state.openLive(ongoing(color = Color.BLACK, fen = afterE4), me = "Me")
+        val record = GameRecord(
+            site = Site.Lichess, siteId = "g1", white = "Bob", black = "Me", whiteRating = 1900, blackRating = 1800,
+            result = "0-1", termination = "resignation", timeControl = "3d", rated = true,
+            startedAt = 1_000, endedAt = 2_000, initialFen = null, moves = listOf("e2e4", "e7e5"),
+        )
+        state.liveEnded(record)
+        assertFalse(state.isLive)
+        assertEquals(START_FEN, state.tree.root.position.fen)
+        assertEquals(2, state.tree.end.ply)
+        assertTrue(state.tree.flipped)
+    }
+
+    @Test
+    fun extendingTheMainLine() {
+        val tree = GameTree(live = LiveGame("g", Color.WHITE))
+        assertTrue(tree.extendMainLine(listOf("e2e4")))
+        assertTrue(tree.current === tree.end)
+        assertTrue(tree.extendMainLine(listOf("e2e4", "e7e5")))
+        assertEquals(2, tree.end.ply)
+        // A different move, an illegal one, or fewer moves: nothing changes.
+        assertFalse(tree.extendMainLine(listOf("d2d4", "e7e5", "g1f3")))
+        assertFalse(tree.extendMainLine(listOf("e2e4", "e7e5", "e1e8")))
+        assertFalse(tree.extendMainLine(listOf("e2e4")))
+        assertEquals(2, tree.end.ply)
+    }
+}

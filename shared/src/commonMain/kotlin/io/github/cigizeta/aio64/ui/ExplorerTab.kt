@@ -55,6 +55,17 @@ fun ExplorerTab(state: AnalysisState, modifier: Modifier) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
 
     state.revision
+    // A live game: the whole Explorer is off. The book holds engine
+    // evaluations, and your games are personal books: both would help.
+    if (state.isLive) {
+        Text(
+            "Live game on Lichess: the Explorer is off.",
+            modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = muted,
+        )
+        return
+    }
     val current = state.tree.current.position
     val hash = current.zobrist
     LaunchedEffect(hash, state.gamesRevision) {

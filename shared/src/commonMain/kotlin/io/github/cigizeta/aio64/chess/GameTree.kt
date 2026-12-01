@@ -47,17 +47,30 @@ class Node internal constructor(
 /** Where a played game came from, so it is opened at most once. */
 data class GameRef(val site: String, val id: String)
 
+/** A Lichess correspondence game still being played, and your color in it.
+ * While a tree has one, nothing that could help is allowed on it. */
+data class LiveGame(val gameId: String, val myColor: Color)
+
 /**
  * One tree: a game (played, with players and result) or an analysis, plus
  * the developer's variations, the current node and the board's flip.
  */
 class GameTree(
     startFen: String = START_FEN,
-    /** PGN-style headers: White, Black, WhiteElo, BlackElo, Result, ... */
-    val headers: Map<String, String> = emptyMap(),
+    /** PGN-style headers: White, Black, WhiteElo, BlackElo, Result, ...
+     * Replaced when a live game ends (result, end date). */
+    headers: Map<String, String> = emptyMap(),
     /** Null for an analysis tree. */
     val ref: GameRef? = null,
+    /** Set while the game is still being played on Lichess. */
+    live: LiveGame? = null,
 ) {
+    var headers: Map<String, String> = headers
+
+    var live: LiveGame? = live
+
+    val isLive: Boolean get() = live != null
+
     val root: Node = Node(null, null, null, Position.fromFen(startFen) ?: error("bad FEN: $startFen"))
 
     var current: Node = root
@@ -102,6 +115,29 @@ class GameTree(
     /** The main line's last node (the game's final position). */
     val end: Node get() = root.mainContinuation().last()
 
+    /**
+     * Brings the main line up to [uciMoves], the game's moves from the
+     * start: moves already there are kept, missing ones appended. False,
+     * changing nothing, when the main line has a move [uciMoves] lacks or
+     * contradicts, or a move is illegal. A board at the old end follows to
+     * the new end.
+     */
+    fun extendMainLine(uciMoves: List<String>): Boolean {
+        val line = root.mainContinuation().drop(1)
+        if (line.size > uciMoves.size) return false
+        for ((i, node) in line.withIndex()) if (node.move?.uci != uciMoves[i]) return false
+        // Checked before anything changes: every new move must be legal.
+        var position = (line.lastOrNull() ?: root).position
+        val fresh = uciMoves.drop(line.size).map { uci ->
+            position.moveFromUci(uci)?.also { position = position.play(it) } ?: return false
+        }
+        val followEnd = current === end
+        var node = line.lastOrNull() ?: root
+        for (move in fresh) node = node.child(move)
+        if (followEnd) current = node
+        return true
+    }
+
     private fun Node.root(): Node = generateSequence(this) { it.parent }.last()
 
     companion object {
@@ -112,10 +148,11 @@ class GameTree(
             uciMoves: List<String>,
             headers: Map<String, String> = emptyMap(),
             ref: GameRef? = null,
+            live: LiveGame? = null,
         ): GameTree? {
             val fen = startFen ?: START_FEN
             if (Position.fromFen(fen) == null) return null
-            val tree = GameTree(fen, headers, ref)
+            val tree = GameTree(fen, headers, ref, live)
             var node = tree.root
             for (uci in uciMoves) node = node.child(node.position.moveFromUci(uci) ?: return null)
             return tree
