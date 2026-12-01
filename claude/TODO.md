@@ -11,7 +11,13 @@ brainstorm below stays in game-review-brainstorm.md, to resume later).
   stores are not a goal.
 - Development only: work on branches, squash-merged into `main`.
 
-Next step: not chosen yet.
+**Next (developer, 2026-12-01): Lichess correspondence play.** Design
+agreed: correspondence-v1.md (Ongoing and Players tabs, no help of any
+kind in a live game, one token, challenges and seeks, streaming plus
+polling every 5 minutes, ongoing games in the games database).
+Desiderata R6 and R16 revised to match. Notifications when a game ends
+are planned but not in the first sweep. Next: the implementation plan,
+correspondence-plan-v1.md, then implementation after approval.
 
 **Resume here (2026-11-24, latest): game review brainstorm, in
 game-review-brainstorm.md.** Branch `corrado` (the previous milestone is
