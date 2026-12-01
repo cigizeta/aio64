@@ -37,16 +37,27 @@ correspondence-plan-v1.md. Requirements: R6 in mentes-desiderata.md
 
 - **A fifth tab, Ongoing,** right after All Games: PGN, Explorer, All
   Games, Ongoing, Explain (Explain stays last).
-- **A sixth tab, Players** (developer, 2026-12-01: "try six tabs"; the
-  phone will need something else): search Lichess players and view
-  their profiles; challenges are sent from a profile. Right after
-  Ongoing: PGN, Explorer, All Games, Ongoing, Players, Explain.
+- **No sixth tab** (developer, 2026-12-01). A Players tab was tried on
+  paper and dropped for lack of room: profiles open in a popup (see
+  "Player profiles"), and a "Find player" menu item is still to be
+  designed.
 - **Ongoing content (developer, 2026-12-01):** the list of ongoing
   games; open challenges and your open seeks, when there are any, are
   shown above it.
 - **Rows:** the two-line game rows of All Games (game-rows-v1.md). The
   result square becomes a "your turn" marker, and each row shows the
   time left on your clock. Games where it is your turn come first.
+- **Time left (developer, 2026-12-01):** in words, never seconds, always
+  rounded down (to be judged by use): from 36 hours, days and hours
+  ("2 days 4 hours"); from 90 minutes, hours and minutes; below that,
+  minutes; under a minute, "less than a minute". Never "1 day" or "1
+  hour" alone. It counts down between reads, on your turn only (the
+  list redraws every 15 s). Line 2 reads "Your turn" or "Waiting for
+  opponent", then the time left.
+- **Open and profiles (developer, 2026-12-01):** in every game row
+  (All Games, Explorer, Ongoing) → on line 1 opens the game; names
+  with their ratings open the profile popup. Live games come first in
+  the tree menu.
 - **Seeks:** a "New seek" button in the Ongoing header opens a small
   dialog (days per move, rated or casual, color; standard chess only).
   Your open correspondence seeks, posted from any device, show as rows
@@ -148,8 +159,6 @@ or challenged from Aio64.
 
 ## Live game: no help of any kind
 
-(The modes below were dropped on 2026-12-01: see "Settled".)
-
 While a live game is selected, every control that could help cheating
 is disabled (not hidden, so the layout does not move):
 
@@ -164,26 +173,13 @@ The board accepts only your legal moves, only on your turn; stepping
 through the moves played stays possible. Play actions take the place of
 the analysis actions in the controls.
 
-- **Two modes, never mixed (developer, 2026-12-01).** Play mode: only
-  your real move, at the game's latest position, on your turn,
-  confirmed before it is sent. Analysis mode: any piece, anywhere, to
-  think; tries are never sent. In both, no help of any kind (no engine,
-  Explain, Explorer, copy or paste). The game review's place in the
-  controls row (free in a live game) switches: a magnifying glass goes
-  to analysis mode, an envelope (correspondence chess was played by
-  mail) back to play mode, both drawn like the other icons. Tried and
-  dropped (developer, 2026-12-01): a microscope (did not read at 16 dp,
-  and has no one-color character), a drawn postcard, and the character
-  ✉ (Windows drew it pale, as if disabled). The
-  board is blue (Lichess's blue theme, light `#DEE3E6`, dark `#8CA2AD`)
-  in play mode only, brown everywhere else, so a real move never looks
-  like a try. Back in play mode the tries are removed and the board
-  goes to the latest position. A live game always opens in play mode.
-- **Three modes in all (developer, 2026-12-01):** post-game analysis
-  (a finished game or any other tree: full analysis), in-game analysis
-  (tries, no help) and play. In in-game analysis an arriving move never
-  disturbs the board or the tries: it is kept, and seen only back in
-  play mode.
+- **Only played, never analysed (developer, 2026-12-01).** An in-game
+  analysis mode (tries on the board, switched by a magnifying glass and
+  an envelope) was built and then dropped. A live game holds only its
+  real moves; the board is always blue (Lichess's blue theme, light
+  `#DEE3E6`, dark `#8CA2AD`; brown everywhere else), so a live game is
+  never mistaken for an analysis. Arriving moves show at once. The
+  review button stays, disabled.
 - **Every move is confirmed (developer, 2026-12-01).** A move made on
   the board shows there but is not sent: the engine lines area says
   "Your move: 12. Nf3" with Cancel and Confirm. Confirm sends it, Cancel
@@ -199,9 +195,9 @@ the analysis actions in the controls.
   /api/board/game/{id}/draw/yes` or `/no`). Making your move also
   declines it, as on Lichess; the offer then goes away. Ongoing rows
   cannot show offers (see "Updates from Lichess").
-- **Resign and Offer draw** sit in the same area. Resign asks for
-  confirmation; Offer draw becomes "Draw offered" (disabled) until the
-  opponent answers or moves. Both are hidden while the opponent's draw
+- **Resign and Offer draw** sit in the same area. Both wait for Confirm
+  on that line, as a move does (see "Fault tolerance"); Offer draw
+  shows "Draw offered" (disabled) while Lichess shows the offer. Both are hidden while the opponent's draw
   offer is shown, which leaves only Accept and Decline (developer,
   2026-12-01).
 - **The controls row is unchanged:** flip and stepping through moves
@@ -217,8 +213,8 @@ the analysis actions in the controls.
 Replaces the plan's decision 2 (live trees left out of the session).
 
 - Saved as live games: the real moves as PGN plus a live marker (game
-  ID, your color); tries are never saved.
-- Restored as live games, in play mode, at the latest known position,
+  ID, your color).
+- Restored as live games, at the latest known position,
   every analysis feature off from the first moment: never as plain
   trees. Then brought up to date by Lichess; a game that ended while
   Aio64 was closed becomes a finished game (downloaded from Lichess).
@@ -237,18 +233,20 @@ the real position would be played.
   waiting for the stream's first full state), Live (stream open,
   tree matching it), Disconnected (stream dropped, reconnecting).
 - Every play action (a move, Confirm, Offer draw, Accept, Decline,
-  Resign) needs Live; otherwise disabled, and the mode line says so
-  ("... play mode · connecting").
+  Resign) needs Live; otherwise disabled, and the connection line
+  below says why.
 - Liveness from the stream's keep-alive lines: Lichess sends an empty
-  line every few seconds (interval to verify). Each line read, empty or
-  not, only refreshes a "last heard" timestamp; empty lines are
-  dropped at once, never stored or queued, so memory stays constant
-  however long the stream runs. Nothing heard for about 20 s (to tune
-  once the interval is verified): the stream counts as dead, the tree
-  goes Disconnected and the stream reconnects.
+  line every few seconds (interval not verified: the API page refuses
+  automated reads). Each line read, empty or not, only refreshes a
+  "last heard" timestamp; empty lines are dropped at once, never
+  stored or queued, so memory stays constant however long the stream
+  runs. Nothing heard for 20 s, or no full state within 20 s of
+  opening: the stream counts as dead, the tree goes Disconnected and
+  the stream reconnects. Opening a stream gives up after 20 s without
+  response headers (it once hung, leaving "Connecting…" for good).
 - Reconnecting, as Gmail does (developer, 2026-12-01): two lines. The
-  first is the mode line or the move waiting for confirmation (normal
-  weight, not bold). Below it, only when not Live: "Not connected to
+  first is "Ongoing Lichess correspondence game" with its buttons, or
+  the action waiting for confirmation (normal weight, not bold). Below it, only when not Live: "Not connected to
   Lichess, retrying in 1:30" (a live countdown; "45s" under a minute)
   and a **Try now** link that tries at once; "Connecting to Lichess…"
   while a try runs. Waits double from 5 s to 5 min. Try now is the only

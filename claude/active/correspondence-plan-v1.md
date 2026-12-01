@@ -291,3 +291,12 @@ Added: the Gmail-like countdown and Try now (`Correspondence.retryAt`,
 
 - Update correspondence-v1.md with anything learned; README if it
   lists features; TODO.md. Notifications stay for a later step.
+
+Status (2026-12-01): done, except moving both documents to done/,
+which waits until the developer is satisfied with playing in
+practice. Built beyond the original plan, all in correspondence-v1.md:
+step 7b (restore and fault tolerance), the Gmail-like reconnect,
+confirm-send-retry for moves, draws and resigning, the time-left rules
+and count-down, profiles as a popup. Dropped after being built: the
+in-game analysis mode. Left for later: Find player, end-of-game
+notifications.

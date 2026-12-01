@@ -21,6 +21,10 @@ Windows desktop, written in Kotlin with Compose Multiplatform.
   position, with streamed Markdown answers. No API keys, no paid services.
 - **Your games:** syncs your Lichess and Chess.com games into a local database, listed in
   All Games with filters.
+- **Lichess correspondence play:** with a Lichess API token (Settings, Lichess Token), the
+  Ongoing tab lists your correspondence games, challenges and seeks; play them on the board,
+  every move confirmed, with no engine or other help while a game runs. Player names open
+  their profile, with a Challenge button on Lichess.
 - **Explorer:** for the current position, the engine book's moves (Stockfish's evaluation of each
   known opening move), then your own games that reached it.
 
