@@ -7,7 +7,8 @@ brainstorm below stays in game-review-brainstorm.md, to resume later).
 - Android: no APK. On the phone, only enthusiasts use Aio64, building
   it from the source code themselves.
 - Windows: an MSI installer is allowed.
-- No releases on GitHub yet.
+- No releases on GitHub yet. WinGet, the Microsoft Store and other app
+  stores are not a goal.
 - Development only: work on branches, squash-merged into `main`.
 
 Next step: not chosen yet.
@@ -244,21 +245,11 @@ resume, read this file, then mentes-v1-design.md.
 ## Later
 
 - Distribution (decided 2026-12-01, see the top of this file): no APK,
-  MSI on Windows, no GitHub releases yet. The notes below predate it.
-- Publication (WinGet, Microsoft Store): not soon. Only a compelling,
-  good product gets published (developer, 2026-11-12). Checklist when
-  the time comes: first run works for a newcomer (guides engine and
-  Explain setup), About with license and credits, public privacy
-  policy, uninstall behavior for the data folder, age rating, listing
-  and, only if the store's form asks, that Explain shows AI-generated
-  text (nothing to state otherwise). Hosting: the Store hosts and signs an MSIX for
-  free; WinGet needs a public download URL (GitHub Releases of a public
-  repository, or a separate public releases-only repository). The name
-  Mentes was free on both on 2026-11-12; Aio64 is not checked yet.
-  Aio64 is free, with no income of any kind, and no money is spent on
-  it: no certificate, no paid signing service (developer, 2026-11-12).
-  So the Store's free MSIX signing is the way; a WinGet package of our
-  own would be unsigned.
+  MSI on Windows, no GitHub releases yet. WinGet, the Microsoft Store
+  and other app stores are not a goal (developer, 2026-12-01). Aio64 is
+  free, with no income of any kind, and no money is spent on it: no
+  certificate, no paid signing service (developer, 2026-11-12), so the
+  MSI is unsigned.
 
 - Scope (developer, 2026-11-24): Aio64 is **not a PGN editor and not a
   database**. Considered and deliberately not planned, for that reason:
