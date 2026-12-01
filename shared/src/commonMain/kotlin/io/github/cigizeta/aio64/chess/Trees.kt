@@ -91,7 +91,7 @@ class Trees(initial: GameTree = GameTree()) {
      */
     fun menuOrder(): List<Int> = _list.indices.sortedWith(
         compareBy<Int> { group(_list[it]) }
-            .thenByDescending { if (_list[it].isPlayedGame) playedAt(_list[it]) else "" },
+            .thenByDescending { if (_list[it].isPlayedGame) endedAt(_list[it]) else "" },
     )
 
     private fun group(tree: GameTree): Int = when {
@@ -101,10 +101,14 @@ class Trees(initial: GameTree = GameTree()) {
         else -> 2
     }
 
-    /** "2026.11.24 18:03:12": the game's start in UTC, for sorting; the
-     * time is absent from trees saved before it was recorded. */
-    private fun playedAt(tree: GameTree): String =
-        tree.headers["Date"].orEmpty() + " " + tree.headers["UTCTime"].orEmpty()
+    /** "2026.11.24 18:03:12": the game's end in UTC (EndDate, EndTime), for
+     * sorting, as All Games lists games by their end. Trees saved before
+     * the end was recorded, and games still in progress, have none: they
+     * sort after the others. */
+    private fun endedAt(tree: GameTree): String {
+        val date = tree.headers["EndDate"] ?: return ""
+        return date + " " + tree.headers["EndTime"].orEmpty()
+    }
 
     /** The prefix of a numbered name, or null for a pasted PGN with both
      * player names (named after them instead). */

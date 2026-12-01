@@ -206,6 +206,18 @@ the analysis actions in the controls.
   row's change from ongoing to finished, which happens once per game,
   so no "seen" marker and no inbox of finished games are needed.
 
+## Dates in PGN (developer, 2026-12-01)
+
+For every played game, not only correspondence; done 2026-12-01.
+
+- Start: the standard `Date` and Lichess's `UTCTime`. Unknown start:
+  `Date "????.??.??"` and no `UTCTime`, never the end in its place.
+- End: Chess.com's `EndDate` and `EndTime` (no standard tag exists).
+- All in UTC. Games are listed by their end: All Games already was;
+  the tree menu now sorts played games by `EndDate` and `EndTime` too,
+  trees without them (saved earlier) last.
+- A live game has no end tags; they are added when it ends.
+
 ## Updates from Lichess: streaming (developer, 2026-12-01)
 
 - The event stream (`/api/stream/event`) stays open while a token is

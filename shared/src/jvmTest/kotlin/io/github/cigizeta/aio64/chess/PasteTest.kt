@@ -109,21 +109,31 @@ class PasteTest {
     }
 
     @Test
-    fun theMenuIsGroupedAndPlayedGamesAreMostRecentFirst() {
+    fun theMenuIsGroupedAndPlayedGamesAreMostRecentlyEndedFirst() {
         fun pasted(text: String) = assertIs<Paste.Result.Ok>(Paste.read(text)).tree
-        fun played(id: String, date: String, time: String) = GameTree(
-            headers = mapOf("White" to "W$id", "Black" to "B$id", "Result" to "*", "Date" to date, "UTCTime" to time),
+        fun played(id: String, start: String, end: String?, endTime: String = "12:00:00") = GameTree(
+            headers = buildMap {
+                put("White", "W$id"); put("Black", "B$id"); put("Result", "*")
+                put("Date", start); put("UTCTime", "08:00:00")
+                end?.let { put("EndDate", it); put("EndTime", endTime) }
+            },
             ref = GameRef("lichess", id),
         )
         val trees = Trees(GameTree())
-        trees.open(played("old", "2026.11.01", "10:00:00"))
+        // Started first but ended last: a long correspondence game.
+        trees.open(played("long", "2026.09.01", "2026.11.25"))
         trees.open(pasted(START_FEN))
-        trees.open(played("new", "2026.11.20", "09:00:00"))
+        trees.open(played("new", "2026.11.20", "2026.11.20", "09:00:00"))
         trees.open(pasted("1. e4 *"))
         trees.open(GameTree())
-        trees.open(played("later", "2026.11.20", "21:00:00"))
+        trees.open(played("later", "2026.11.20", "2026.11.20", "21:00:00"))
+        // Saved before the end was recorded: after the others.
+        trees.open(played("unknown", "2026.11.30", null))
         assertEquals(
-            listOf("Analysis 1", "Analysis 2", "PGN 1", "FEN 1", "Wlater vs Blater, *", "Wnew vs Bnew, *", "Wold vs Bold, *"),
+            listOf(
+                "Analysis 1", "Analysis 2", "PGN 1", "FEN 1",
+                "Wlong vs Blong, *", "Wlater vs Blater, *", "Wnew vs Bnew, *", "Wunknown vs Bunknown, *",
+            ),
             trees.menuOrder().map { trees.label(it) },
         )
     }

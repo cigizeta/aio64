@@ -460,6 +460,16 @@ class AnalysisState(val trees: Trees = Trees()) {
         }
     }
 
+    /** "2026.11.24" for epoch milliseconds, UTC. */
+    private fun pgnDate(millis: Long): String = isoDate(millis).replace('-', '.')
+
+    /** "18:03:12" for epoch milliseconds, UTC. */
+    private fun pgnTime(millis: Long): String {
+        val seconds = millis.floorDiv(1000L).mod(86_400L)
+        fun two(n: Long) = n.toString().padStart(2, '0')
+        return "${two(seconds / 3600)}:${two(seconds / 60 % 60)}:${two(seconds % 60)}"
+    }
+
     /** The game's page on its site (Chess.com's IDs are "live/123" or
      * "daily/123"). */
     private fun gameUrl(record: GameRecord): String = when (record.site) {
@@ -479,12 +489,15 @@ class AnalysisState(val trees: Trees = Trees()) {
             val speed = speedOf(record.timeControl).title
             put("Event", "${if (record.rated) "Rated" else "Casual"} $speed game")
             put("Site", gameUrl(record))
-            val at = record.startedAt ?: record.endedAt
-            put("Date", isoDate(at).replace('-', '.'))
-            // As Lichess writes it; also how the tree menu sorts played games.
-            val seconds = at.floorDiv(1000L).mod(86_400L)
-            fun two(n: Long) = n.toString().padStart(2, '0')
-            put("UTCTime", "${two(seconds / 3600)}:${two(seconds / 60 % 60)}:${two(seconds % 60)}")
+            // The start in the standard Date (unknown: "????.??.??", never the
+            // end passed off as the start) and Lichess's UTCTime; the end in
+            // Chess.com's EndDate and EndTime, by which games are listed (All
+            // Games, and the tree menu). All in UTC.
+            val start = record.startedAt
+            put("Date", start?.let(::pgnDate) ?: "????.??.??")
+            start?.let { put("UTCTime", pgnTime(it)) }
+            put("EndDate", pgnDate(record.endedAt))
+            put("EndTime", pgnTime(record.endedAt))
             put("Round", "-")
             put("White", record.white)
             put("Black", record.black)
