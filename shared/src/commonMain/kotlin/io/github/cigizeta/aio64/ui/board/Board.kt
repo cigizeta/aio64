@@ -36,8 +36,18 @@ import io.github.cigizeta.aio64.chess.Position
 import io.github.cigizeta.aio64.chess.Square
 import kotlin.math.roundToInt
 
-private val LIGHT = Color(0xFFF0D9B5)
-private val DARK = Color(0xFFB58863)
+/** The board's square colors. */
+data class BoardColors(val light: Color, val dark: Color) {
+    companion object {
+        /** Brown: every board where moves are tries (analysis trees, and a
+         * live game's analysis mode). */
+        val Analysis = BoardColors(Color(0xFFF0D9B5), Color(0xFFB58863))
+
+        /** Blue: a live game's play mode, the only board whose moves are
+         * real, so it never looks like any other. */
+        val Play = BoardColors(Color(0xFFDEE3E6), Color(0xFF8CA2AD))
+    }
+}
 private val HIGHLIGHT = Color(0x669BC700)
 private val TARGET = Color(0x4D000000)
 
@@ -61,6 +71,7 @@ fun Board(
     onPress: (Int) -> Unit,
     onRelease: (square: Int?, dragged: Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    colors: BoardColors = BoardColors.Analysis,
 ) {
     BoxWithConstraints(modifier.aspectRatio(1f)) {
         val boardPx = constraints.maxWidth.toFloat()
@@ -135,7 +146,7 @@ fun Board(
                             Modifier
                                 .weight(1f)
                                 .fillMaxSize()
-                                .background(if (light) LIGHT else DARK)
+                                .background(if (light) colors.light else colors.dark)
                                 .drawBehind {
                                     if (highlighted) drawRect(HIGHLIGHT)
                                     if (square == checkedKing) {

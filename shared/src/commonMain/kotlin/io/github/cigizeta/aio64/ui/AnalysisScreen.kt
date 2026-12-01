@@ -94,6 +94,7 @@ import io.github.cigizeta.aio64.chess.Pgn
 import io.github.cigizeta.aio64.chess.Node
 import io.github.cigizeta.aio64.supportsDrag
 import io.github.cigizeta.aio64.ui.board.Board
+import io.github.cigizeta.aio64.ui.board.BoardColors
 
 private val PADDING = 12.dp
 private val ROW_HEIGHT = 36.dp
@@ -183,6 +184,8 @@ private fun BoardColumn(state: AnalysisState, boardSize: Dp, modifier: Modifier)
             onPress = state::press,
             onRelease = state::release,
             modifier = Modifier.size(boardSize),
+            // Blue only where moves are real: a live game in play mode.
+            colors = if (state.inPlayMode) BoardColors.Play else BoardColors.Analysis,
         )
         EngineLines(state, Modifier.fillMaxWidth().height(engineHeight(state.engineLines)))
         Controls(state, Modifier.fillMaxWidth().height(ROW_HEIGHT))
@@ -262,6 +265,12 @@ private fun EngineLines(state: AnalysisState, modifier: Modifier) {
 @Composable
 private fun LivePlay(state: AnalysisState, small: TextStyle, muted: androidx.compose.ui.graphics.Color) {
     val live = state.tree.live ?: return
+    // Analysis mode: tries only, nothing to send; the play actions wait for
+    // play mode (the postcard).
+    if (state.inAnalysisMode) {
+        Text("Analysis mode: your tries are never sent. No help of any kind.", style = small, color = muted)
+        return
+    }
     val liveState = state.liveState()
     // Reset when the game's state changes (an answer arrived).
     var drawSent by remember(liveState) { mutableStateOf(false) }
@@ -545,11 +554,20 @@ private fun Controls(state: AnalysisState, modifier: Modifier) {
     // whatever the number of buttons on each side.
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            TextButton(
-                onClick = { state.notice = "Game review is not implemented yet." },
-                enabled = !live,
-                contentPadding = COMPACT,
-            ) { ReviewIcon() }
+            // The review's place is free in a live game (no review while it
+            // runs): there it switches modes. Microscope: to analysis mode;
+            // postcard (correspondence chess was played by postcard): back
+            // to play mode.
+            if (live) {
+                TextButton(onClick = state::toggleLiveMode, contentPadding = COMPACT) {
+                    if (state.inAnalysisMode) PostcardIcon() else MicroscopeIcon()
+                }
+            } else {
+                TextButton(
+                    onClick = { state.notice = "Game review is not implemented yet." },
+                    contentPadding = COMPACT,
+                ) { ReviewIcon() }
+            }
             TextButton(onClick = state::flip, contentPadding = COMPACT) { Text("⇅") }
             TextButton(onClick = state::first, enabled = node.parent != null, contentPadding = COMPACT) { Text("|<") }
             TextButton(onClick = state::back, enabled = node.parent != null, contentPadding = COMPACT) { Text("<") }
@@ -597,6 +615,40 @@ private fun Controls(state: AnalysisState, modifier: Modifier) {
                 contentPadding = COMPACT,
             ) { if (copied) CheckIcon() else CopyIcon() }
         }
+    }
+}
+
+/** "Analysis mode" of a live game: a microscope (eyepiece tube on an arm,
+ * a stage, a base). Same size, stroke and color as [GearIcon]. */
+@Composable
+private fun MicroscopeIcon() {
+    val color = LocalContentColor.current
+    Canvas(Modifier.size(16.dp)) {
+        val w = size.width
+        val stroke = 2.dp.toPx()
+        // The tube, leaning: eyepiece at the top left, objective lower right.
+        drawLine(color, Offset(w * 0.3f, w * 0.08f), Offset(w * 0.55f, w * 0.5f), stroke * 1.4f, StrokeCap.Round)
+        // The arm, from the tube's middle down to the base.
+        drawLine(color, Offset(w * 0.5f, w * 0.3f), Offset(w * 0.78f, w * 0.48f), stroke, StrokeCap.Round)
+        drawLine(color, Offset(w * 0.78f, w * 0.48f), Offset(w * 0.72f, w * 0.88f), stroke, StrokeCap.Round)
+        // The stage under the objective, and the base.
+        drawLine(color, Offset(w * 0.4f, w * 0.64f), Offset(w * 0.76f, w * 0.64f), stroke, StrokeCap.Round)
+        drawLine(color, Offset(w * 0.2f, w * 0.92f), Offset(w * 0.88f, w * 0.92f), stroke, StrokeCap.Round)
+    }
+}
+
+/** "Play mode" of a live game: a postcard (correspondence chess was played
+ * by postcard): a card, a stamp at the top right, two address lines. */
+@Composable
+private fun PostcardIcon() {
+    val color = LocalContentColor.current
+    Canvas(Modifier.size(16.dp)) {
+        val w = size.width
+        val stroke = 1.5.dp.toPx()
+        drawRect(color, Offset(w * 0.04f, w * 0.18f), Size(w * 0.92f, w * 0.64f), style = Stroke(stroke))
+        drawRect(color, Offset(w * 0.66f, w * 0.28f), Size(w * 0.2f, w * 0.18f))
+        drawLine(color, Offset(w * 0.16f, w * 0.56f), Offset(w * 0.52f, w * 0.56f), stroke, StrokeCap.Round)
+        drawLine(color, Offset(w * 0.16f, w * 0.7f), Offset(w * 0.52f, w * 0.7f), stroke, StrokeCap.Round)
     }
 }
 

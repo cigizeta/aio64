@@ -210,6 +210,57 @@ class LiveGameTest {
     }
 
     @Test
+    fun analysisModeTriesAreNeverSentAndNeverMixWithPlay() {
+        val state = AnalysisState(Trees(GameTree()))
+        val sent = mutableListOf<String>()
+        state.onLiveMove = { _, m -> sent += m.uci }
+        state.openLive(ongoing(), me = "Me")
+        state.applyLive("g1", GameUpdate.Full(GameFull("g1", Player("Me", 1), Player("Bob", 1), true, null, gameState(listOf("e2e4", "e7e5")))))
+        assertTrue(state.inPlayMode)
+
+        state.toggleLiveMode()
+        assertTrue(state.inAnalysisMode)
+        assertFalse(state.inPlayMode)
+        // Still no help of any kind.
+        assertFalse(state.canExplainHere())
+        assertFalse(state.canPaste())
+        // Any piece, anywhere, even the opponent's, even back in the game.
+        state.play(move(state, "g1f3"))
+        state.play(move(state, "b8c6"))
+        assertNull(state.pendingMove)
+        state.first()
+        state.play(move(state, "d2d4"))
+        assertTrue(state.canDeleteHere(), "a try can be deleted")
+        assertTrue(sent.isEmpty())
+
+        // A draw offer (no new move) leaves the tries alone.
+        state.applyLive("g1", GameUpdate.State(gameState(listOf("e2e4", "e7e5"), bdraw = true)))
+        assertEquals(2, state.tree.root.children.size)
+
+        // Back to play: tries gone, board at the latest position.
+        state.toggleLiveMode()
+        assertTrue(state.inPlayMode)
+        assertEquals(1, state.tree.root.children.size)
+        assertEquals(listOf("e2e4", "e7e5"), state.tree.end.path().map { it.move!!.uci })
+        assertTrue(state.tree.current === state.tree.end)
+        state.goTo(state.tree.end.parent!!)
+        assertFalse(state.canDeleteHere(), "a real move can never be deleted")
+    }
+
+    @Test
+    fun anOpponentMoveEndsTheTries() {
+        val state = AnalysisState(Trees(GameTree()))
+        state.openLive(ongoing(color = Color.BLACK), me = "Me")
+        state.applyLive("g1", GameUpdate.Full(GameFull("g1", Player("Bob", 1), Player("Me", 1), true, null, gameState(emptyList()))))
+        state.toggleLiveMode()
+        state.play(move(state, "d2d4"))
+        // The opponent really plays e4: the try d4 goes, analysis mode stays.
+        state.applyLive("g1", GameUpdate.State(gameState(listOf("e2e4"))))
+        assertEquals(listOf("e2e4"), state.tree.root.children.map { it.move!!.uci })
+        assertTrue(state.inAnalysisMode)
+    }
+
+    @Test
     fun extendingTheMainLine() {
         val tree = GameTree(live = LiveGame("g", Color.WHITE))
         assertTrue(tree.extendMainLine(listOf("e2e4")))

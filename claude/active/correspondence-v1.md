@@ -153,6 +153,19 @@ The board accepts only your legal moves, only on your turn; stepping
 through the moves played stays possible. Play actions take the place of
 the analysis actions in the controls.
 
+- **Two modes, never mixed (developer, 2026-12-01).** Play mode: only
+  your real move, at the game's latest position, on your turn,
+  confirmed before it is sent. Analysis mode: any piece, anywhere, to
+  think; tries are never sent. In both, no help of any kind (no engine,
+  Explain, Explorer, copy or paste). The game review's place in the
+  controls row (free in a live game) switches: a microscope goes to
+  analysis mode, a postcard (correspondence chess was played by
+  postcard; to change if a better symbol comes) back to play mode. The
+  board is blue (Lichess's blue theme, light `#DEE3E6`, dark `#8CA2AD`)
+  in play mode only, brown everywhere else, so a real move never looks
+  like a try. Back in play mode the tries are removed and the board
+  goes to the latest position; an opponent's move also ends them. A
+  live game always opens in play mode.
 - **Every move is confirmed (developer, 2026-12-01).** A move made on
   the board shows there but is not sent: the engine lines area says
   "Your move: 12. Nf3" with Cancel and Confirm. Confirm sends it, Cancel

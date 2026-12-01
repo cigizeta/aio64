@@ -335,7 +335,10 @@ class AnalysisState(val trees: Trees = Trees()) {
     fun canDeleteHere(): Boolean {
         revision
         val node = tree.current
-        return !tree.isLive && node.parent != null && !(tree.isPlayedGame && node.isMainLine)
+        val live = tree.live
+        // A live game: only tries, in analysis mode; never a real move.
+        if (live != null) return analysing[live.gameId] == true && !isReal(node, live.gameId)
+        return node.parent != null && !(tree.isPlayedGame && node.isMainLine)
     }
 
     /** Whether a piece may be moved on the board. Always in an analysis; in
@@ -344,6 +347,8 @@ class AnalysisState(val trees: Trees = Trees()) {
     fun canMoveHere(): Boolean {
         revision
         val live = tree.live ?: return true
+        // Analysis mode: any piece, anywhere; the moves are tries, never sent.
+        if (analysing[live.gameId] == true) return tree.current.position.legalMoves.isNotEmpty()
         if (pendingMove != null) return false
         val position = tree.current.position
         return tree.current === tree.end && position.sideToMove == live.myColor && position.legalMoves.isNotEmpty()
@@ -379,6 +384,63 @@ class AnalysisState(val trees: Trees = Trees()) {
      */
     var pendingMove by mutableStateOf<Node?>(null)
         private set
+
+    // --- A live game's two modes ---
+
+    /** Live games (by Lichess ID) in analysis mode; the others are in play
+     * mode. In memory only: a live game always opens in play mode. */
+    private val analysing = mutableStateMapOf<String, Boolean>()
+
+    /** How many moves of each live game's main line are real (played on
+     * Lichess); anything after them, or beside them, is a try. */
+    private val realPly = mutableMapOf<String, Int>()
+
+    /**
+     * True when the board's live game is in analysis mode: pieces move
+     * freely, to think, and nothing is ever sent. Play mode and analysis
+     * mode never mix (the developer's rule). Either way, nothing that could
+     * help is allowed: no engine, Explain, Explorer, copy or paste.
+     */
+    val inAnalysisMode: Boolean get() {
+        revision
+        val live = tree.live ?: return false
+        return analysing[live.gameId] == true
+    }
+
+    /** True in a live game's play mode: the only place where moves are real
+     * (the board is blue there). */
+    val inPlayMode: Boolean get() = isLive && !inAnalysisMode
+
+    /** Switches the board's live game between play mode and analysis mode.
+     * Back in play mode, every try is removed and the board goes to the
+     * game's latest position. */
+    fun toggleLiveMode() {
+        val live = tree.live ?: return
+        cancelMove()
+        if (analysing[live.gameId] == true) {
+            analysing.remove(live.gameId)
+            clearTries(tree, live.gameId)
+            tree.last()
+        } else {
+            analysing[live.gameId] = true
+        }
+        changed()
+    }
+
+    /** Removes every try from a live tree: only its real moves stay. */
+    private fun clearTries(tree: GameTree, gameId: String) {
+        val real = realPly[gameId] ?: tree.end.ply
+        var node = tree.root
+        while (true) {
+            val next = if (node.ply < real) node.children.firstOrNull() else null
+            node.children.filter { it !== next }.forEach { tree.delete(it) }
+            node = next ?: break
+        }
+    }
+
+    /** True when [node] is one of its live game's real moves (or the start). */
+    private fun isReal(node: Node, gameId: String): Boolean =
+        node.isMainLine && node.ply <= (realPly[gameId] ?: Int.MAX_VALUE)
 
     /** The latest state of each live game from its stream (clocks, draw
      * offers, status), by Lichess game ID. */
@@ -419,12 +481,20 @@ class AnalysisState(val trees: Trees = Trees()) {
         // back before the game's moves are applied.
         if (pendingMove != null && this.tree === tree && state.moves.size >= tree.end.ply) cancelMove()
         val start = if (update is GameUpdate.Full) Position.fromFen(initialFen ?: START_FEN)?.fen else tree.root.position.fen
-        if (start != tree.root.position.fen || !tree.extendMainLine(state.moves)) {
-            val rebuilt = GameTree.fromUci(start, state.moves, tree.headers, tree.ref, tree.live) ?: return
-            rebuilt.flipped = tree.flipped
-            rebuilt.last()
-            trees.replace(index, rebuilt)
+        // No new move (a draw offer, a reconnection): the board stays as it
+        // is, tries included.
+        val sameGame = start == tree.root.position.fen && realPly[gameId] == state.moves.size
+        if (!sameGame) {
+            // Tries (analysis mode) end when the real game moves on.
+            clearTries(tree, gameId)
+            if (start != tree.root.position.fen || !tree.extendMainLine(state.moves)) {
+                val rebuilt = GameTree.fromUci(start, state.moves, tree.headers, tree.ref, tree.live) ?: return
+                rebuilt.flipped = tree.flipped
+                rebuilt.last()
+                trees.replace(index, rebuilt)
+            }
         }
+        realPly[gameId] = state.moves.size
         changed()
     }
 
@@ -434,8 +504,12 @@ class AnalysisState(val trees: Trees = Trees()) {
         val index = trees.liveIndex(gameId)
         if (index >= 0) {
             val tree = trees.list[index]
-            val end = tree.end
-            if (end.move == move) tree.delete(end)
+            val real = realPly[gameId]
+            val end = tree.root.mainContinuation().getOrNull(real ?: tree.end.ply)
+            if (end != null && end.move == move) {
+                tree.delete(end)
+                realPly[gameId] = end.ply - 1
+            }
         }
         notice = "Move not sent: $message"
         changed()
@@ -446,6 +520,7 @@ class AnalysisState(val trees: Trees = Trees()) {
         val node = pendingMove ?: return
         val live = tree.live ?: return cancelMove()
         pendingMove = null
+        realPly[live.gameId] = node.ply
         onLiveMove?.invoke(live, node.move!!)
         changed()
     }
@@ -554,8 +629,8 @@ class AnalysisState(val trees: Trees = Trees()) {
     fun play(move: Move) {
         if (!canMoveHere()) return
         val node = tree.play(move)
-        // A live game: shown, but sent only once confirmed.
-        if (tree.isLive) pendingMove = node
+        // A live game in play mode: shown, but sent only once confirmed.
+        if (inPlayMode) pendingMove = node
         changed()
     }
 
@@ -673,6 +748,9 @@ class AnalysisState(val trees: Trees = Trees()) {
         }
         val tree = GameTree(game.fen, headers, GameRef(Site.Lichess.key, game.gameId), LiveGame(game.gameId, game.myColor))
         tree.flipped = game.myColor == Color.BLACK
+        // Opens in play mode, at the listed position (no move known yet).
+        analysing.remove(game.gameId)
+        realPly[game.gameId] = 0
         open(tree)
     }
 
@@ -685,6 +763,10 @@ class AnalysisState(val trees: Trees = Trees()) {
         if (index < 0) return
         // A move still waiting for confirmation can no longer be sent.
         if (pendingMove != null && trees.list[index] === tree) cancelMove()
+        // Tries end with the game: it becomes an ordinary tree.
+        clearTries(trees.list[index], record.siteId)
+        analysing.remove(record.siteId)
+        realPly.remove(record.siteId)
         val tree = trees.list[index]
         val sameStart = tree.root.position.fen == (Position.fromFen(record.initialFen ?: START_FEN)?.fen)
         if (!sameStart || !tree.extendMainLine(record.moves)) {
