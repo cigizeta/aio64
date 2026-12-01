@@ -1,8 +1,8 @@
-# Lichess correspondence -- Design (draft)
+# Lichess correspondence -- Design
 
-Status (2026-12-01): layout agreed with the developer; play actions,
-the Lichess side and the plan not designed yet. Requirements: R6 in
-mentes-desiderata.md (R10, phone notifications, waits for the phone).
+Status (2026-12-01): design agreed with the developer; plan in
+correspondence-plan-v1.md. Requirements: R6 in mentes-desiderata.md
+(R10, phone notifications, waits for the phone).
 
 ## Scope
 
@@ -49,12 +49,14 @@ mentes-desiderata.md (R10, phone notifications, waits for the phone).
   dialog (days per move, rated or casual, color; standard chess only).
   Your open correspondence seeks, posted from any device, show as rows
   above the games (this replaces the earlier count). No Cancel.
-- **Where the count comes from (checked 2026-12-01):** `GET
+- **Where your seeks come from (checked 2026-12-01):** `GET
   /lobby/seeks`, the endpoint the official mobile app uses, lists every
   correspondence seek in the lobby (id, username, rating, days, color,
-  rated or casual); Aio64 counts those whose username is the token's
+  rated or casual); Aio64 shows those whose username is the token's
   account. It is not in the public API spec, so it may change without
-  notice: if the call fails, the count is hidden, nothing else breaks.
+  notice: if the call fails, the seek rows are hidden, nothing else
+  breaks. It is read with the Ongoing list (startup, events, every 5
+  minutes).
   The list may be cached, so a new or joined seek can show late. A
   list kept by Aio64 itself was rejected: it would be wrong as soon as
   seeks are posted from another device.
@@ -112,7 +114,7 @@ mentes-desiderata.md (R10, phone notifications, waits for the phone).
 ## The Players tab (developer, 2026-12-01)
 
 - **Search,** with a Lichess | Chess.com switch. Lichess: username
-  autocomplete as you type (`/api/player/autocomplete`, to verify).
+  autocomplete as you type (`/api/player/autocomplete`).
   Chess.com: exact username only (its Published-Data API has no
   search; checked 2026-12-01); case does not matter, an unknown name
   shows "not found".
@@ -127,7 +129,7 @@ mentes-desiderata.md (R10, phone notifications, waits for the phone).
   or Chess.com profile according to where the game was played. So a
   Lichess opponent can be challenged without leaving Aio64; only the
   profile's own link opens the official site.
-- **Sources:** Lichess `GET /api/user/{username}` (to verify);
+- **Sources:** Lichess `GET /api/user/{username}`;
   Chess.com `GET /pub/player/{username}` and `/stats` (checked: no
   token; one request at a time is never rate limited; data refreshed
   at most every 12 to 24 hours).
@@ -246,7 +248,5 @@ Non-goals, Q11 and Q12 in mentes-desiderata.md.
 
 ## Open
 
-- The challenge dialog (days per move or unlimited, rated or casual,
-  color), and whether the Lichess challenge API allows unlimited.
-- Then: update the desiderata, then the plan.
+- None.
 

@@ -1,0 +1,162 @@
+# Lichess correspondence -- Plan (draft, for review)
+
+Design: correspondence-v1.md. Written 2026-12-01 after a survey of the
+code; not approved yet. Implementation starts only after approval, one
+step at a time, each step ending with `./gradlew :shared:jvmTest`
+passing and, where there is UI, a check in the running app
+(`./gradlew :desktopApp:run`).
+
+Paths below: **C** = `shared/src/commonMain/kotlin/io/github/cigizeta/aio64`,
+**J** = `shared/src/jvmMain/...`, **T** = `shared/src/jvmTest/...`,
+**D** = `desktopApp/src/main/kotlin/io/github/cigizeta/aio64`.
+
+## Decisions to approve
+
+These are implementation choices the design leaves open.
+
+1. **Ongoing games in their own table, not in `games`.** The design
+   says the games database holds ongoing games. The plan keeps them
+   in the same database file but in a new `ongoing` table, not as rows
+   of `games` with a status. Reason: `games` and `positions` feed All
+   Games, its filters, the opponent dropdown and the Explorer's
+   Personal source, and `GameRecord` assumes a finished game (result,
+   `ended_at` NOT NULL). A separate table means no existing query can
+   ever reach an ongoing game, by construction, instead of adding a
+   status filter to every query and hoping none is missed. When a game
+   ends, its row moves: the final game is stored in `games` (positions
+   indexed then), and its `ongoing` row is deleted, in one
+   transaction.
+2. **Live entries are not saved in the session.** Today a played game
+   is restored from `session.json` as an analysis tree. A live game
+   restored that way would come back with analysis enabled. So live
+   entries are dropped when saving; after a restart they are opened
+   again from Ongoing.
+3. **One HTTP seam for Lichess, injectable in tests.** `Sync` is a
+   singleton with a hard-coded client and no HTTP tests. The new code
+   goes behind an interface (`LichessApi`) with a `java.net.http`
+   implementation (as `Sync`, streaming NDJSON with `ofLines()`), so the
+   correspondence logic is tested with a fake. `Sync` itself is left as
+   it is.
+4. **A long-lived background scope** for the event stream, the game
+   stream and the 5-minute poll, owned by a new `Correspondence`
+   service started in `Main.kt` and cancelled on exit. Nothing like it
+   exists yet (only per-screen scopes).
+
+## Step 1: Lichess play API client
+
+- C: models (`OngoingGame`, `Challenge`, `Seek`, `GameEvent`,
+  `GameState`, `UserProfile`), parsed with kotlinx-serialization;
+  unknown fields ignored, `secondsLeft` optional (unlimited games).
+- C: `interface LichessApi`: event stream, game stream, playing list,
+  lobby seeks, post seek (always with `days`), move, resign, draw
+  yes/no, challenge list, create (always with `days`), accept, decline,
+  cancel, export one game, autocomplete, user.
+- J: `HttpLichessApi`, bearer token, the existing User-Agent; one
+  request at a time except the two streams; 429 waits a minute.
+- Filtering in one place: only standard chess, speed `correspondence`;
+  everything else is dropped by the parser.
+- T: parser tests with inline JSON fixtures, as in `GamesTest`,
+  including an unlimited game and real-time games being dropped.
+
+## Step 2: the token
+
+- C `Settings`: the token's owner (one Lichess account, or none).
+  `SecretStore` instance with target `Aio64/LichessToken`
+  (`CredentialStore` takes the target already).
+- D Settings, Accounts: on a Lichess account's row, Set token and
+  Remove token; only one row can hold it. Setting it checks the token
+  (`GET /api/account` for its owner; the three scopes `board:play`,
+  `challenge:read`, `challenge:write`, checked through the token test
+  endpoint, to verify first). If the token's account is not synced
+  yet, it is added (refused at the 10-account cap). Deleting the
+  account deletes the token.
+- T: owner rules (one token, cap, delete cascades) without the UI.
+
+## Step 3: the `ongoing` table
+
+- J `GamesDb`: table `ongoing` (account_id, site_id, white, black,
+  ratings, my color, rated, days per turn or none, initial FEN, moves,
+  is my turn, seconds left, last seen). Format change: the developer
+  deletes `data/accounts/` and syncs again.
+- `finish(siteId, record)`: stores the final game in `games` and
+  deletes the `ongoing` row, in one transaction.
+- Check, as the design asks: Chess.com sync reads monthly archives,
+  which hold finished games only; Lichess sync already keeps ongoing
+  games out of `games` (`Parsed.Ongoing`, `pending` table). Both stay.
+- T: ongoing rows never appear in `games(...)`, `opponents(...)`,
+  `gamesAt(...)` or the counts; `finish` moves a row.
+
+## Step 4: the Correspondence service
+
+- C `Correspondence`: holds the Ongoing state (games, challenges in
+  and out, my seeks) as observable state for the UI.
+- Startup: read the playing list, challenges and lobby seeks;
+  reconcile with the `ongoing` table: rows no longer listed are
+  finished (export the game, `finish`).
+- Event stream open while a token is set; reconnect with backoff.
+  `gameStart`, `gameFinish` and challenge events trigger a re-read.
+- Poll every 5 minutes: playing list and lobby seeks.
+- A failing lobby-seeks call hides the seek rows only.
+- T: reconcile and end detection with a fake `LichessApi`.
+
+## Step 5: live games in the tree selector
+
+- C `GameTree`: a `live` marker (Lichess game id, my color). `Trees`:
+  label "Lichess: vs opponent" with an icon; opening an already open
+  live game selects it.
+- C `AnalysisState`, one `isLive` check behind every gate:
+  - engine stopped and not restarted (`analyzeCurrent`), engine lines
+    empty, depth square disabled;
+  - Explain button disabled (`canExplainHere`);
+  - Explorer: both sources disabled;
+  - Copy FEN, Copy PGN, Paste PGN or FEN disabled;
+  - game review and delete from here disabled;
+  - moves: only my color, only on my turn (`press`, `moveTo`, and the
+    drag check in `Board.kt`).
+- Session: live entries dropped when saving (decision 2).
+- When the game ends: the entry becomes an ordinary played game
+  (`GameRef`), analysis enabled.
+- T: every gate off for a live tree and on again after the end; a
+  live tree is not saved.
+
+## Step 6: playing a live game
+
+- The selected live game's stream (one at most), opened on select,
+  closed on switching away; its full state on connect updates the tree.
+- A move on the board is sent; the stream confirms it. A refused move
+  is taken back on the board with a message.
+- The engine lines area of a live game: Resign (with confirmation) and
+  Offer draw ("Draw offered" until answered); an opponent's draw offer
+  replaces both with the offer, Accept and Decline. Moving declines.
+- Manual check in the app against a real correspondence game.
+
+## Step 7: the Ongoing tab
+
+- C `AnalysisTab`: Ongoing after All Games.
+- Above the games: challenges received (Accept, Decline), challenges
+  sent (Cancel), my seeks (no Cancel).
+- Games: `GameLineRow` with a "your turn" marker in place of the result
+  square and the time left (∞ for unlimited); my turn first.
+- Header: New seek, opening the shared dialog (days per move, rated or
+  casual, color; remembers the last choices).
+- Click on a game: opens or selects its live entry.
+- Without a token: a line pointing to Settings, Accounts.
+
+## Step 8: the Players tab
+
+- C `AnalysisTab`: Players after Ongoing.
+- Search with a Lichess | Chess.com switch: Lichess autocomplete from 4
+  characters (debounced, like the opponent field); Chess.com exact
+  username.
+- Profile card: username, title, country, member since, ratings
+  (correspondence or daily first), link to the official profile. A
+  Challenge button on Lichess profiles opens the shared dialog.
+- Opponent names in game rows (All Games, Ongoing) open the profile in
+  Players.
+- J: a small Chess.com profile client (`/pub/player/{u}` and `/stats`).
+- T: profile parsers for both sites.
+
+## Step 9: wrap up
+
+- Update correspondence-v1.md with anything learned; README if it
+  lists features; TODO.md. Notifications stay for a later step.
