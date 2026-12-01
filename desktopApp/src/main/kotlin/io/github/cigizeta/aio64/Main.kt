@@ -28,7 +28,10 @@ import io.github.cigizeta.aio64.lichess.Correspondence
 import io.github.cigizeta.aio64.lichess.HttpLichessApi
 import io.github.cigizeta.aio64.lichess.LichessToken
 import io.github.cigizeta.aio64.lichess.lichessAccount
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import java.awt.EventQueue
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import io.github.cigizeta.aio64.book.ResourceBook
@@ -123,7 +126,10 @@ fun main() {
     // Lichess correspondence games: alive as long as the app, restarted when
     // the token changes. Its state is Compose state, so it runs on the UI
     // thread; its blocking calls go to the IO threads.
-    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    // On the UI thread (AWT's event thread, where Compose desktop draws):
+    // Dispatchers.Main would need kotlinx-coroutines-swing, which the app
+    // does not include.
+    val appScope = CoroutineScope(SupervisorJob() + UiDispatcher)
     val correspondence = Correspondence(
         api = HttpLichessApi(token = { lichessToken }),
         store = localGames,
@@ -288,6 +294,11 @@ private fun windowIcon(): Painter {
     surface.canvas.scale(16f, 16f)
     dom.render(surface.canvas)
     return BitmapPainter(surface.makeImageSnapshot().toComposeImageBitmap())
+}
+
+/** Runs coroutines on AWT's event thread, the UI thread of Compose desktop. */
+private object UiDispatcher : CoroutineDispatcher() {
+    override fun dispatch(context: CoroutineContext, block: Runnable) = EventQueue.invokeLater(block)
 }
 
 /** The floating bounds; when maximized, the last known ones are kept. */
