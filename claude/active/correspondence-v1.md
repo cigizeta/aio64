@@ -32,9 +32,20 @@ mentes-desiderata.md (R10, phone notifications, waits for the phone).
   time left on your clock. Games where it is your turn come first.
 - **Seeks:** a "New seek" button in the Ongoing header opens a small
   dialog (days per move, rated or casual, color; standard chess only).
-  No count of open seeks (dropped 2026-12-01): Lichess cannot list or
-  cancel correspondence seeks, and a list kept by Aio64 would be wrong
-  as soon as seeks are posted from another device.
+  The pane shows a count of your open correspondence seeks, posted from
+  any device (for example "2 open seeks"). No Cancel.
+- **Where the count comes from (checked 2026-12-01):** `GET
+  /lobby/seeks`, the endpoint the official mobile app uses, lists every
+  correspondence seek in the lobby (id, username, rating, days, color,
+  rated or casual); Aio64 counts those whose username is the token's
+  account. It is not in the public API spec, so it may change without
+  notice: if the call fails, the count is hidden, nothing else breaks.
+  The list may be cached, so a new or joined seek can show late. A
+  list kept by Aio64 itself was rejected: it would be wrong as soon as
+  seeks are posted from another device.
+- **No Cancel:** the documented API has none. The mobile app's `DELETE
+  /api/board/seek?sri=...` (also undocumented) identifies the seek by
+  the posting client, so it could not cancel seeks posted elsewhere.
 - **Opening a game:** a click opens it as a live game in the tree
   selector, clearly marked (for example "Lichess: vs opponent", with an
   icon). Clicking the same game again selects its entry; never two
