@@ -23,6 +23,9 @@ import io.github.cigizeta.aio64.engine.EngineException
 import io.github.cigizeta.aio64.engine.EngineProcess
 import io.github.cigizeta.aio64.explain.ChatCompletions
 import io.github.cigizeta.aio64.games.LocalGames
+import io.github.cigizeta.aio64.games.MAX_ACCOUNTS
+import io.github.cigizeta.aio64.lichess.HttpLichessApi
+import io.github.cigizeta.aio64.lichess.LichessToken
 import io.github.cigizeta.aio64.book.ResourceBook
 import io.github.cigizeta.aio64.games.ResourceOpenings
 import io.github.cigizeta.aio64.games.Sync
@@ -86,9 +89,24 @@ fun main() {
     }
     configureExplain(settingsStore.load())
 
+    // The one Lichess token (for playing correspondence games) lives in the
+    // Credential Manager; Settings keeps only its owner. The two are put back
+    // in step at startup: an owner without a token is cleared, a token
+    // without an owner deleted.
+    val tokenStore = CredentialStore("Aio64/LichessToken")
+    var lichessToken: String? = runCatching { tokenStore.load() }.getOrNull()
+
     // The games service reads the accounts from here, kept in step with the
     // Settings dialog's state below.
-    var currentSettings = settingsStore.load()
+    var currentSettings = settingsStore.load().let { loaded ->
+        val fixed = LichessToken.consistent(loaded, hasToken = lichessToken != null)
+        if (fixed.lichessTokenOwner == null && lichessToken != null) {
+            runCatching { tokenStore.delete() }
+            lichessToken = null
+        }
+        if (fixed != loaded) settingsStore.save(fixed)
+        fixed
+    }
     val localGames = LocalGames(accounts = { currentSettings.accounts })
     state.games = localGames
     state.book = ResourceBook.service
@@ -152,8 +170,33 @@ fun main() {
                     updateSettings(settings.copy(accounts = settings.accounts + account))
                     state.gamesChanged()
                 },
+                tokenOwner = settings.lichessTokenOwner,
+                checkToken = { token -> LichessToken.check(HttpLichessApi(token = { token }), token) },
+                onTokenAccepted = { token, owner ->
+                    val updated = LichessToken.withOwner(settings, owner)
+                    if (updated == null) {
+                        "The token belongs to $owner, who is not among the accounts, " +
+                            "and there are already $MAX_ACCOUNTS: delete one first."
+                    } else {
+                        tokenStore.save(token)
+                        lichessToken = token
+                        val added = updated.accounts != settings.accounts
+                        updateSettings(updated)
+                        if (added) state.gamesChanged()
+                        null
+                    }
+                },
+                onRemoveToken = {
+                    runCatching { tokenStore.delete() }
+                    lichessToken = null
+                    updateSettings(LichessToken.withoutToken(settings))
+                },
                 onDeleteAccount = { account ->
-                    updateSettings(settings.copy(accounts = settings.accounts - account))
+                    if (LichessToken.ownedBy(settings, account)) {
+                        runCatching { tokenStore.delete() }
+                        lichessToken = null
+                    }
+                    updateSettings(LichessToken.withoutAccount(settings, account))
                     // The account leaves the lists at once (they show only the
                     // accounts in Settings); its rows are removed meanwhile.
                     state.gamesChanged()

@@ -45,7 +45,7 @@ These are implementation choices the design leaves open.
 
 ## Step 1: Lichess play API client
 
-Status (2026-12-01): written, tests not run yet. Files:
+Status (2026-12-01): done, tests pass, pushed. Files:
 `C/lichess/LichessPlay.kt` (models, parsers), `C/lichess/LichessApi.kt`,
 `J/lichess/HttpLichessApi.kt`, `T/lichess/LichessPlayTest.kt`. Token
 check: `POST /api/token/test` confirmed in the spec (plain-text body,
@@ -78,6 +78,16 @@ scopes as one comma-separated string, no token needed).
   yet, it is added (refused at the 10-account cap). Deleting the
   account deletes the token.
 - T: owner rules (one token, cap, delete cascades) without the UI.
+
+Status (2026-12-01): written, tests not run yet. Files:
+`C/lichess/LichessToken.kt` (check and owner rules), `Settings`
+(`lichessTokenOwner`), `D/Main.kt` (credential target
+`Aio64/LichessToken`, startup consistency), `D/SettingsScreen.kt`,
+`T/lichess/LichessTokenTest.kt`, `T/lichess/FakeLichessApi.kt`.
+Deviation from the design, to confirm: the token is entered in a
+"Lichess token" block under the accounts, not on an account's row,
+because the token decides its owner (an account not synced yet has no
+row); the owner's row is marked "Lichess token".
 
 ## Step 3: the `ongoing` table
 
