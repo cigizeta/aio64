@@ -27,11 +27,9 @@ These are implementation choices the design leaves open.
    ends, its row moves: the final game is stored in `games` (positions
    indexed then), and its `ongoing` row is deleted, in one
    transaction.
-2. **Live entries are not saved in the session.** Today a played game
-   is restored from `session.json` as an analysis tree. A live game
-   restored that way would come back with analysis enabled. So live
-   entries are dropped when saving; after a restart they are opened
-   again from Ongoing.
+2. **Live entries are saved and restored as live** (replaced
+   2026-12-01; was: dropped when saving). See step 7b and
+   "Restoring live games after a restart" in correspondence-v1.md.
 3. **One HTTP seam for Lichess, injectable in tests.** `Sync` is a
    singleton with a hard-coded client and no HTTP tests. The new code
    goes behind an interface (`LichessApi`) with a `java.net.http`
@@ -217,6 +215,46 @@ choices are kept while the app runs, not across restarts),
 `C/ui/GameLineRow.kt` (a marker slot), `AnalysisTab.Ongoing`,
 `D/Main.kt`. This is the first step that talks to the real Lichess:
 the manual check covers steps 1 to 7.
+
+## Step 7b: restoring live games, fault tolerance
+
+Per "Restoring live games after a restart" and "Fault tolerance" in
+correspondence-v1.md.
+
+- C `Session.kt`: `SavedTree` gains an optional `live` (game ID, your
+  color); a live tree saves its real moves only (tries never). On
+  load, a live entry comes back as a live tree in play mode; without a
+  token (no `lichessOwner`) it is dropped. `liveGamesAreNeverSaved`
+  becomes `liveGamesComeBackLive` plus a no-token test.
+- C `LichessApi.kt`: `LineStream` gains `lastHeardMillis` (volatile).
+  J `InputLineStream` sets it on every line read, empty or not; empty
+  lines are still discarded on the spot, nothing is buffered.
+  `FakeLichessApi`'s stream gets a settable value.
+- C `Correspondence.watch`: a watchdog checks every 5 s; nothing heard
+  for 20 s closes the stream, which reconnects through the existing
+  backoff. A `sync` state per watched game: Connecting until the first
+  full state, Live while heard from, Disconnected after a drop or a
+  timeout. On reconnect the full state replaces the tree's (existing
+  `applyLive`). The restored current tree is watched like an opened
+  one; a game missing from the ongoing list is finished as today.
+- C `AnalysisState`: `canPlay` = Live and tree matching the stream's
+  latest state; it gates moves, Confirm, Offer draw, Accept, Decline,
+  Resign. A waiting move survives a drop (Confirm disabled); taken back,
+  with a message, only if the game changed on Lichess.
+- C `AnalysisScreen` `LivePlay`: the mode line adds "· connecting" or
+  "· disconnected" when not Live; play buttons disabled.
+- Tests: watchdog timeout (fake clock), status transitions, `canPlay`
+  gating, restore with and without token, restored game that ended.
+- To verify first: the keep-alive interval of the Board API streams
+  (sets the 20 s), and that the move endpoint takes no ply.
+
+Status (2026-12-01): implemented, not yet built or tested by the
+developer. The enum is `LiveSync` (`Sync` is the account sync). Keep-
+alive lines reach the caller as "" and are dropped there; liveness is
+one timestamp. Neither point above could be verified (the API page
+refused automated reads; lila's helper was not found); 20 s stays.
+Added: the Gmail-like countdown and Try now (`Correspondence.retryAt`,
+`retryInMillis`, `tryNow`; `countdown` in the screen).
 
 ## Step 8: the Players tab
 

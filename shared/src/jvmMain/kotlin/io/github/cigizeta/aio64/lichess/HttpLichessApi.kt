@@ -60,7 +60,7 @@ class HttpLichessApi(
     private fun <T> send(request: HttpRequest, handler: HttpResponse.BodyHandler<T>): HttpResponse<T> = try {
         http.send(request, handler)
     } catch (e: IOException) {
-        throw LichessException("Could not reach $SITE: ${e.message ?: e::class.simpleName}")
+        throw LichessException("Could not reach $SITE: ${e.message ?: e::class.simpleName}", offline = true)
     }
 
     /** An ordinary request; returns the body. */
@@ -165,9 +165,17 @@ class HttpLichessApi(
 
     override fun gameStream(gameId: String): LineStream = stream("/api/board/game/stream/${enc(gameId)}")
 
-    /** Streams stay open as long as Lichess sends; no request timeout. */
+    /**
+     * Streams stay open as long as Lichess sends. The timeout covers only
+     * the wait for the response headers (with a streamed body, the body is
+     * not timed): without it, opening a stream over a connection that
+     * accepts but never answers would wait forever, the game stuck at
+     * "Connecting to Lichess…" with no retry. Once open, silence is the
+     * caller's watchdog's business.
+     */
     private fun stream(path: String): LineStream {
-        val request = builder(path, auth = true).header("Accept", "application/x-ndjson").GET().build()
+        val request = builder(path, auth = true).header("Accept", "application/x-ndjson")
+            .timeout(Duration.ofSeconds(20)).GET().build()
         val response = send(request, HttpResponse.BodyHandlers.ofInputStream())
         if (response.statusCode() !in 200..299) {
             response.body().close()
@@ -182,17 +190,16 @@ class HttpLichessApi(
         @Volatile private var closed = false
 
         override fun next(): String? {
-            while (!closed) {
-                val line = try {
-                    reader.readLine()
-                } catch (e: IOException) {
-                    if (closed) return null
-                    throw LichessException("Lost the Lichess stream: ${e.message ?: e::class.simpleName}")
-                } ?: return null
-                // Lichess sends empty lines to keep the connection alive.
-                if (line.isNotBlank()) return line
-            }
-            return null
+            if (closed) return null
+            val line = try {
+                reader.readLine()
+            } catch (e: IOException) {
+                if (closed) return null
+                throw LichessException("Lost the Lichess stream: ${e.message ?: e::class.simpleName}")
+            } ?: return null
+            // Lichess sends empty lines to keep the connection alive: handed
+            // on as "" (one shared string), so the caller knows the stream lives.
+            return if (line.isBlank()) "" else line
         }
 
         override fun close() {

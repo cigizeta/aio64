@@ -159,7 +159,7 @@ private fun terms(days: Int?, rated: Boolean, color: String?): String = listOfNo
 /** An ongoing game as a game row: line 2 says whose turn and the time left. */
 private fun OngoingGame.toLine(me: String): GameLine {
     val iAmWhite = myColor == Color.WHITE
-    val turn = if (isMyTurn) "Your turn" else "Waiting for ${opponent.name}"
+    val turn = if (isMyTurn) "Your turn" else "Waiting for opponent"
     return GameLine(
         date = "$turn · ${timeLeft(secondsLeft)}",
         white = if (iAmWhite) me else opponent.name,

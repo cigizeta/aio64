@@ -86,6 +86,8 @@ import androidx.compose.ui.text.withLink
 import io.github.cigizeta.aio64.appVersion
 import io.github.cigizeta.aio64.chess.Color
 import io.github.cigizeta.aio64.chess.Status
+import io.github.cigizeta.aio64.lichess.LiveSync
+import kotlinx.coroutines.delay
 import io.github.cigizeta.aio64.engine.Uci
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -105,7 +107,9 @@ private val GAP = 6.dp
 /** The engine panel's height for [lines] lines (at least one, for messages). */
 // At least two lines: room for the one row of a live game's buttons, and the
 // board keeps its size whichever tree is on it.
-private fun engineHeight(lines: Int) = ENGINE_LINE * lines.coerceAtLeast(2) + 1.dp
+// At least 3 lines: a live game needs a row of buttons (32 dp) plus the
+// connection line under it.
+private fun engineHeight(lines: Int) = ENGINE_LINE * lines.coerceAtLeast(3) + 1.dp
 
 /** Buttons in the live game's row: as compact as the controls row's. */
 private val LIVE_BUTTON = Modifier.height(32.dp)
@@ -205,15 +209,25 @@ private fun EngineLines(state: AnalysisState, modifier: Modifier) {
         // move made on the board waits here for confirmation.
         if (state.isLive) {
             val pending = state.pendingMove
-            if (pending != null) {
+            val sending = state.sending?.takeIf { it.isMainLine && state.tree.end === it }
+            if (sending != null && state.inPlayMode) {
+                // As tall as the button rows, so the line below does not jump.
+                Row(Modifier.height(32.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Sending ${moveLabel(sending)}…", style = small, color = muted)
+                }
+            } else if (pending != null) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Your move: ${moveLabel(pending)}", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                    Text("Your move: ${moveLabel(pending)}", Modifier.weight(1f), style = small)
                     OutlinedButton(onClick = state::cancelMove, modifier = LIVE_BUTTON, contentPadding = COMPACT) { Text("Cancel") }
-                    Button(onClick = state::confirmMove, modifier = LIVE_BUTTON, contentPadding = COMPACT) { Text("Confirm") }
+                    Button(onClick = state::confirmMove, enabled = state.canPlay(), modifier = LIVE_BUTTON, contentPadding = COMPACT) {
+                        Text("Confirm")
+                    }
                 }
             } else {
                 LivePlay(state, small, muted)
             }
+            // Below, only when not connected: what the connection is doing.
+            if (!state.inAnalysisMode) ConnectionLine(state, small, muted)
             return@Column
         }
         val over = when (position.status) {
@@ -256,11 +270,55 @@ private fun EngineLines(state: AnalysisState, modifier: Modifier) {
     }
 }
 
+/** "45s" under a minute, "1:30" above. */
+internal fun countdown(millis: Long): String {
+    val s = (millis + 999) / 1000
+    return if (s < 60) "${s}s" else "${s / 60}:${(s % 60).toString().padStart(2, '0')}"
+}
+
+/**
+ * The live game's connection, on its own line under the mode line or the
+ * waiting move; nothing while Live. As Gmail does: a countdown to the next
+ * try, and Try now.
+ */
+@Composable
+private fun ConnectionLine(state: AnalysisState, small: TextStyle, muted: androidx.compose.ui.graphics.Color) {
+    val sync = state.liveSync() ?: return
+    if (sync == LiveSync.Live || state.liveState()?.isOver == true) return
+    val service = state.correspondence
+    val retryAt = service?.retryAt
+    var tick by remember { mutableStateOf(0) }
+    LaunchedEffect(retryAt) {
+        while (retryAt != null) {
+            delay(1000)
+            tick++
+        }
+    }
+    tick
+    val retryIn = service?.retryInMillis()
+    // One text line, Try now a link in it (as Gmail has it): no button row.
+    Row(Modifier.height(ENGINE_LINE), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val text = if (retryIn != null) "Not connected to Lichess, retrying in ${countdown(retryIn)}" else "Connecting to Lichess…"
+        Text(text, style = small, color = muted)
+        if (retryIn != null) {
+            Text(
+                "Try now",
+                Modifier.clickable { service.tryNow() },
+                style = small,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+}
+
 /**
  * The live game's actions, where the engine lines would be. The opponent's
  * draw offer replaces everything else: the offer, Decline and Accept
  * (making your move also declines it). Otherwise Offer draw ("Draw
- * offered" once sent, until answered) and Resign, after a confirmation.
+ * offered" while Lichess shows it) and Resign, both confirmed on this
+ * line as a move is; then "Offering a draw…" or "Resigning…" until
+ * Lichess answers.
  */
 @Composable
 private fun LivePlay(state: AnalysisState, small: TextStyle, muted: androidx.compose.ui.graphics.Color) {
@@ -268,60 +326,63 @@ private fun LivePlay(state: AnalysisState, small: TextStyle, muted: androidx.com
     // Analysis mode: tries only, nothing to send; the play actions wait for
     // play mode (the postcard).
     if (state.inAnalysisMode) {
-        Text("Analysis mode: your tries are never sent. No help of any kind.", style = small, color = muted)
+        Text("Lichess correspondence game: analysis mode", style = small, color = muted)
         return
     }
     val liveState = state.liveState()
-    // Reset when the game's state changes (an answer arrived).
-    var drawSent by remember(liveState) { mutableStateOf(false) }
-    var confirmResign by remember { mutableStateOf(false) }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // Nothing is sent unless the stream is live and the board in step with it.
+    val canPlay = state.canPlay()
+    val asking = state.asking?.takeIf { it.gameId == live.gameId }
+    val sending = state.sendingAction?.takeIf { it.gameId == live.gameId }
+    // As tall as a row of buttons, so the connection line below never jumps.
+    Row(Modifier.height(32.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         when {
-            liveState?.isOver == true -> Text("Live game on Lichess: over.", style = small, color = muted)
+            liveState?.isOver == true -> Text("Lichess correspondence game: over", style = small, color = muted)
+            sending != null -> Text(sending.action.sending, style = small, color = muted)
+            // Offer draw and Resign wait for Confirm, as a move does.
+            asking != null -> {
+                Text(asking.action.asking, Modifier.weight(1f), style = small)
+                OutlinedButton(onClick = state::cancelAction, modifier = LIVE_BUTTON, contentPadding = COMPACT) { Text("Cancel") }
+                Button(onClick = state::confirmAction, enabled = canPlay, modifier = LIVE_BUTTON, contentPadding = COMPACT) {
+                    Text("Confirm")
+                }
+            }
+            // Accept and Decline need no Confirm.
             state.opponentOffersDraw() -> {
-                Text("Your opponent offers a draw.", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                Text("Your opponent offers a draw.", Modifier.weight(1f), style = small)
                 OutlinedButton(
-                    onClick = { state.onDraw?.invoke(live.gameId, false) },
+                    onClick = { state.answerDraw(false) },
+                    enabled = canPlay,
                     modifier = LIVE_BUTTON,
                     contentPadding = COMPACT,
                 ) { Text("Decline") }
                 Button(
-                    onClick = { state.onDraw?.invoke(live.gameId, true) },
+                    onClick = { state.answerDraw(true) },
+                    enabled = canPlay,
                     modifier = LIVE_BUTTON,
                     contentPadding = COMPACT,
                 ) { Text("Accept") }
             }
             else -> {
-                Text("Live game on Lichess: no help of any kind.", Modifier.weight(1f), style = small, color = muted)
-                val offered = drawSent || state.iOfferDraw()
+                Text("Lichess correspondence game: play mode", Modifier.weight(1f), style = small, color = muted)
+                // Offered as Lichess has it: never assumed from a click.
+                val offered = state.iOfferDraw()
                 OutlinedButton(
-                    onClick = {
-                        drawSent = true
-                        state.onDraw?.invoke(live.gameId, true)
-                    },
-                    enabled = !offered,
+                    onClick = { state.ask(AnalysisState.PlayAction.OFFER_DRAW) },
+                    enabled = !offered && canPlay,
                     modifier = LIVE_BUTTON,
                     contentPadding = COMPACT,
                 ) { Text(if (offered) "Draw offered" else "Offer draw") }
-                OutlinedButton(onClick = { confirmResign = true }, modifier = LIVE_BUTTON, contentPadding = COMPACT) {
+                OutlinedButton(
+                    onClick = { state.ask(AnalysisState.PlayAction.RESIGN) },
+                    enabled = canPlay,
+                    modifier = LIVE_BUTTON,
+                    contentPadding = COMPACT,
+                ) {
                     Text("Resign")
                 }
             }
         }
-    }
-    if (confirmResign) {
-        AlertDialog(
-            onDismissRequest = { confirmResign = false },
-            title = { Text("Resign this game?") },
-            text = { Text("The game ends at once, lost, on Lichess.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmResign = false
-                    state.onResign?.invoke(live.gameId)
-                }) { Text("Resign") }
-            },
-            dismissButton = { TextButton(onClick = { confirmResign = false }) { Text("Cancel") } },
-        )
     }
 }
 
@@ -555,12 +616,12 @@ private fun Controls(state: AnalysisState, modifier: Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             // The review's place is free in a live game (no review while it
-            // runs): there it switches modes. Microscope: to analysis mode;
-            // postcard (correspondence chess was played by postcard): back
+            // runs): there it switches modes. Magnifying glass: to analysis
+            // mode; envelope (correspondence chess was played by mail): back
             // to play mode.
             if (live) {
                 TextButton(onClick = state::toggleLiveMode, contentPadding = COMPACT) {
-                    if (state.inAnalysisMode) PostcardIcon() else MicroscopeIcon()
+                    if (state.inAnalysisMode) EnvelopeIcon() else MagnifierIcon()
                 }
             } else {
                 TextButton(
@@ -618,37 +679,35 @@ private fun Controls(state: AnalysisState, modifier: Modifier) {
     }
 }
 
-/** "Analysis mode" of a live game: a microscope (eyepiece tube on an arm,
- * a stage, a base). Same size, stroke and color as [GearIcon]. */
+/** "Analysis mode" of a live game: a magnifying glass (a ring and a
+ * handle), the usual "inspect" symbol. Same size, stroke and color as
+ * [GearIcon]. */
 @Composable
-private fun MicroscopeIcon() {
+private fun MagnifierIcon() {
     val color = LocalContentColor.current
     Canvas(Modifier.size(16.dp)) {
         val w = size.width
         val stroke = 2.dp.toPx()
-        // The tube, leaning: eyepiece at the top left, objective lower right.
-        drawLine(color, Offset(w * 0.3f, w * 0.08f), Offset(w * 0.55f, w * 0.5f), stroke * 1.4f, StrokeCap.Round)
-        // The arm, from the tube's middle down to the base.
-        drawLine(color, Offset(w * 0.5f, w * 0.3f), Offset(w * 0.78f, w * 0.48f), stroke, StrokeCap.Round)
-        drawLine(color, Offset(w * 0.78f, w * 0.48f), Offset(w * 0.72f, w * 0.88f), stroke, StrokeCap.Round)
-        // The stage under the objective, and the base.
-        drawLine(color, Offset(w * 0.4f, w * 0.64f), Offset(w * 0.76f, w * 0.64f), stroke, StrokeCap.Round)
-        drawLine(color, Offset(w * 0.2f, w * 0.92f), Offset(w * 0.88f, w * 0.92f), stroke, StrokeCap.Round)
+        drawCircle(color, radius = w * 0.3f, center = Offset(w * 0.42f, w * 0.42f), style = Stroke(stroke))
+        drawLine(color, Offset(w * 0.64f, w * 0.64f), Offset(w * 0.92f, w * 0.92f), stroke * 1.3f, StrokeCap.Round)
     }
 }
 
-/** "Play mode" of a live game: a postcard (correspondence chess was played
- * by postcard): a card, a stamp at the top right, two address lines. */
+/** "Play mode" of a live game: an envelope (correspondence chess was
+ * played by mail), an outline and its flap. Drawn, like [GearIcon]: the
+ * character ✉ came out pale, as if disabled, in the font Windows picks. */
 @Composable
-private fun PostcardIcon() {
+private fun EnvelopeIcon() {
     val color = LocalContentColor.current
     Canvas(Modifier.size(16.dp)) {
         val w = size.width
-        val stroke = 1.5.dp.toPx()
-        drawRect(color, Offset(w * 0.04f, w * 0.18f), Size(w * 0.92f, w * 0.64f), style = Stroke(stroke))
-        drawRect(color, Offset(w * 0.66f, w * 0.28f), Size(w * 0.2f, w * 0.18f))
-        drawLine(color, Offset(w * 0.16f, w * 0.56f), Offset(w * 0.52f, w * 0.56f), stroke, StrokeCap.Round)
-        drawLine(color, Offset(w * 0.16f, w * 0.7f), Offset(w * 0.52f, w * 0.7f), stroke, StrokeCap.Round)
+        val stroke = 2.dp.toPx()
+        val top = w * 0.2f
+        val bottom = w * 0.8f
+        drawRect(color, Offset(w * 0.06f, top), Size(w * 0.88f, bottom - top), style = Stroke(stroke))
+        // The flap: from the top corners to the middle.
+        drawLine(color, Offset(w * 0.08f, top + stroke / 2), Offset(w * 0.5f, w * 0.52f), stroke, StrokeCap.Round)
+        drawLine(color, Offset(w * 0.92f, top + stroke / 2), Offset(w * 0.5f, w * 0.52f), stroke, StrokeCap.Round)
     }
 }
 

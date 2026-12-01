@@ -17,6 +17,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.TimeSource
 
 /**
  * Keeps the Ongoing state of the one Lichess token's account: its
@@ -43,6 +45,12 @@ class Correspondence(
     /** Called after a game has ended and was stored with the finished games. */
     private val onFinished: (GameRecord) -> Unit = {},
     private val pollMillis: Long = 5 * 60_000L,
+    /** How long a game stream may stay silent before it counts as dead.
+     * Lichess's keep-alive lines come every few seconds; 20 s is several
+     * missed ones. */
+    private val silenceMillis: Long = 20_000L,
+    /** A monotonic clock in milliseconds. */
+    private val now: () -> Long = monotonicMillis(),
 ) {
     /** The ongoing games: your turn first, then the least time left. */
     var games: List<OngoingGame> by mutableStateOf(emptyList())
@@ -98,16 +106,44 @@ class Correspondence(
     /** Called with every update of the watched game, on the UI thread. */
     var onGameUpdate: (gameId: String, update: GameUpdate) -> Unit = { _, _ -> }
 
+    /** Called when the watched game's connection changes, on the UI thread. */
+    var onSync: (gameId: String, sync: LiveSync) -> Unit = { _, _ -> }
+
     private var watched: String? = null
     private var gameJob: Job? = null
 
     @kotlin.concurrent.Volatile private var gameStream: LineStream? = null
+
+    /** When the game stream last sent anything, keep-alive lines included. */
+    @kotlin.concurrent.Volatile private var heard = 0L
+
+    /** When the watched game's stream will be tried again (on [now]'s
+     * clock), while waiting after a drop; null otherwise. */
+    var retryAt: Long? by mutableStateOf(null)
+        private set
+
+    /** Milliseconds until the next try, or null when not waiting. */
+    fun retryInMillis(): Long? = retryAt?.let { (it - now()).coerceAtLeast(0) }
+
+    private val wake = Channel<Unit>(Channel.CONFLATED)
+
+    /** Try now: ends the wait before the next try of the game stream. */
+    fun tryNow() {
+        if (retryAt != null) wake.trySend(Unit)
+    }
 
     /**
      * Follows game [gameId] (null: none): at most one game stream is open,
      * the live game on the board. A stream starts with the game's full
      * state, so a game selected again is always current. When the game is
      * over, a read follows, which moves it to the finished games.
+     *
+     * The game is [LiveSync.Connecting] until the stream's first full state,
+     * then [LiveSync.Live]. A connection can die without an error (sleep, a
+     * network change): Lichess sends a keep-alive line every few seconds,
+     * so a stream silent for [silenceMillis] is taken as dead, closed and
+     * reopened; meanwhile, and after any drop, the game is
+     * [LiveSync.Disconnected] until a new full state arrives.
      */
     fun watch(gameId: String?) {
         if (gameId == watched) return
@@ -116,6 +152,7 @@ class Correspondence(
         gameStream = null
         watched = gameId
         if (gameId == null || owner() == null) return
+        onSync(gameId, LiveSync.Connecting)
         gameJob = scope.launch {
             var backoff = 5_000L
             while (watched == gameId) {
@@ -123,18 +160,44 @@ class Correspondence(
                     val stream = withContext(io) { api.gameStream(gameId) }
                     gameStream = stream
                     backoff = 5_000L
-                    while (true) {
-                        val line = withContext(io) { stream.next() } ?: break
-                        val update = LichessPlay.gameUpdate(line) ?: continue
-                        onGameUpdate(gameId, update)
-                        val state = when (update) {
-                            is GameUpdate.Full -> update.game.state
-                            is GameUpdate.State -> update.state
+                    heard = now()
+                    val opened = heard
+                    var full = false
+                    val watchdog = launch {
+                        while (true) {
+                            delay(silenceMillis / 4)
+                            // Silent, or alive but never sending the game's
+                            // full state (which would leave it Connecting).
+                            if (now() - heard > silenceMillis || (!full && now() - opened > silenceMillis)) {
+                                // Ends the blocked read: next() returns null.
+                                stream.close()
+                                break
+                            }
                         }
-                        if (state.isOver) {
-                            refresh()
-                            return@launch
+                    }
+                    try {
+                        while (true) {
+                            val line = withContext(io) { stream.next() } ?: break
+                            heard = now()
+                            // A keep-alive line: proof of life, nothing more.
+                            if (line.isEmpty()) continue
+                            val update = LichessPlay.gameUpdate(line) ?: continue
+                            onGameUpdate(gameId, update)
+                            if (update is GameUpdate.Full) {
+                                full = true
+                                onSync(gameId, LiveSync.Live)
+                            }
+                            val state = when (update) {
+                                is GameUpdate.Full -> update.game.state
+                                is GameUpdate.State -> update.state
+                            }
+                            if (state.isOver) {
+                                refresh()
+                                return@launch
+                            }
                         }
+                    } finally {
+                        watchdog.cancel()
                     }
                 } catch (e: CancellationException) {
                     throw e
@@ -144,7 +207,16 @@ class Correspondence(
                     gameStream?.close()
                     gameStream = null
                 }
-                delay(backoff)
+                if (watched == gameId) onSync(gameId, LiveSync.Disconnected)
+                // Waits, as Gmail does, with the time of the next try shown
+                // (a countdown) and Try now cutting the wait short.
+                wake.tryReceive()
+                retryAt = now() + backoff
+                try {
+                    withTimeoutOrNull(backoff) { wake.receive() }
+                } finally {
+                    retryAt = null
+                }
                 backoff = (backoff * 2).coerceAtMost(5 * 60_000L)
             }
         }
@@ -188,7 +260,7 @@ class Correspondence(
                 refresh()
                 while (true) {
                     val line = withContext(io) { stream.next() } ?: break
-                    if (LichessPlay.event(line) != null) refresh()
+                    if (line.isNotEmpty() && LichessPlay.event(line) != null) refresh()
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -269,12 +341,31 @@ class Correspondence(
 
     suspend fun challenge(username: String, request: GameRequest): String? = act { api.createChallenge(username, request) }
 
-    suspend fun move(gameId: String, uci: String): String? = act { api.move(gameId, uci) }
+    /**
+     * Runs a play action in game [gameId]. No answer at all means the
+     * connection is gone: the game stream is closed at once (the game goes
+     * Disconnected and reconnects) instead of waiting for its silence, and
+     * the caller shows no message, since the connection line says it all.
+     */
+    private suspend fun play(gameId: String, action: () -> Unit): Sent = try {
+        withContext(io) { action() }
+        refresh()
+        Sent.Done
+    } catch (e: LichessException) {
+        if (e.offline) {
+            if (watched == gameId) gameStream?.close()
+            Sent.Offline
+        } else {
+            Sent.Refused(e.message ?: "refused")
+        }
+    }
 
-    suspend fun resign(gameId: String): String? = act { api.resign(gameId) }
+    suspend fun move(gameId: String, uci: String): Sent = play(gameId) { api.move(gameId, uci) }
+
+    suspend fun resign(gameId: String): Sent = play(gameId) { api.resign(gameId) }
 
     /** Offers or accepts a draw ([accept] true), or declines one. */
-    suspend fun draw(gameId: String, accept: Boolean): String? = act { api.draw(gameId, accept) }
+    suspend fun draw(gameId: String, accept: Boolean): Sent = play(gameId) { api.draw(gameId, accept) }
 
     companion object {
         /** Your turn first, then the least time left, unlimited games (no
@@ -286,6 +377,15 @@ class Correspondence(
                 .thenBy { it.gameId },
         )
     }
+}
+
+/** A live game's connection to Lichess. Moves and offers are sent only
+ * while [Live]. */
+enum class LiveSync { Connecting, Live, Disconnected }
+
+private fun monotonicMillis(): () -> Long {
+    val start = TimeSource.Monotonic.markNow()
+    return { start.elapsedNow().inWholeMilliseconds }
 }
 
 /** The token owner's Lichess account. */

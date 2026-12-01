@@ -1,11 +1,26 @@
 package io.github.cigizeta.aio64.lichess
 
 /** A failed Lichess request, with a message fit for the user. [retryAfterMillis]
- * is set when Lichess asked to slow down (HTTP 429). */
-class LichessException(message: String, val retryAfterMillis: Long? = null) : Exception(message)
+ * is set when Lichess asked to slow down (HTTP 429). [offline]: no answer
+ * came at all (no network, a timeout), as opposed to Lichess refusing. */
+class LichessException(
+    message: String,
+    val retryAfterMillis: Long? = null,
+    val offline: Boolean = false,
+) : Exception(message)
+
+/** How a play action went: done, not sent for lack of a connection, or
+ * refused by Lichess with a message for the user. */
+sealed interface Sent {
+    data object Done : Sent
+    data object Offline : Sent
+    data class Refused(val message: String) : Sent
+}
 
 /** An open NDJSON stream. [next] blocks until a line arrives and returns null
- * when the stream ends; [close] ends it from another thread. */
+ * when the stream ends; [close] ends it from another thread. Lichess's
+ * keep-alive lines come back as empty strings: they prove the connection
+ * alive, and the reader drops them at once. */
 interface LineStream : AutoCloseable {
     fun next(): String?
 }

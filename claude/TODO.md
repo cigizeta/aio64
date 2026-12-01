@@ -166,7 +166,7 @@ resume, read this file, then mentes-v1-design.md.
   8a (positions by Zobrist hash, All Games list and filters, open a game
   in a tree) done. 8b (Explorer: Master | Personal, no color
   distinction, opening names) done and pushed.
-- Version: CalVer YY.MM.N, now 26.11.0 (mentes-v1-design.md, "Version").
+- Version: CalVer YY.MM.N, now 26.12.0 (mentes-v1-design.md, "Version").
 - Database formats: only the current one is known to the code. After a
   format change, the developer deletes `data/accounts/` and syncs again
   (no versions, no migration, no stored source records).

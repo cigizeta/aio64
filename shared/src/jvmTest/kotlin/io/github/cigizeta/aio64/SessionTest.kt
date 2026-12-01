@@ -54,20 +54,56 @@ class SessionTest {
     }
 
     @Test
-    fun liveGamesAreNeverSaved() {
+    fun liveGamesComeBackLiveWithTheirRealMovesOnly() {
         val analysis = GameTree()
         val live = GameTree.fromUci(
-            null, listOf("e2e4"), mapOf("White" to "Me", "Black" to "Bob"),
-            GameRef("lichess", "live1"), LiveGame("live1", Color.WHITE),
+            null, listOf("e2e4", "e7e5"), mapOf("White" to "Me", "Black" to "Bob"),
+            GameRef("lichess", "live1"), LiveGame("live1", Color.BLACK),
         )!!
+        live.flipped = true
+        // A try after the two real moves, and a try beside them; the board on a try.
+        live.goTo(live.end)
+        live.playSan("Nf3")
+        live.first()
+        live.playSan("d4")
         val other = GameTree()
-        // The live game is current: the tree before it takes its place.
+        val session = Trees.of(listOf(analysis, live, other), current = 1).toSession(null) { 2 }
+
+        val restored = assertNotNull(session.restoreTrees(liveAllowed = true))
+        assertEquals(3, restored.list.size)
+        assertEquals(1, restored.currentIndex)
+        val r = restored.list[1]
+        assertEquals(LiveGame("live1", Color.BLACK), r.live)
+        assertEquals(GameRef("lichess", "live1"), r.ref)
+        assertTrue(r.flipped)
+        assertEquals(listOf("e2e4", "e7e5"), r.end.path().map { it.move!!.uci })
+        assertEquals(1, r.root.children.size, "tries are never saved")
+        assertTrue(r.current === r.end, "back at the latest position")
+        assertEquals("Me", r.headers["White"])
+    }
+
+    @Test
+    fun withoutATokenLiveGamesAreDropped() {
+        val analysis = GameTree()
+        val live = GameTree.fromUci(null, listOf("e2e4"), emptyMap(), GameRef("lichess", "live1"), LiveGame("live1", Color.WHITE))!!
+        val other = GameTree()
+        // The live game was current: the tree before it takes its place.
         val session = Trees.of(listOf(analysis, live, other), current = 1).toSession(null)
-        assertEquals(2, session.trees.size)
-        assertEquals(0, session.currentTree)
-        assertTrue(session.trees.none { it.refId == "live1" })
-        // Only live games open: nothing to save, a fresh start next time.
-        assertNull(Session(Trees.of(listOf(live), current = 0).toSession(null).trees).restoreTrees())
+        val restored = assertNotNull(session.restoreTrees(liveAllowed = false))
+        assertEquals(2, restored.list.size)
+        assertEquals(0, restored.currentIndex)
+        assertTrue(restored.list.none { it.isLive })
+        // Only live games open: a fresh start.
+        assertNull(Trees.of(listOf(live), current = 0).toSession(null).restoreTrees(liveAllowed = false))
+    }
+
+    @Test
+    fun aLiveGameFromALaterPositionKeepsItsStart() {
+        val afterE4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"
+        val live = GameTree(afterE4, emptyMap(), GameRef("lichess", "live1"), LiveGame("live1", Color.BLACK))
+        val r = assertNotNull(Trees.of(listOf(live), current = 0).toSession(null).restoreTrees()).list.single()
+        assertEquals(afterE4, r.root.position.fen)
+        assertTrue(r.isLive)
     }
 
     @Test

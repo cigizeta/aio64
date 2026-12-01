@@ -27,6 +27,7 @@ import io.github.cigizeta.aio64.games.MAX_ACCOUNTS
 import io.github.cigizeta.aio64.lichess.Correspondence
 import io.github.cigizeta.aio64.lichess.HttpLichessApi
 import io.github.cigizeta.aio64.lichess.LichessToken
+import io.github.cigizeta.aio64.lichess.Sent
 import io.github.cigizeta.aio64.lichess.lichessAccount
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -57,11 +58,33 @@ import java.util.concurrent.Executors
 fun main() {
     val sessionStore = SessionStore()
     val saved = sessionStore.load()
-    val state = AnalysisState(saved?.restoreTrees() ?: freshTrees())
-    val savedWindow = saved?.window?.takeIf { it.isOnScreen() }
 
     val settingsStore = SettingsStore()
     val secretStore = CredentialStore()
+
+    // The one Lichess token (for playing correspondence games) lives in the
+    // Credential Manager; Settings keeps only its owner. The two are put back
+    // in step at startup: an owner without a token is cleared, a token
+    // without an owner deleted.
+    val tokenStore = CredentialStore("Aio64/LichessToken")
+    var lichessToken: String? = runCatching { tokenStore.load() }.getOrNull()
+
+    // The games service reads the accounts from here, kept in step with the
+    // Settings dialog's state below.
+    var currentSettings = settingsStore.load().let { loaded ->
+        val fixed = LichessToken.consistent(loaded, hasToken = lichessToken != null)
+        if (fixed.lichessTokenOwner == null && lichessToken != null) {
+            runCatching { tokenStore.delete() }
+            lichessToken = null
+        }
+        if (fixed != loaded) settingsStore.save(fixed)
+        fixed
+    }
+
+    // Live games come back live only with a token: without one their state
+    // cannot be checked, so they are dropped.
+    val state = AnalysisState(saved?.restoreTrees(liveAllowed = currentSettings.lichessTokenOwner != null) ?: freshTrees())
+    val savedWindow = saved?.window?.takeIf { it.isOnScreen() }
 
     // The bundled Stockfish: Compose's app resources folder holds it, both
     // under `run` and in the installed app (see fetchStockfish in the build).
@@ -95,26 +118,8 @@ fun main() {
             null
         }
     }
-    configureExplain(settingsStore.load())
+    configureExplain(currentSettings)
 
-    // The one Lichess token (for playing correspondence games) lives in the
-    // Credential Manager; Settings keeps only its owner. The two are put back
-    // in step at startup: an owner without a token is cleared, a token
-    // without an owner deleted.
-    val tokenStore = CredentialStore("Aio64/LichessToken")
-    var lichessToken: String? = runCatching { tokenStore.load() }.getOrNull()
-
-    // The games service reads the accounts from here, kept in step with the
-    // Settings dialog's state below.
-    var currentSettings = settingsStore.load().let { loaded ->
-        val fixed = LichessToken.consistent(loaded, hasToken = lichessToken != null)
-        if (fixed.lichessTokenOwner == null && lichessToken != null) {
-            runCatching { tokenStore.delete() }
-            lichessToken = null
-        }
-        if (fixed != loaded) settingsStore.save(fixed)
-        fixed
-    }
     val localGames = LocalGames(accounts = { currentSettings.accounts })
     state.games = localGames
     state.book = ResourceBook.service
@@ -151,16 +156,28 @@ fun main() {
     state.correspondence = correspondence
     state.lichessOwner = { currentSettings.lichessTokenOwner }
     correspondence.onGameUpdate = state::applyLive
+    correspondence.onSync = state::syncChanged
     state.onLiveMove = { live, move ->
         appScope.launch {
-            correspondence.move(live.gameId, move.uci)?.let { state.moveRefused(live.gameId, move, it) }
+            when (val sent = correspondence.move(live.gameId, move.uci)) {
+                Sent.Done -> state.moveSent(live.gameId)
+                // No message: the connection line shows what is true now.
+                Sent.Offline -> state.moveNotSent(live.gameId)
+                is Sent.Refused -> state.moveRefused(live.gameId, move, sent.message)
+            }
         }
     }
+    // Draws and resigning go the same way as a move.
+    fun actionResult(gameId: String, sent: Sent) = when (sent) {
+        Sent.Done -> state.actionSent(gameId)
+        Sent.Offline -> state.actionNotSent(gameId)
+        is Sent.Refused -> state.actionRefused(gameId, sent.message)
+    }
     state.onResign = { gameId ->
-        appScope.launch { correspondence.resign(gameId)?.let { state.notice = "Resign failed: $it" } }
+        appScope.launch { actionResult(gameId, correspondence.resign(gameId)) }
     }
     state.onDraw = { gameId, accept ->
-        appScope.launch { correspondence.draw(gameId, accept)?.let { state.notice = "Draw failed: $it" } }
+        appScope.launch { actionResult(gameId, correspondence.draw(gameId, accept)) }
     }
 
     application {
@@ -178,7 +195,7 @@ fun main() {
             settingsStore.save(new)
         }
 
-        fun snapshot() = state.trees.toSession(windowState.toSaved())
+        fun snapshot() = state.trees.toSession(windowState.toSaved(), state::realMoves)
 
         // One game stream at most: the live game on the board, followed from
         // when it is selected until another tree is.

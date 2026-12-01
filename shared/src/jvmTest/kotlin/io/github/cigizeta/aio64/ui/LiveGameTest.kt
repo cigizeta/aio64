@@ -13,6 +13,7 @@ import io.github.cigizeta.aio64.lichess.GameState
 import io.github.cigizeta.aio64.lichess.GameUpdate
 import io.github.cigizeta.aio64.lichess.OngoingGame
 import io.github.cigizeta.aio64.lichess.Player
+import io.github.cigizeta.aio64.lichess.LiveSync
 import io.github.cigizeta.aio64.settings.Site
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -29,6 +30,12 @@ class LiveGameTest {
 
     private fun move(state: AnalysisState, uci: String): Move =
         assertNotNull(state.tree.current.position.legalMoves.firstOrNull { it.uci == uci }, uci)
+
+    /** Game g1's stream opens: its full state with [moves], then Live. */
+    private fun connect(state: AnalysisState, moves: List<String> = emptyList()) {
+        state.applyLive("g1", GameUpdate.Full(GameFull("g1", Player("Me", 1), Player("Bob", 1), true, null, gameState(moves))))
+        state.syncChanged("g1", LiveSync.Live)
+    }
 
     @Test
     fun nothingThatCouldHelpInALiveGame() {
@@ -61,6 +68,8 @@ class LiveGameTest {
         val sent = mutableListOf<String>()
         state.onLiveMove = { live, m -> sent += "${live.gameId} ${m.uci}" }
         state.openLive(ongoing(color = Color.WHITE), me = "Me")
+        assertFalse(state.canMoveHere(), "not before the stream is live")
+        connect(state)
         assertTrue(state.canMoveHere())
 
         state.play(move(state, "e2e4"))
@@ -89,6 +98,7 @@ class LiveGameTest {
         val sent = mutableListOf<String>()
         state.onLiveMove = { _, m -> sent += m.uci }
         state.openLive(ongoing(), me = "Me")
+        connect(state)
 
         state.play(move(state, "e2e4"))
         assertFalse(state.canMoveHere(), "one move at a time")
@@ -128,6 +138,7 @@ class LiveGameTest {
     fun theEndMakesItAnOrdinaryPlayedGame() {
         val state = AnalysisState(Trees(GameTree()))
         state.openLive(ongoing(), me = "Me")
+        connect(state)
         state.play(move(state, "e2e4"))
         state.confirmMove()
         val record = GameRecord(
@@ -181,6 +192,7 @@ class LiveGameTest {
             initialFen = null, state = gameState(listOf("e2e4", "e7e5")),
         )
         state.applyLive("g1", GameUpdate.Full(full))
+        state.syncChanged("g1", LiveSync.Live)
         assertEquals(START_FEN, state.tree.root.position.fen, "rebuilt from the game's start")
         assertEquals(listOf("e2e4", "e7e5"), state.tree.end.path().map { it.move!!.uci })
         assertTrue(state.tree.current === state.tree.end)
@@ -201,6 +213,7 @@ class LiveGameTest {
     fun aMoveLichessRefusesLeavesTheBoard() {
         val state = AnalysisState(Trees(GameTree()))
         state.openLive(ongoing(), me = "Me")
+        connect(state)
         val e4 = move(state, "e2e4")
         state.play(e4)
         state.confirmMove()
@@ -252,6 +265,7 @@ class LiveGameTest {
         val state = AnalysisState(Trees(GameTree()))
         state.openLive(ongoing(color = Color.BLACK), me = "Me")
         state.applyLive("g1", GameUpdate.Full(GameFull("g1", Player("Bob", 1), Player("Me", 1), true, null, gameState(emptyList()))))
+        state.syncChanged("g1", LiveSync.Live)
         state.toggleLiveMode()
         state.play(move(state, "d2d4"))
 
@@ -266,6 +280,165 @@ class LiveGameTest {
         assertEquals(listOf("e2e4"), state.tree.root.children.map { it.move!!.uci })
         assertTrue(state.tree.current === state.tree.end)
         assertTrue(state.canMoveHere(), "Black to move: my turn")
+    }
+
+    @Test
+    fun nothingIsSentUnlessLiveAndInStep() {
+        val state = AnalysisState(Trees(GameTree()))
+        val sent = mutableListOf<String>()
+        state.onLiveMove = { _, m -> sent += m.uci }
+        state.openLive(ongoing(), me = "Me")
+        connect(state)
+        assertEquals(LiveSync.Live, state.liveSync())
+
+        // The connection drops with a move waiting: it stays, unconfirmable.
+        state.play(move(state, "e2e4"))
+        state.syncChanged("g1", LiveSync.Disconnected)
+        assertEquals("e4", state.pendingMove?.san)
+        assertFalse(state.canPlay())
+        state.confirmMove()
+        assertTrue(sent.isEmpty())
+        assertNull(state.pendingMove, "a Confirm slipping through takes it back")
+
+        // The same, then back with the game unchanged: the move stays, and goes.
+        state.notice = null
+        connect(state)
+        state.play(move(state, "e2e4"))
+        state.syncChanged("g1", LiveSync.Disconnected)
+        connect(state)
+        assertEquals("e4", state.pendingMove?.san)
+        assertNull(state.notice)
+        state.confirmMove()
+        assertEquals(listOf("e2e4"), sent)
+        // Sent, not yet echoed by the stream: nothing more may go.
+        assertFalse(state.canPlay())
+        state.applyLive("g1", GameUpdate.State(gameState(listOf("e2e4"))))
+        state.applyLive("g1", GameUpdate.State(gameState(listOf("e2e4", "e7e5"))))
+        assertTrue(state.canPlay())
+        assertTrue(state.canMoveHere())
+    }
+
+    @Test
+    fun aGameChangedElsewhereTakesTheWaitingMoveBackAndSaysSo() {
+        val state = AnalysisState(Trees(GameTree()))
+        state.openLive(ongoing(), me = "Me")
+        connect(state)
+        state.play(move(state, "e2e4"))
+        state.syncChanged("g1", LiveSync.Disconnected)
+        // Meanwhile d4 was played from another device.
+        connect(state, listOf("d2d4"))
+        assertNull(state.pendingMove)
+        assertEquals(listOf("d2d4"), state.tree.end.path().map { it.move!!.uci })
+        assertEquals("Your move e4 was taken back: the game changed on Lichess.", state.notice)
+    }
+
+    @Test
+    fun aMoveSentWithoutAConnectionWaitsAgainWithoutAMessage() {
+        val state = AnalysisState(Trees(GameTree()))
+        val sent = mutableListOf<String>()
+        state.onLiveMove = { _, m -> sent += m.uci }
+        state.openLive(ongoing(), me = "Me")
+        connect(state)
+        state.play(move(state, "e2e4"))
+        state.confirmMove()
+        assertEquals("e4", state.sending?.san)
+        assertNull(state.pendingMove)
+
+        // No answer: back to waiting for confirmation, no message.
+        state.moveNotSent("g1")
+        assertNull(state.sending)
+        assertEquals("e4", state.pendingMove?.san)
+        assertNull(state.notice)
+        state.syncChanged("g1", LiveSync.Disconnected)
+
+        // Back, unchanged: confirmed again, and this time it goes.
+        connect(state)
+        state.confirmMove()
+        assertEquals(listOf("e2e4", "e2e4"), sent)
+        state.moveSent("g1")
+        assertNull(state.sending)
+    }
+
+    @Test
+    fun aSendThatTimedOutButArrivedComesBackAsARealMove() {
+        val state = AnalysisState(Trees(GameTree()))
+        state.openLive(ongoing(), me = "Me")
+        connect(state)
+        state.play(move(state, "e2e4"))
+        state.confirmMove()
+        state.moveNotSent("g1")
+        state.syncChanged("g1", LiveSync.Disconnected)
+        // Lichess had it after all.
+        connect(state, listOf("e2e4"))
+        assertNull(state.pendingMove)
+        assertNull(state.notice, "nothing was taken back")
+        assertEquals(listOf("e2e4"), state.tree.end.path().map { it.move!!.uci })
+    }
+
+    @Test
+    fun drawOffersAndResigningGoTheWayOfAMove() {
+        val state = AnalysisState(Trees(GameTree()))
+        val calls = mutableListOf<String>()
+        state.onDraw = { id, accept -> calls += "draw $id $accept" }
+        state.onResign = { id -> calls += "resign $id" }
+        state.openLive(ongoing(), me = "Me")
+        connect(state)
+
+        // Offer draw waits for Confirm; nothing moves on the board meanwhile.
+        state.ask(AnalysisState.PlayAction.OFFER_DRAW)
+        assertFalse(state.canMoveHere())
+        state.cancelAction()
+        assertTrue(calls.isEmpty())
+        state.ask(AnalysisState.PlayAction.OFFER_DRAW)
+        state.confirmAction()
+        assertEquals(listOf("draw g1 true"), calls)
+        assertEquals(AnalysisState.PlayAction.OFFER_DRAW, state.sendingAction?.action)
+        assertFalse(state.canPlay(), "one action at a time")
+
+        // No answer: waits for Confirm again, no message.
+        state.actionNotSent("g1")
+        assertEquals(AnalysisState.PlayAction.OFFER_DRAW, state.asking?.action)
+        assertNull(state.notice)
+
+        // Back: Lichess shows the offer (the send had reached it): silently done.
+        state.syncChanged("g1", LiveSync.Disconnected)
+        state.applyLive("g1", GameUpdate.Full(GameFull("g1", Player("Me", 1), Player("Bob", 1), true, null, gameState(emptyList(), wdraw = true))))
+        state.syncChanged("g1", LiveSync.Live)
+        assertNull(state.asking)
+        assertNull(state.notice)
+        assertTrue(state.iOfferDraw())
+
+        // Resign waiting, and the game changes elsewhere: taken back, said so.
+        state.ask(AnalysisState.PlayAction.RESIGN)
+        state.applyLive("g1", GameUpdate.State(gameState(listOf("e2e4"))))
+        assertNull(state.asking)
+        assertEquals("Your resignation was taken back: the game changed on Lichess.", state.notice)
+    }
+
+    @Test
+    fun acceptAndDeclineNeedNoConfirm() {
+        val state = AnalysisState(Trees(GameTree()))
+        val calls = mutableListOf<String>()
+        state.onDraw = { id, accept -> calls += "draw $id $accept" }
+        state.openLive(ongoing(), me = "Me")
+        state.applyLive("g1", GameUpdate.Full(GameFull("g1", Player("Me", 1), Player("Bob", 1), true, null, gameState(emptyList(), bdraw = true))))
+        state.syncChanged("g1", LiveSync.Live)
+        state.answerDraw(false)
+        assertEquals(listOf("draw g1 false"), calls)
+        assertEquals("Declining the draw…", state.sendingAction?.action?.sending)
+        // Offline: no message, and nothing waits; Decline is pressed again.
+        state.actionNotSent("g1")
+        assertNull(state.asking)
+        assertNull(state.sendingAction)
+        assertNull(state.notice)
+    }
+
+    @Test
+    fun theRetryCountdownReadsAtAGlance() {
+        assertEquals("5s", countdown(4_200))
+        assertEquals("59s", countdown(59_000))
+        assertEquals("1:30", countdown(90_000))
+        assertEquals("5:00", countdown(300_000))
     }
 
     @Test

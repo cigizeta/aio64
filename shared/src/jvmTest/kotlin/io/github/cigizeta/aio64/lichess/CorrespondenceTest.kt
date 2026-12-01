@@ -7,6 +7,7 @@ import io.github.cigizeta.aio64.settings.Account
 import io.github.cigizeta.aio64.settings.Site
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -134,6 +135,52 @@ class CorrespondenceTest {
         val service = service(api, MemoryStore(), owner = null)
         service.readAll()
         assertTrue(api.calls.isEmpty())
+    }
+
+    /** A game stream that sends [lines], then keeps silent until closed,
+     * as a connection that died without an error. */
+    private class SilentStream(lines: List<String>) : LineStream {
+        private val rest = java.util.concurrent.LinkedBlockingQueue(lines)
+        private val closed = java.util.concurrent.CountDownLatch(1)
+        override fun next(): String? = rest.poll() ?: run { closed.await(); null }
+        override fun close() = closed.countDown()
+    }
+
+    @Test
+    fun aSilentGameStreamCountsAsDisconnected() = runBlocking {
+        val full = """{"type":"gameFull","id":"g1","rated":true,"white":{"name":"Alice"},"black":{"name":"Bob"},""" +
+            """"initialFen":"startpos","state":{"type":"gameState","moves":"e2e4","status":"started"}}"""
+        val opened = java.util.concurrent.atomic.AtomicInteger()
+        val api = object : FakeLichessApi() {
+            // A keep-alive line after the full state, then silence.
+            override fun gameStream(gameId: String): LineStream = SilentStream(listOf(full, "")).also { opened.incrementAndGet() }
+        }
+        val syncs = java.util.Collections.synchronizedList(mutableListOf<LiveSync>())
+        val updates = java.util.Collections.synchronizedList(mutableListOf<GameUpdate>())
+        val scope = CoroutineScope(Dispatchers.Default)
+        val service = Correspondence(
+            api = api, store = MemoryStore(), owner = { me }, scope = scope, io = Dispatchers.IO,
+            silenceMillis = 200,
+        )
+        service.onSync = { _, s -> syncs += s }
+        service.onGameUpdate = { _, u -> updates += u }
+        service.watch("g1")
+
+        val deadline = System.currentTimeMillis() + 5_000
+        while (LiveSync.Disconnected !in syncs && System.currentTimeMillis() < deadline) kotlinx.coroutines.delay(20)
+        assertEquals(listOf(LiveSync.Connecting, LiveSync.Live, LiveSync.Disconnected), syncs.toList())
+        // The keep-alive line is no update.
+        assertEquals(1, updates.size)
+        assertEquals(1, opened.get(), "reopened only after the backoff")
+
+        // Waiting 5 s for the next try, with a countdown; Try now cuts it short.
+        while (service.retryAt == null && System.currentTimeMillis() < deadline) kotlinx.coroutines.delay(20)
+        assertTrue(assertNotNull(service.retryInMillis()) in 1..5_000)
+        service.tryNow()
+        while (opened.get() < 2 && System.currentTimeMillis() < deadline) kotlinx.coroutines.delay(20)
+        assertEquals(2, opened.get(), "tried again at once")
+        service.stop()
+        scope.cancel()
     }
 
     @Test

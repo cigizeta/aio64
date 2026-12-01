@@ -27,6 +27,7 @@ import io.github.cigizeta.aio64.lichess.GameRequest
 import io.github.cigizeta.aio64.lichess.GameState
 import io.github.cigizeta.aio64.lichess.GameUpdate
 import io.github.cigizeta.aio64.lichess.OngoingGame
+import io.github.cigizeta.aio64.lichess.LiveSync
 import io.github.cigizeta.aio64.explain.ExplainException
 import io.github.cigizeta.aio64.explain.Explainer
 import kotlinx.coroutines.CancellationException
@@ -360,9 +361,49 @@ class AnalysisState(val trees: Trees = Trees()) {
         val live = tree.live ?: return true
         // Analysis mode: any piece, anywhere; the moves are tries, never sent.
         if (analysing[live.gameId] == true) return tree.current.position.legalMoves.isNotEmpty()
-        if (pendingMove != null) return false
+        if (pendingMove != null || asking != null || !canPlay()) return false
         val position = tree.current.position
         return tree.current === tree.end && position.sideToMove == live.myColor && position.legalMoves.isNotEmpty()
+    }
+
+    /** Each live game's connection to Lichess, by game ID; set by the app
+     * from the game stream. A game never watched is [LiveSync.Connecting]. */
+    private val syncs = mutableStateMapOf<String, LiveSync>()
+
+    /** The board's live game's connection, or null when not live. */
+    fun liveSync(): LiveSync? {
+        revision
+        val live = tree.live ?: return null
+        return syncs[live.gameId] ?: LiveSync.Connecting
+    }
+
+    /** Game [gameId]'s connection changed. A move waiting for confirmation
+     * stays on the board (Confirm waits for [LiveSync.Live]); taking it
+     * back on a mere drop would confuse. Only a game that changed on
+     * Lichess meanwhile takes it back (see [applyLive]). */
+    fun syncChanged(gameId: String, sync: LiveSync) {
+        syncs[gameId] = sync
+        changed()
+    }
+
+    /**
+     * Whether the board's live game may be played now (a move, Confirm,
+     * draws, Resign): its stream is [LiveSync.Live] (heard from lately) and
+     * the board holds exactly the stream's latest moves. Lichess's move
+     * names no ply, so this is what guarantees that a move is played from
+     * the position the user sees, or refused. Not while the game is over.
+     */
+    fun canPlay(): Boolean {
+        revision
+        val live = tree.live ?: return false
+        if (syncs[live.gameId] != LiveSync.Live) return false
+        val state = liveStates[live.gameId] ?: return false
+        if (state.isOver) return false
+        // A confirmed move not yet echoed by the stream: real ply ahead of
+        // it; nothing more may be sent until it is.
+        // One action at a time: nothing while another is on its way.
+        if (sendingAction != null) return false
+        return realPly[live.gameId] == state.moves.size && arrived[live.gameId] == null
     }
 
     /** Sends a move made in a live game to Lichess; set by the app. */
@@ -373,6 +414,114 @@ class AnalysisState(val trees: Trees = Trees()) {
 
     /** Offers or accepts a draw (true), or declines one (false); set by the app. */
     var onDraw: ((String, Boolean) -> Unit)? = null
+
+    // --- Draws and resigning: the same path as a move ---
+
+    /** A play action other than a move. */
+    enum class PlayAction(val asking: String, val sending: String, val takenBack: String) {
+        OFFER_DRAW("Offer a draw?", "Offering a draw…", "Your draw offer was taken back"),
+        RESIGN("Resign?", "Resigning…", "Your resignation was taken back"),
+        ACCEPT_DRAW("", "Accepting the draw…", "Your acceptance was taken back"),
+        DECLINE_DRAW("", "Declining the draw…", "Your decline was taken back"),
+    }
+
+    /** An action in game [gameId]. */
+    data class GameAction(val gameId: String, val action: PlayAction)
+
+    /** Offer draw or Resign, waiting for Confirm (as a move does); Accept and
+     * Decline need none. Null when none waits. */
+    var asking by mutableStateOf<GameAction?>(null)
+        private set
+
+    /** The action on its way to Lichess; null when none is. */
+    var sendingAction by mutableStateOf<GameAction?>(null)
+        private set
+
+    /** Offer draw or Resign pressed: waits for Confirm. */
+    fun ask(action: PlayAction) {
+        val live = tree.live ?: return
+        if (!canPlay() || pendingMove != null) return
+        asking = GameAction(live.gameId, action)
+        changed()
+    }
+
+    fun cancelAction() {
+        asking = null
+        changed()
+    }
+
+    /** Sends the action waiting for Confirm. */
+    fun confirmAction() {
+        val a = asking ?: return
+        asking = null
+        if (!canPlay() || tree.live?.gameId != a.gameId) {
+            notice = "Not sent: the game is not in step with Lichess. Try again."
+            return changed()
+        }
+        send(a)
+    }
+
+    /** Accept or Decline the opponent's draw offer: sent at once. */
+    fun answerDraw(accept: Boolean) {
+        val live = tree.live ?: return
+        if (!canPlay() || !opponentOffersDraw()) return
+        send(GameAction(live.gameId, if (accept) PlayAction.ACCEPT_DRAW else PlayAction.DECLINE_DRAW))
+    }
+
+    private fun send(a: GameAction) {
+        sendingAction = a
+        when (a.action) {
+            PlayAction.RESIGN -> onResign?.invoke(a.gameId)
+            PlayAction.OFFER_DRAW, PlayAction.ACCEPT_DRAW -> onDraw?.invoke(a.gameId, true)
+            PlayAction.DECLINE_DRAW -> onDraw?.invoke(a.gameId, false)
+        }
+        changed()
+    }
+
+    /** Lichess took the action sent in game [gameId]. */
+    fun actionSent(gameId: String) {
+        if (sendingAction?.gameId == gameId) sendingAction = null
+        changed()
+    }
+
+    /** The action sent in game [gameId] got no answer (no connection): an
+     * offer or a resignation waits for Confirm again; Accept and Decline
+     * are simply pressed again. No message: the connection line says it. */
+    fun actionNotSent(gameId: String) {
+        val a = sendingAction?.takeIf { it.gameId == gameId } ?: return
+        sendingAction = null
+        if (a.action == PlayAction.OFFER_DRAW || a.action == PlayAction.RESIGN) {
+            if (tree.live?.gameId == gameId) asking = a
+        }
+        changed()
+    }
+
+    /** Lichess refused the action sent in game [gameId]. */
+    fun actionRefused(gameId: String, message: String) {
+        if (sendingAction?.gameId == gameId) sendingAction = null
+        notice = "Not done: $message"
+        changed()
+    }
+
+    /** Game [gameId]'s new [state] against the action waiting for Confirm:
+     * already done (a send that timed out reached Lichess), nothing to say;
+     * the game changed otherwise (a move, the end), taken back, said so. */
+    private fun checkAsking(gameId: String, state: GameState) {
+        val a = asking?.takeIf { it.gameId == gameId } ?: return
+        val live = trees.list.getOrNull(trees.liveIndex(gameId))?.live ?: return
+        val done = when (a.action) {
+            PlayAction.OFFER_DRAW -> if (live.myColor == Color.WHITE) state.whiteOffersDraw else state.blackOffersDraw
+            PlayAction.RESIGN -> state.isOver && state.status == "resign" && state.winner != live.myColor
+            else -> false
+        }
+        val changed = state.isOver || state.moves.size != (realPly[gameId] ?: state.moves.size)
+        if (done) {
+            asking = null
+        } else if (changed) {
+            asking = null
+            notice = "${a.action.takenBack}: the game changed on Lichess."
+        }
+    }
 
     /** Whether the opponent in the board's live game offers a draw. */
     fun opponentOffersDraw(): Boolean {
@@ -428,6 +577,7 @@ class AnalysisState(val trees: Trees = Trees()) {
     fun toggleLiveMode() {
         val live = tree.live ?: return
         cancelMove()
+        asking = null
         if (analysing[live.gameId] == true) {
             analysing.remove(live.gameId)
             clearTries(tree, live.gameId)
@@ -452,6 +602,10 @@ class AnalysisState(val trees: Trees = Trees()) {
             node = next ?: break
         }
     }
+
+    /** How many of live [tree]'s main-line moves are real, for saving it;
+     * null when not known (all of them, then) or not live. */
+    fun realMoves(tree: GameTree): Int? = tree.live?.let { realPly[it.gameId] }
 
     /** True when [node] is one of its live game's real moves (or the start). */
     private fun isReal(node: Node, gameId: String): Boolean =
@@ -494,7 +648,19 @@ class AnalysisState(val trees: Trees = Trees()) {
         }
         // A move waiting for confirmation is not part of the game: taken
         // back before the game's moves are applied.
-        if (pendingMove != null && this.tree === tree && state.moves.size >= tree.end.ply) cancelMove()
+        // Nothing else can change the game on your turn, so this means it
+        // changed elsewhere (a move from another device, the game ended):
+        // said so, since the move goes without the user doing anything.
+        val pending = pendingMove
+        if (pending != null && this.tree === tree && (state.moves.size >= tree.end.ply || state.isOver)) {
+            cancelMove()
+            // Unless Lichess has this very move: a send that timed out had
+            // reached it after all. It comes back as a real move; no message.
+            val played = state.moves.getOrNull(pending.ply - 1) == pending.move?.uci
+            if (!played) notice = "Your move ${pending.san} was taken back: the game changed on Lichess."
+        }
+        if (sending?.let { it.ply <= state.moves.size } == true) sending = null
+        checkAsking(gameId, state)
         val start = if (update is GameUpdate.Full) Position.fromFen(initialFen ?: START_FEN)?.fen else tree.root.position.fen
         if (analysing[gameId] == true) {
             // In-game analysis: an arriving move never disturbs the board or
@@ -529,9 +695,46 @@ class AnalysisState(val trees: Trees = Trees()) {
         realPly[gameId] = moves.size
     }
 
+    /** The confirmed move on its way to Lichess, shown as "Sending e4…";
+     * null when none is. */
+    var sending by mutableStateOf<Node?>(null)
+        private set
+
+    /** Lichess took the move sent in game [gameId]. */
+    fun moveSent(gameId: String) {
+        // One move in flight at most (nothing is sent until the last is echoed).
+        sending = null
+        changed()
+    }
+
+    /**
+     * The move sent in game [gameId] got no answer (no connection): it goes
+     * back to waiting for confirmation, to be confirmed again once
+     * connected. No message: the connection line says what is true now.
+     */
+    fun moveNotSent(gameId: String) {
+        val node = sending ?: return
+        val index = trees.liveIndex(gameId)
+        sending = null
+        if (index < 0 || node.parent?.children?.contains(node) != true) return changed()
+        // Still the board's last move, beyond what the stream has.
+        val streamed = liveStates[gameId]?.moves?.size ?: 0
+        if (node.ply > streamed) {
+            realPly[gameId] = node.ply - 1
+            if (trees.list[index] === tree) {
+                pendingMove = node
+                tree.goTo(node)
+            } else {
+                trees.list[index].delete(node)
+            }
+        }
+        changed()
+    }
+
     /** Lichess refused [move] in game [gameId]: it leaves the board, and
      * [message] says why. */
     fun moveRefused(gameId: String, move: Move, message: String) {
+        sending = null
         val index = trees.liveIndex(gameId)
         if (index >= 0) {
             val tree = trees.list[index]
@@ -550,7 +753,14 @@ class AnalysisState(val trees: Trees = Trees()) {
     fun confirmMove() {
         val node = pendingMove ?: return
         val live = tree.live ?: return cancelMove()
+        // The waiting move sits on the board, one past the stream's moves.
+        if (!canPlay() || !node.isMainLine || node.ply != realPly[live.gameId]?.plus(1)) {
+            cancelMove()
+            notice = "Move not sent: the game is not in step with Lichess. Try again."
+            return
+        }
         pendingMove = null
+        sending = node
         realPly[live.gameId] = node.ply
         onLiveMove?.invoke(live, node.move!!)
         changed()
@@ -683,6 +893,7 @@ class AnalysisState(val trees: Trees = Trees()) {
      * is ever sent from a game no longer on the board. */
     fun selectTree(index: Int) {
         cancelMove()
+        asking = null
         trees.select(index)
         changed()
     }
@@ -691,6 +902,7 @@ class AnalysisState(val trees: Trees = Trees()) {
     fun closeTree() {
         if (!trees.canClose) return
         cancelMove()
+        asking = null
         val closed = tree
         val runningClosed = running?.let { r -> answers.any { (node, a) -> a === r && rootOf(node) === closed.root } } == true
         if (runningClosed) stopExplain()
@@ -703,6 +915,7 @@ class AnalysisState(val trees: Trees = Trees()) {
 
     fun open(newTree: GameTree) {
         cancelMove()
+        asking = null
         if (trees.open(newTree) == Trees.OpenResult.Full) notice = Trees.FULL_MESSAGE
         changed()
     }
@@ -795,6 +1008,8 @@ class AnalysisState(val trees: Trees = Trees()) {
         if (index < 0) return
         // A move still waiting for confirmation can no longer be sent.
         if (pendingMove != null && trees.list[index] === tree) cancelMove()
+        if (asking?.gameId == record.siteId) asking = null
+        if (sendingAction?.gameId == record.siteId) sendingAction = null
         // Tries end with the game: it becomes an ordinary tree.
         clearTries(trees.list[index], record.siteId)
         analysing.remove(record.siteId)

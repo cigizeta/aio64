@@ -160,9 +160,12 @@ the analysis actions in the controls.
   confirmed before it is sent. Analysis mode: any piece, anywhere, to
   think; tries are never sent. In both, no help of any kind (no engine,
   Explain, Explorer, copy or paste). The game review's place in the
-  controls row (free in a live game) switches: a microscope goes to
-  analysis mode, a postcard (correspondence chess was played by
-  postcard; to change if a better symbol comes) back to play mode. The
+  controls row (free in a live game) switches: a magnifying glass goes
+  to analysis mode, an envelope (correspondence chess was played by
+  mail) back to play mode, both drawn like the other icons. Tried and
+  dropped (developer, 2026-12-01): a microscope (did not read at 16 dp,
+  and has no one-color character), a drawn postcard, and the character
+  ✉ (Windows drew it pale, as if disabled). The
   board is blue (Lichess's blue theme, light `#DEE3E6`, dark `#8CA2AD`)
   in play mode only, brown everywhere else, so a real move never looks
   like a try. Back in play mode the tries are removed and the board
@@ -199,6 +202,78 @@ the analysis actions in the controls.
   correspondence game on time by itself), chat, and takebacks (neither
   asked nor answered; an opponent's request can be answered on
   lichess.org).
+
+## Restoring live games after a restart (developer, 2026-12-01)
+
+Replaces the plan's decision 2 (live trees left out of the session).
+
+- Saved as live games: the real moves as PGN plus a live marker (game
+  ID, your color); tries are never saved.
+- Restored as live games, in play mode, at the latest known position,
+  every analysis feature off from the first moment: never as plain
+  trees. Then brought up to date by Lichess; a game that ended while
+  Aio64 was closed becomes a finished game (downloaded from Lichess).
+- Without a token at startup, live trees are dropped: their state
+  cannot be checked.
+
+## Fault tolerance (developer, 2026-12-01)
+
+Lichess is the only truth; anything Aio64 holds (session, `ongoing`
+table, an open tree) may be stale: moves made on another device, a
+dropped stream, an offer withdrawn. The danger: the Board API's move
+names no ply, so a move made on a stale board that is also legal in
+the real position would be played.
+
+- Each live tree has a sync status: Connecting (opened or restored,
+  waiting for the stream's first full state), Live (stream open,
+  tree matching it), Disconnected (stream dropped, reconnecting).
+- Every play action (a move, Confirm, Offer draw, Accept, Decline,
+  Resign) needs Live; otherwise disabled, and the mode line says so
+  ("... play mode · connecting").
+- Liveness from the stream's keep-alive lines: Lichess sends an empty
+  line every few seconds (interval to verify). Each line read, empty or
+  not, only refreshes a "last heard" timestamp; empty lines are
+  dropped at once, never stored or queued, so memory stays constant
+  however long the stream runs. Nothing heard for about 20 s (to tune
+  once the interval is verified): the stream counts as dead, the tree
+  goes Disconnected and the stream reconnects.
+- Reconnecting, as Gmail does (developer, 2026-12-01): two lines. The
+  first is the mode line or the move waiting for confirmation (normal
+  weight, not bold). Below it, only when not Live: "Not connected to
+  Lichess, retrying in 1:30" (a live countdown; "45s" under a minute)
+  and a **Try now** link that tries at once; "Connecting to Lichess…"
+  while a try runs. Waits double from 5 s to 5 min. Try now is the only
+  manual retry. The engine area is at least 3 lines tall for this.
+- Sending (developer, 2026-12-01): after Confirm the first line reads
+  "Sending e4…". No answer at all (no network, a timeout) is a
+  connection problem, never a message (it would go stale): the move
+  waits for confirmation again, the game goes Disconnected at once and
+  the connection line takes over. An answer from Lichess refusing is a
+  message, and the move leaves the board. A timed-out send that reached
+  Lichess after all comes back as a real move, silently.
+- Draws and resigning go the same way (developer, 2026-12-01). Offer
+  draw and Resign wait for Confirm on the first line ("Offer a draw?",
+  "Resign?", Cancel, Confirm; the resign dialog is gone); Accept and
+  Decline need none. Then "Offering a draw…", "Resigning…",
+  "Accepting the draw…", "Declining the draw…". Offline: an offer or a
+  resignation waits for Confirm again, Accept or Decline is pressed
+  again; no message. Already done on Lichess (a timed-out send that
+  arrived): silent. The game changed meanwhile: taken back, with a
+  message. One action at a time. "Draw offered" only as Lichess shows it.
+- A move waiting for confirmation survives a drop (developer,
+  2026-12-01): it stays on the board, Confirm disabled, Cancel works.
+  Back Live with the game unchanged, it can be confirmed; if the game
+  changed on Lichess meanwhile, it is taken back with "Your move e4
+  was taken back: the game changed on Lichess."
+- The rule for sending: a move is sent only if the stream is alive
+  (heard from in the last 20 s) and the tree matches the stream's
+  latest state. In correspondence nothing but you changes the game on
+  your turn, so a match means the move is played from the position
+  the user sees, or Lichess refuses it. No extra fetch at Confirm.
+- On reconnecting, the stream's full state replaces the tree's.
+- Refused actions are taken back with a message; finished games are
+  always downloaded from Lichess; the `ongoing` table only lists, it is
+  never a basis for playing.
 
 ## Ongoing games in the games database (developer, 2026-12-01)
 
