@@ -1,7 +1,8 @@
 # Lichess correspondence -- Design
 
-Status (2026-12-01): design agreed with the developer; plan in
-correspondence-plan-v1.md. Requirements: R6 in mentes-desiderata.md
+Status (2026-12-01): done on Windows, used for real play; plan in
+correspondence-plan-v1.md, all steps done. The phone part waits for
+the Android milestone. Requirements: R6 in mentes-desiderata.md
 (R10, phone notifications, waits for the phone).
 
 ## Scope

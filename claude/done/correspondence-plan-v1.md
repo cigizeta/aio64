@@ -1,5 +1,7 @@
 # Lichess correspondence -- Plan
 
+Status (2026-12-01): all steps done on Windows.
+
 Design: correspondence-v1.md. Written 2026-12-01 after a survey of the
 code; approved by the developer, with its four decisions, on
 2026-12-01. Implementation starts only after approval, one
