@@ -17,9 +17,9 @@ tab, live games (only played, every action confirmed, restored after a
 restart, fault tolerant with a Gmail-like reconnect), profiles in a
 popup from player names. Both documents stay in active/ until the
 developer is satisfied with playing in practice. No end-of-game
-notifications (decided 2026-12-01: the app's state says it). **Next
-candidate:** Find player (a menu item below Paste, above Settings;
-needs a design).
+notifications (decided 2026-12-01: the app's state says it). Find
+player done (find-player-v1.md): the app menu's search, Lichess
+suggestions, titles colored (BOT apart).
 
 **Resume here (2026-11-24, latest): game review brainstorm, in
 game-review-brainstorm.md.** Branch `corrado` (the previous milestone is
