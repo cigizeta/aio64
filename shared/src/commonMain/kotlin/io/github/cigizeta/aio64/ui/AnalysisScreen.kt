@@ -954,7 +954,16 @@ private fun PgnText(state: AnalysisState, modifier: Modifier) {
         // next to it, at the Android milestone.
         val pgn = Pgn.write(tree)
         var copied by remember(pgn) { mutableStateOf(false) }
-        Row(Modifier.fillMaxWidth().padding(end = SCROLLBAR_GAP), horizontalArrangement = Arrangement.End) {
+        Row(Modifier.fillMaxWidth().padding(end = SCROLLBAR_GAP), verticalAlignment = Alignment.CenterVertically) {
+            // The opening of the board's position, as in the Explorer; its
+            // name is no help in a live game, so it shows there too.
+            Text(
+                state.openingName()?.let { (eco, name) -> "$eco $name" }.orEmpty(),
+                Modifier.weight(1f).padding(start = PADDING),
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             TextButton(
                 onClick = {
                     copyToClipboard(pgn)

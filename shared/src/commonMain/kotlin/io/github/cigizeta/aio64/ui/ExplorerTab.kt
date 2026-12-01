@@ -100,7 +100,9 @@ fun ExplorerTab(state: AnalysisState, modifier: Modifier) {
                 when {
                     !state.book.available -> item { Text("No book in this build.", color = muted) }
                     shownNow == null -> {}
-                    bookMoves.isEmpty() -> item { Text("Not in the book.", color = muted) }
+                    // Nothing said: "Not in the book" under a named opening
+                    // read as if the opening itself were unknown.
+                    bookMoves.isEmpty() -> {}
                     else -> items(bookMoves, key = { "book/${it.move.uci}" }) { bm ->
                         val legal = position.legalMoves.firstOrNull { it == bm.move }
                         BookRow(
@@ -113,7 +115,8 @@ fun ExplorerTab(state: AnalysisState, modifier: Modifier) {
                 }
                 val found = yours
                 val shown = found?.size ?: 0
-                item {
+                // No header over "None of your games...": the line says it all.
+                if (found == null || found.isNotEmpty()) item {
                     Text(
                         // "Most recent" only when the list was cut at the limit;
                         // below it, the list holds every game.
@@ -131,7 +134,10 @@ fun ExplorerTab(state: AnalysisState, modifier: Modifier) {
                 }
                 when {
                     found == null -> item { Text("Reading...", color = muted) }
-                    found.isEmpty() -> item { Text("None of your games reached this position.", color = muted) }
+                    found.isEmpty() -> item {
+                        // The header's gap, so it stands apart from the book's moves.
+                        Text("None of your games reached this position.", Modifier.padding(top = 12.dp), color = muted)
+                    }
                     else -> items(found, key = { "game/${it.game.account.site}/${it.game.siteId}" }) { at ->
                         GameLineRow(
                             at.game.toLine(),
