@@ -15,6 +15,9 @@ mentes-desiderata.md (R10, phone notifications, waits for the phone).
   Ongoing list, the event stream) are ignored; seeks are posted with
   days per move only. Standard chess only (R6).
 - No Refresh button in Ongoing (developer, 2026-12-01).
+- Lichess only: ongoing Chess.com games are not supported, not even
+  listed (developer, 2026-12-01). To check in the plan: Chess.com sync
+  must never bring an unfinished game into All Games.
 
 ## Token
 

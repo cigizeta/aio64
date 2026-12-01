@@ -113,8 +113,9 @@ review without AI (R8).
   track positions across tabs. Care is needed in All Games: opening a
   game from a list must never give analysis on a game that is still
   ongoing. Past games and current games are kept separate: All Games
-  holds past games only; current games are listed apart (the Ongoing
-  tab), with no analysis.
+  holds past games only; current Lichess games are listed apart (the
+  Ongoing tab), with no analysis. Ongoing Chess.com games are not
+  supported at all (developer, 2026-12-01): not listed, not shown.
 - **Rationale:** the app is for the developer, and only incidentally
   for others (R1).
 
@@ -321,9 +322,9 @@ after each milestone).
   lobby, standard chess only (developer). Verified 2026-11-17: the
   Board API seek endpoint (`POST /api/board/seek`) accepts `days` per
   turn (1, 2, 3, 5, 7, 10, 14), `variant`, `rated` and `ratingRange`.
-  Chess.com: its public API is
-  read-only, so current Chess.com daily games are listed read-only, for
-  symmetry with Lichess (developer); they cannot be played in Aio64.
+  Chess.com: its public API is read-only. Current Chess.com daily
+  games were to be listed read-only, for symmetry with Lichess;
+  revised 2026-12-01 (developer): not supported at all.
 - Q11. Answered: the user provides a Lichess personal access token
   (developer), as the earlier correspondence client did. It costs no
   money, so it fits R7's stance. Kept in Credential Manager on Windows
