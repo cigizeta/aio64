@@ -172,12 +172,37 @@ the analysis actions in the controls.
   asked nor answered; an opponent's request can be answered on
   lichess.org).
 
+## Ongoing games in the games database (developer, 2026-12-01)
+
+- The games database also holds ongoing Lichess games: each game row
+  is ongoing or finished. Ongoing rows come from the Ongoing list,
+  `gameStart` events and accepted challenges.
+- A game becomes finished when any source says so: a `gameFinish`
+  event, the open game's stream, a poll or startup read where it is no
+  longer listed, or a sync. Aio64 then downloads the final game once
+  and stores it. A game that ended while Aio64 was closed is caught at
+  the next startup: its row is still ongoing, Lichess no longer lists
+  it.
+- Ongoing rows are excluded everywhere analysis could reach them: All
+  Games (list, filters, opponent dropdown, counts) and the Explorer's
+  Personal source. A game's positions are indexed only once it is
+  finished.
+- Format change: the developer deletes `data/accounts/` and syncs
+  again, as with earlier formats.
+- Edge cases accepted, not handled (developer, 2026-12-01): a game
+  that started and ended while Aio64 was closed (it still arrives in
+  All Games through sync), and an ending pushed out by the 5,000-game
+  cap after a long absence.
+
 ## When a game ends
 
 - It is no longer ongoing: it moves at once from Ongoing to All Games,
   without waiting for the next sync.
 - An open entry stays, as an ordinary finished game: analysis enabled.
-- Feedback (a notification or a popup) is chosen later; none for now.
+- A notification is mandatory, but comes in a second step (developer,
+  2026-12-01); none in the first implementation. It will fire on the
+  row's change from ongoing to finished, which happens once per game,
+  so no "seen" marker and no inbox of finished games are needed.
 
 ## Updates from Lichess: streaming (developer, 2026-12-01)
 
