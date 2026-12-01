@@ -316,7 +316,7 @@ fun SettingsScreen(
                                     )
                                     if (tokenOwner != null) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Text("Owned by Lichess: $tokenOwner", Modifier.weight(1f))
+                                            Text("Lichess user: $tokenOwner", Modifier.weight(1f))
                                             OutlinedButton(onClick = {
                                                 onRemoveToken()
                                                 tokenMessage = null
