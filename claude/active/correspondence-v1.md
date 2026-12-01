@@ -153,6 +153,13 @@ The board accepts only your legal moves, only on your turn; stepping
 through the moves played stays possible. Play actions take the place of
 the analysis actions in the controls.
 
+- **Every move is confirmed (developer, 2026-12-01).** A move made on
+  the board shows there but is not sent: the engine lines area says
+  "Your move: 12. Nf3" with Cancel and Confirm. Confirm sends it, Cancel
+  takes it back. While it waits the board takes no other move; stepping
+  through the moves, switching, opening or closing a tree, or the game
+  ending takes it back unsent. Moves only at the game's last position:
+  trying lines on the board would be analysis.
 - **Play actions (developer, 2026-12-01):** resign, offer a draw, and
   accept a draw offered by the opponent.
 - **A draw offered by the opponent (developer, 2026-12-01)** shows in

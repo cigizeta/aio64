@@ -192,9 +192,19 @@ private fun EngineLines(state: AnalysisState, modifier: Modifier) {
     val small = MaterialTheme.typography.bodySmall
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Column(modifier) {
-        // A live game: no engine, whatever is known about the position.
+        // A live game: no engine, whatever is known about the position. A
+        // move made on the board waits here for confirmation.
         if (state.isLive) {
-            Text("Live game on Lichess: no engine, no help of any kind.", style = small, color = muted)
+            val pending = state.pendingMove
+            if (pending != null) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Your move: ${moveLabel(pending)}", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                    OutlinedButton(onClick = state::cancelMove) { Text("Cancel") }
+                    Button(onClick = state::confirmMove) { Text("Confirm") }
+                }
+            } else {
+                Text("Live game on Lichess: no engine, no help of any kind.", style = small, color = muted)
+            }
             return@Column
         }
         val over = when (position.status) {

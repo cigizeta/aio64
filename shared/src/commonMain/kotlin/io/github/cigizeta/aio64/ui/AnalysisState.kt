@@ -342,12 +342,40 @@ class AnalysisState(val trees: Trees = Trees()) {
     fun canMoveHere(): Boolean {
         revision
         val live = tree.live ?: return true
+        if (pendingMove != null) return false
         val position = tree.current.position
         return tree.current === tree.end && position.sideToMove == live.myColor && position.legalMoves.isNotEmpty()
     }
 
     /** Sends a move made in a live game to Lichess; set by the app. */
     var onLiveMove: ((LiveGame, Move) -> Unit)? = null
+
+    /**
+     * A move made on the board in a live game, shown there but not sent:
+     * every move in a live game must be confirmed (the developer's rule).
+     * Null when none waits.
+     */
+    var pendingMove by mutableStateOf<Node?>(null)
+        private set
+
+    /** Sends the waiting move to Lichess. */
+    fun confirmMove() {
+        val node = pendingMove ?: return
+        val live = tree.live ?: return cancelMove()
+        pendingMove = null
+        onLiveMove?.invoke(live, node.move!!)
+        changed()
+    }
+
+    /** Takes the waiting move back from the board; another may be played. */
+    fun cancelMove() {
+        val node = pendingMove ?: return
+        pendingMove = null
+        generateSequence(node) { it.parent }.last().let { root ->
+            trees.list.firstOrNull { it.root === root }?.delete(node)
+        }
+        changed()
+    }
 
     /** How many moves deleting the board's move removes (it and every move
      * after it, variations included). */
@@ -442,8 +470,9 @@ class AnalysisState(val trees: Trees = Trees()) {
 
     fun play(move: Move) {
         if (!canMoveHere()) return
-        tree.play(move)
-        tree.live?.let { live -> onLiveMove?.invoke(live, move) }
+        val node = tree.play(move)
+        // A live game: shown, but sent only once confirmed.
+        if (tree.isLive) pendingMove = node
         changed()
     }
 
@@ -452,18 +481,27 @@ class AnalysisState(val trees: Trees = Trees()) {
         selected = null
     }
 
-    fun goTo(node: Node) { tree.goTo(node); changed() }
-    fun first() { tree.first(); changed() }
-    fun back() { tree.back(); changed() }
-    fun forward() { tree.forward(); changed() }
-    fun last() { tree.last(); changed() }
+    // Stepping through the moves takes back a move waiting for confirmation:
+    // what is confirmed is always the move on the board.
+    fun goTo(node: Node) { cancelMove(); tree.goTo(node); changed() }
+    fun first() { cancelMove(); tree.first(); changed() }
+    fun back() { cancelMove(); tree.back(); changed() }
+    fun forward() { cancelMove(); tree.forward(); changed() }
+    fun last() { cancelMove(); tree.last(); changed() }
     fun flip() { tree.flipped = !tree.flipped; changed() }
 
-    fun selectTree(index: Int) { trees.select(index); changed() }
+    /** Another tree: a move waiting for confirmation is taken back, so none
+     * is ever sent from a game no longer on the board. */
+    fun selectTree(index: Int) {
+        cancelMove()
+        trees.select(index)
+        changed()
+    }
     /** Closes the current tree, dropping its answers; a request running
      * for one of its moves is stopped (no one could ever see it). */
     fun closeTree() {
         if (!trees.canClose) return
+        cancelMove()
         val closed = tree
         val runningClosed = running?.let { r -> answers.any { (node, a) -> a === r && rootOf(node) === closed.root } } == true
         if (runningClosed) stopExplain()
@@ -475,6 +513,7 @@ class AnalysisState(val trees: Trees = Trees()) {
     private fun rootOf(node: Node): Node = generateSequence(node) { it.parent }.last()
 
     fun open(newTree: GameTree) {
+        cancelMove()
         if (trees.open(newTree) == Trees.OpenResult.Full) notice = Trees.FULL_MESSAGE
         changed()
     }
@@ -561,6 +600,8 @@ class AnalysisState(val trees: Trees = Trees()) {
     fun liveEnded(record: GameRecord) {
         val index = trees.liveIndex(record.siteId)
         if (index < 0) return
+        // A move still waiting for confirmation can no longer be sent.
+        if (pendingMove != null && trees.list[index] === tree) cancelMove()
         val tree = trees.list[index]
         val sameStart = tree.root.position.fen == (Position.fromFen(record.initialFen ?: START_FEN)?.fen)
         if (!sameStart || !tree.extendMainLine(record.moves)) {

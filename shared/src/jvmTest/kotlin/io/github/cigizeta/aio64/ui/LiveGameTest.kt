@@ -61,7 +61,12 @@ class LiveGameTest {
         assertTrue(state.canMoveHere())
 
         state.play(move(state, "e2e4"))
+        // Shown, not sent: every move in a live game is confirmed first.
+        assertTrue(sent.isEmpty())
+        assertEquals("e4", state.pendingMove?.san)
+        state.confirmMove()
         assertEquals(listOf("g1 e2e4"), sent)
+        assertNull(state.pendingMove)
         // Now Black (the opponent) is to move: the board takes nothing.
         assertFalse(state.canMoveHere())
         state.press(52) // e7 is square 52 (a1 = 0): a black pawn
@@ -73,6 +78,28 @@ class LiveGameTest {
         state.play(move(state, "d2d4"))
         assertEquals(listOf("g1 e2e4"), sent)
         assertEquals(1, state.tree.root.children.size)
+    }
+
+    @Test
+    fun aMoveWaitingForConfirmationCanBeTakenBack() {
+        val state = AnalysisState(Trees(GameTree()))
+        val sent = mutableListOf<String>()
+        state.onLiveMove = { _, m -> sent += m.uci }
+        state.openLive(ongoing(), me = "Me")
+
+        state.play(move(state, "e2e4"))
+        assertFalse(state.canMoveHere(), "one move at a time")
+        state.cancelMove()
+        assertNull(state.pendingMove)
+        assertEquals(0, state.tree.end.ply)
+        assertTrue(state.canMoveHere())
+
+        // Another move instead; leaving the tree takes it back unsent.
+        state.play(move(state, "d2d4"))
+        state.selectTree(0)
+        assertNull(state.pendingMove)
+        assertEquals(0, state.trees.list[1].end.ply)
+        assertTrue(sent.isEmpty())
     }
 
     @Test
@@ -99,6 +126,7 @@ class LiveGameTest {
         val state = AnalysisState(Trees(GameTree()))
         state.openLive(ongoing(), me = "Me")
         state.play(move(state, "e2e4"))
+        state.confirmMove()
         val record = GameRecord(
             site = Site.Lichess, siteId = "g1", white = "Me", black = "Bob", whiteRating = 1800, blackRating = 1900,
             result = "1-0", termination = "resignation", timeControl = "3d", rated = true,
