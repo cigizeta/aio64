@@ -32,7 +32,9 @@ mentes-desiderata.md (R10, phone notifications, waits for the phone).
   time left on your clock. Games where it is your turn come first.
 - **Seeks:** a "New seek" button in the Ongoing header opens a small
   dialog (days per move, rated or casual, color; standard chess only).
-  The pane shows at least a count of the open seeks.
+  No count of open seeks (dropped 2026-12-01): Lichess cannot list or
+  cancel correspondence seeks, and a list kept by Aio64 would be wrong
+  as soon as seeks are posted from another device.
 - **Opening a game:** a click opens it as a live game in the tree
   selector, clearly marked (for example "Lichess: vs opponent", with an
   icon). Clicking the same game again selects its entry; never two
@@ -70,8 +72,6 @@ the analysis actions in the controls (list to be designed).
 
 ## Open
 
-- What "count of the open seeks" counts (your own seeks, or the lobby's).
 - Play actions (resign, draw, takeback, claim victory, chat) and where
   they go.
 - How Aio64 learns about moves and new games (streaming or polling).
-- Whether Lichess lets Aio64 list and cancel your correspondence seeks.
