@@ -1,7 +1,8 @@
-# Lichess correspondence -- Plan (draft, for review)
+# Lichess correspondence -- Plan
 
 Design: correspondence-v1.md. Written 2026-12-01 after a survey of the
-code; not approved yet. Implementation starts only after approval, one
+code; approved by the developer, with its four decisions, on
+2026-12-01. Implementation starts only after approval, one
 step at a time, each step ending with `./gradlew :shared:jvmTest`
 passing and, where there is UI, a check in the running app
 (`./gradlew :desktopApp:run`).
@@ -43,6 +44,12 @@ These are implementation choices the design leaves open.
    exists yet (only per-screen scopes).
 
 ## Step 1: Lichess play API client
+
+Status (2026-12-01): written, tests not run yet. Files:
+`C/lichess/LichessPlay.kt` (models, parsers), `C/lichess/LichessApi.kt`,
+`J/lichess/HttpLichessApi.kt`, `T/lichess/LichessPlayTest.kt`. Token
+check: `POST /api/token/test` confirmed in the spec (plain-text body,
+scopes as one comma-separated string, no token needed).
 
 - C: models (`OngoingGame`, `Challenge`, `Seek`, `GameEvent`,
   `GameState`, `UserProfile`), parsed with kotlinx-serialization;
