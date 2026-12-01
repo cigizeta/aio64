@@ -33,6 +33,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -101,7 +102,12 @@ private val ENGINE_LINE = 21.dp
 private val GAP = 6.dp
 
 /** The engine panel's height for [lines] lines (at least one, for messages). */
-private fun engineHeight(lines: Int) = ENGINE_LINE * lines.coerceAtLeast(1) + 1.dp
+// At least two lines: room for the one row of a live game's buttons, and the
+// board keeps its size whichever tree is on it.
+private fun engineHeight(lines: Int) = ENGINE_LINE * lines.coerceAtLeast(2) + 1.dp
+
+/** Buttons in the live game's row: as compact as the controls row's. */
+private val LIVE_BUTTON = Modifier.height(32.dp)
 
 /** Height taken on the left by everything except the board. */
 private fun leftReserved(lines: Int) = PADDING * 2 + ROW_HEIGHT * 2 + engineHeight(lines) + GAP * 3
@@ -199,11 +205,11 @@ private fun EngineLines(state: AnalysisState, modifier: Modifier) {
             if (pending != null) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Your move: ${moveLabel(pending)}", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-                    OutlinedButton(onClick = state::cancelMove) { Text("Cancel") }
-                    Button(onClick = state::confirmMove) { Text("Confirm") }
+                    OutlinedButton(onClick = state::cancelMove, modifier = LIVE_BUTTON, contentPadding = COMPACT) { Text("Cancel") }
+                    Button(onClick = state::confirmMove, modifier = LIVE_BUTTON, contentPadding = COMPACT) { Text("Confirm") }
                 }
             } else {
-                Text("Live game on Lichess: no engine, no help of any kind.", style = small, color = muted)
+                LivePlay(state, small, muted)
             }
             return@Column
         }
@@ -244,6 +250,69 @@ private fun EngineLines(state: AnalysisState, modifier: Modifier) {
             }
         }
         }
+    }
+}
+
+/**
+ * The live game's actions, where the engine lines would be. The opponent's
+ * draw offer replaces everything else: the offer, Decline and Accept
+ * (making your move also declines it). Otherwise Offer draw ("Draw
+ * offered" once sent, until answered) and Resign, after a confirmation.
+ */
+@Composable
+private fun LivePlay(state: AnalysisState, small: TextStyle, muted: androidx.compose.ui.graphics.Color) {
+    val live = state.tree.live ?: return
+    val liveState = state.liveState()
+    // Reset when the game's state changes (an answer arrived).
+    var drawSent by remember(liveState) { mutableStateOf(false) }
+    var confirmResign by remember { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        when {
+            liveState?.isOver == true -> Text("Live game on Lichess: over.", style = small, color = muted)
+            state.opponentOffersDraw() -> {
+                Text("Your opponent offers a draw.", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                OutlinedButton(
+                    onClick = { state.onDraw?.invoke(live.gameId, false) },
+                    modifier = LIVE_BUTTON,
+                    contentPadding = COMPACT,
+                ) { Text("Decline") }
+                Button(
+                    onClick = { state.onDraw?.invoke(live.gameId, true) },
+                    modifier = LIVE_BUTTON,
+                    contentPadding = COMPACT,
+                ) { Text("Accept") }
+            }
+            else -> {
+                Text("Live game on Lichess: no help of any kind.", Modifier.weight(1f), style = small, color = muted)
+                val offered = drawSent || state.iOfferDraw()
+                OutlinedButton(
+                    onClick = {
+                        drawSent = true
+                        state.onDraw?.invoke(live.gameId, true)
+                    },
+                    enabled = !offered,
+                    modifier = LIVE_BUTTON,
+                    contentPadding = COMPACT,
+                ) { Text(if (offered) "Draw offered" else "Offer draw") }
+                OutlinedButton(onClick = { confirmResign = true }, modifier = LIVE_BUTTON, contentPadding = COMPACT) {
+                    Text("Resign")
+                }
+            }
+        }
+    }
+    if (confirmResign) {
+        AlertDialog(
+            onDismissRequest = { confirmResign = false },
+            title = { Text("Resign this game?") },
+            text = { Text("The game ends at once, lost, on Lichess.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmResign = false
+                    state.onResign?.invoke(live.gameId)
+                }) { Text("Resign") }
+            },
+            dismissButton = { TextButton(onClick = { confirmResign = false }) { Text("Cancel") } },
+        )
     }
 }
 

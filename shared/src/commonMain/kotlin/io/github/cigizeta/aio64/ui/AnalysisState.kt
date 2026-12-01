@@ -22,6 +22,8 @@ import io.github.cigizeta.aio64.chess.GameRef
 import io.github.cigizeta.aio64.chess.LiveGame
 import io.github.cigizeta.aio64.chess.Position
 import io.github.cigizeta.aio64.chess.START_FEN
+import io.github.cigizeta.aio64.lichess.GameState
+import io.github.cigizeta.aio64.lichess.GameUpdate
 import io.github.cigizeta.aio64.lichess.OngoingGame
 import io.github.cigizeta.aio64.explain.ExplainException
 import io.github.cigizeta.aio64.explain.Explainer
@@ -350,6 +352,26 @@ class AnalysisState(val trees: Trees = Trees()) {
     /** Sends a move made in a live game to Lichess; set by the app. */
     var onLiveMove: ((LiveGame, Move) -> Unit)? = null
 
+    /** Resigns a live game (by Lichess ID); set by the app. */
+    var onResign: ((String) -> Unit)? = null
+
+    /** Offers or accepts a draw (true), or declines one (false); set by the app. */
+    var onDraw: ((String, Boolean) -> Unit)? = null
+
+    /** Whether the opponent in the board's live game offers a draw. */
+    fun opponentOffersDraw(): Boolean {
+        val live = tree.live ?: return false
+        val s = liveState() ?: return false
+        return if (live.myColor == Color.WHITE) s.blackOffersDraw else s.whiteOffersDraw
+    }
+
+    /** Whether you offer a draw in the board's live game. */
+    fun iOfferDraw(): Boolean {
+        val live = tree.live ?: return false
+        val s = liveState() ?: return false
+        return if (live.myColor == Color.WHITE) s.whiteOffersDraw else s.blackOffersDraw
+    }
+
     /**
      * A move made on the board in a live game, shown there but not sent:
      * every move in a live game must be confirmed (the developer's rule).
@@ -357,6 +379,67 @@ class AnalysisState(val trees: Trees = Trees()) {
      */
     var pendingMove by mutableStateOf<Node?>(null)
         private set
+
+    /** The latest state of each live game from its stream (clocks, draw
+     * offers, status), by Lichess game ID. */
+    private val liveStates = mutableStateMapOf<String, GameState>()
+
+    /** The board's live game's latest state, or null (not live, or not
+     * heard from yet). */
+    fun liveState(): GameState? {
+        revision
+        return tree.live?.let { liveStates[it.gameId] }
+    }
+
+    /**
+     * An update from game [gameId]'s stream. Its moves are the truth: the
+     * live tree is brought up to them, or rebuilt from the game's start
+     * when it cannot be (opened from a listed position, or out of step).
+     */
+    fun applyLive(gameId: String, update: GameUpdate) {
+        val index = trees.liveIndex(gameId)
+        if (index < 0) return
+        val tree = trees.list[index]
+        val (initialFen, state) = when (update) {
+            is GameUpdate.Full -> update.game.initialFen to update.game.state
+            is GameUpdate.State -> null to update.state
+        }
+        liveStates[gameId] = state
+        if (update is GameUpdate.Full) {
+            // Names and ratings as Lichess has them now.
+            val g = update.game
+            tree.headers = tree.headers + buildMap {
+                put("White", g.white.name)
+                put("Black", g.black.name)
+                g.white.rating?.let { put("WhiteElo", it.toString()) }
+                g.black.rating?.let { put("BlackElo", it.toString()) }
+            }
+        }
+        // A move waiting for confirmation is not part of the game: taken
+        // back before the game's moves are applied.
+        if (pendingMove != null && this.tree === tree && state.moves.size >= tree.end.ply) cancelMove()
+        val start = if (update is GameUpdate.Full) Position.fromFen(initialFen ?: START_FEN)?.fen else tree.root.position.fen
+        if (start != tree.root.position.fen || !tree.extendMainLine(state.moves)) {
+            val rebuilt = GameTree.fromUci(start, state.moves, tree.headers, tree.ref, tree.live) ?: return
+            rebuilt.flipped = tree.flipped
+            rebuilt.last()
+            trees.replace(index, rebuilt)
+        }
+        changed()
+    }
+
+    /** Lichess refused [move] in game [gameId]: it leaves the board, and
+     * [message] says why. */
+    fun moveRefused(gameId: String, move: Move, message: String) {
+        val index = trees.liveIndex(gameId)
+        if (index >= 0) {
+            val tree = trees.list[index]
+            val end = tree.end
+            if (end.move == move) tree.delete(end)
+        }
+        notice = "Move not sent: $message"
+        changed()
+    }
 
     /** Sends the waiting move to Lichess. */
     fun confirmMove() {

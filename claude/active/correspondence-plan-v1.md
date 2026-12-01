@@ -184,6 +184,18 @@ step 7.
   replaces both with the offer, Accept and Decline. Moving declines.
 - Manual check in the app against a real correspondence game.
 
+Status (2026-12-01): written, tests not run yet. Files:
+`C/lichess/Correspondence.kt` (`watch`: one game stream, reconnecting;
+`move`, `resign`, `draw`), `C/ui/AnalysisState.kt` (`applyLive`: the
+stream's moves are the truth, the tree extended or rebuilt from the
+game's start; `moveRefused`; draw offers; `onResign`, `onDraw`),
+`C/ui/AnalysisScreen.kt` (`LivePlay`: one row where the engine lines
+are; the engine area is now at least two lines high, so the board keeps
+its size whichever tree is on it), `D/Main.kt` (wiring; the stream
+follows the board's live tree), `T/ui/LiveGameTest.kt`. Moves are
+confirmed first (step 5, added on the developer's request). The manual
+check needs the Ongoing tab (step 7) to open a game.
+
 ## Step 7: the Ongoing tab
 
 - C `AnalysisTab`: Ongoing after All Games.

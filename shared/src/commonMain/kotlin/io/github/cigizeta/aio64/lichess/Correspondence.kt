@@ -68,6 +68,7 @@ class Correspondence(
     /** Starts, or restarts after the token changed: stops whatever ran,
      * clears the state, and starts again if there is a token. */
     fun restart() {
+        val following = watched
         stop()
         games = emptyList()
         challenges = ChallengeLists(emptyList(), emptyList())
@@ -80,6 +81,7 @@ class Correspondence(
             scope.launch { poll() },
         )
         refresh()
+        watch(following)
     }
 
     fun stop() {
@@ -88,6 +90,64 @@ class Correspondence(
         // The event stream blocks in a read: closing it ends the read.
         events?.close()
         events = null
+        watch(null)
+    }
+
+    // --- The one game stream: the live game on the board ---
+
+    /** Called with every update of the watched game, on the UI thread. */
+    var onGameUpdate: (gameId: String, update: GameUpdate) -> Unit = { _, _ -> }
+
+    private var watched: String? = null
+    private var gameJob: Job? = null
+
+    @kotlin.concurrent.Volatile private var gameStream: LineStream? = null
+
+    /**
+     * Follows game [gameId] (null: none): at most one game stream is open,
+     * the live game on the board. A stream starts with the game's full
+     * state, so a game selected again is always current. When the game is
+     * over, a read follows, which moves it to the finished games.
+     */
+    fun watch(gameId: String?) {
+        if (gameId == watched) return
+        gameJob?.cancel()
+        gameStream?.close()
+        gameStream = null
+        watched = gameId
+        if (gameId == null || owner() == null) return
+        gameJob = scope.launch {
+            var backoff = 5_000L
+            while (watched == gameId) {
+                try {
+                    val stream = withContext(io) { api.gameStream(gameId) }
+                    gameStream = stream
+                    backoff = 5_000L
+                    while (true) {
+                        val line = withContext(io) { stream.next() } ?: break
+                        val update = LichessPlay.gameUpdate(line) ?: continue
+                        onGameUpdate(gameId, update)
+                        val state = when (update) {
+                            is GameUpdate.Full -> update.game.state
+                            is GameUpdate.State -> update.state
+                        }
+                        if (state.isOver) {
+                            refresh()
+                            return@launch
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: LichessException) {
+                    backoff = e.retryAfterMillis ?: backoff
+                } finally {
+                    gameStream?.close()
+                    gameStream = null
+                }
+                delay(backoff)
+                backoff = (backoff * 2).coerceAtMost(5 * 60_000L)
+            }
+        }
     }
 
     /** Asks for a read of everything; several asks before it runs make one. */
@@ -208,6 +268,13 @@ class Correspondence(
     suspend fun postSeek(request: GameRequest): String? = act { api.postSeek(request) }
 
     suspend fun challenge(username: String, request: GameRequest): String? = act { api.createChallenge(username, request) }
+
+    suspend fun move(gameId: String, uci: String): String? = act { api.move(gameId, uci) }
+
+    suspend fun resign(gameId: String): String? = act { api.resign(gameId) }
+
+    /** Offers or accepts a draw ([accept] true), or declines one. */
+    suspend fun draw(gameId: String, accept: Boolean): String? = act { api.draw(gameId, accept) }
 
     companion object {
         /** Your turn first, then the least time left, unlimited games (no

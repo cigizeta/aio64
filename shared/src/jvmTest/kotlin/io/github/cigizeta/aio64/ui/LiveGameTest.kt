@@ -8,6 +8,9 @@ import io.github.cigizeta.aio64.chess.START_FEN
 import io.github.cigizeta.aio64.chess.Trees
 import io.github.cigizeta.aio64.engine.InfoLine
 import io.github.cigizeta.aio64.games.GameRecord
+import io.github.cigizeta.aio64.lichess.GameFull
+import io.github.cigizeta.aio64.lichess.GameState
+import io.github.cigizeta.aio64.lichess.GameUpdate
 import io.github.cigizeta.aio64.lichess.OngoingGame
 import io.github.cigizeta.aio64.lichess.Player
 import io.github.cigizeta.aio64.settings.Site
@@ -159,6 +162,51 @@ class LiveGameTest {
         assertEquals(START_FEN, state.tree.root.position.fen)
         assertEquals(2, state.tree.end.ply)
         assertTrue(state.tree.flipped)
+    }
+
+    private fun gameState(moves: List<String>, wdraw: Boolean = false, bdraw: Boolean = false) = GameState(
+        moves = moves, whiteMillis = 1000, blackMillis = 1000, status = "started", winner = null,
+        whiteOffersDraw = wdraw, blackOffersDraw = bdraw,
+    )
+
+    @Test
+    fun theStreamBringsTheMovesAndTheDrawOffers() {
+        val afterE4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"
+        val state = AnalysisState(Trees(GameTree()))
+        // Opened from the listed position: the moves are not known yet.
+        state.openLive(ongoing(color = Color.WHITE, fen = afterE4), me = "Me")
+
+        val full = GameFull(
+            gameId = "g1", white = Player("Me", 1800), black = Player("Bob", 1910), rated = true,
+            initialFen = null, state = gameState(listOf("e2e4", "e7e5")),
+        )
+        state.applyLive("g1", GameUpdate.Full(full))
+        assertEquals(START_FEN, state.tree.root.position.fen, "rebuilt from the game's start")
+        assertEquals(listOf("e2e4", "e7e5"), state.tree.end.path().map { it.move!!.uci })
+        assertTrue(state.tree.current === state.tree.end)
+        assertTrue(state.isLive)
+        assertEquals("1910", state.tree.headers["BlackElo"])
+        assertTrue(state.canMoveHere())
+
+        // The opponent offers a draw; then plays on instead.
+        state.applyLive("g1", GameUpdate.State(gameState(listOf("e2e4", "e7e5"), bdraw = true)))
+        assertTrue(state.opponentOffersDraw())
+        assertFalse(state.iOfferDraw())
+        state.applyLive("g1", GameUpdate.State(gameState(listOf("e2e4", "e7e5", "g1f3", "b8c6"))))
+        assertFalse(state.opponentOffersDraw())
+        assertEquals(4, state.tree.end.ply)
+    }
+
+    @Test
+    fun aMoveLichessRefusesLeavesTheBoard() {
+        val state = AnalysisState(Trees(GameTree()))
+        state.openLive(ongoing(), me = "Me")
+        val e4 = move(state, "e2e4")
+        state.play(e4)
+        state.confirmMove()
+        state.moveRefused("g1", e4, "not your turn")
+        assertEquals(0, state.tree.end.ply)
+        assertEquals("Move not sent: not your turn", state.notice)
     }
 
     @Test

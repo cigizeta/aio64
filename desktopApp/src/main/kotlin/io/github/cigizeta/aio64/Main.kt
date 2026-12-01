@@ -123,11 +123,12 @@ fun main() {
     // Lichess correspondence games: alive as long as the app, restarted when
     // the token changes. Its state is Compose state, so it runs on the UI
     // thread; its blocking calls go to the IO threads.
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     val correspondence = Correspondence(
         api = HttpLichessApi(token = { lichessToken }),
         store = localGames,
         owner = { lichessAccount(currentSettings.lichessTokenOwner) },
-        scope = CoroutineScope(SupervisorJob() + Dispatchers.Main),
+        scope = appScope,
         io = Dispatchers.IO,
         // A finished game is now in All Games, and its open live tree, if
         // any, becomes an ordinary played game with analysis enabled.
@@ -137,6 +138,22 @@ fun main() {
         },
     )
     correspondence.restart()
+
+    // Playing: the board's confirmed moves, resign and draws go to Lichess;
+    // a refused move leaves the board. The game stream's updates reach the
+    // board's live tree.
+    correspondence.onGameUpdate = state::applyLive
+    state.onLiveMove = { live, move ->
+        appScope.launch {
+            correspondence.move(live.gameId, move.uci)?.let { state.moveRefused(live.gameId, move, it) }
+        }
+    }
+    state.onResign = { gameId ->
+        appScope.launch { correspondence.resign(gameId)?.let { state.notice = "Resign failed: $it" } }
+    }
+    state.onDraw = { gameId, accept ->
+        appScope.launch { correspondence.draw(gameId, accept)?.let { state.notice = "Draw failed: $it" } }
+    }
 
     application {
         val windowState = rememberWindowState(
@@ -154,6 +171,13 @@ fun main() {
         }
 
         fun snapshot() = state.trees.toSession(windowState.toSaved())
+
+        // One game stream at most: the live game on the board, followed from
+        // when it is selected until another tree is.
+        LaunchedEffect(Unit) {
+            snapshotFlow { state.revision; state.tree.live?.gameId }
+                .collect { correspondence.watch(it) }
+        }
 
         // Saved one second after the last change (trees or window), and on exit.
         LaunchedEffect(Unit) {
