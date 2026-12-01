@@ -18,8 +18,13 @@ class Trees(initial: GameTree = GameTree()) {
         data object Full : OpenResult
     }
 
-    /** Opens [tree] as the current one, unless its played game is already
-     * open (that one becomes current) or [MAX] trees are open. */
+    /**
+     * Opens [tree] as the current one, unless its played game is already
+     * open (that one becomes current) or [MAX] trees are open. A live game
+     * is never counted and is at most one (developer, 2026-12-01): it
+     * takes the place of the live game already open, if any. Nothing is
+     * lost: a live tree holds only what Lichess has.
+     */
     fun open(tree: GameTree): OpenResult {
         tree.ref?.let { ref ->
             val existing = _list.indexOfFirst { it.ref == ref }
@@ -28,7 +33,16 @@ class Trees(initial: GameTree = GameTree()) {
                 return OpenResult.AlreadyOpen(existing)
             }
         }
-        if (_list.size >= MAX) return OpenResult.Full
+        if (tree.isLive) {
+            val live = _list.indexOfFirst { it.isLive }
+            if (live >= 0) {
+                _list[live] = tree
+                currentIndex = live
+                return OpenResult.Opened(live)
+            }
+        } else if (_list.count { !it.isLive } >= MAX) {
+            return OpenResult.Full
+        }
         _list += tree
         currentIndex = _list.lastIndex
         return OpenResult.Opened(currentIndex)
@@ -87,8 +101,11 @@ class Trees(initial: GameTree = GameTree()) {
     fun label(index: Int): String {
         val tree = _list[index]
         tree.live?.let { live ->
-            val opponent = tree.headers[if (live.myColor == Color.WHITE) "Black" else "White"] ?: "?"
-            return "Lichess: vs $opponent"
+            val black = live.myColor == Color.WHITE
+            val opponent = tree.headers[if (black) "Black" else "White"] ?: "?"
+            // The rating too, as every played game's name has it.
+            val elo = tree.headers[if (black) "BlackElo" else "WhiteElo"]?.takeIf { it.isNotBlank() && it != "?" }
+            return "Lichess: vs $opponent" + (elo?.let { " ($it)" } ?: "")
         }
         if (tree.isPlayedGame) return players(tree)
         val prefix = numberedPrefix(tree) ?: return "PGN: ${players(tree)}"
@@ -106,6 +123,19 @@ class Trees(initial: GameTree = GameTree()) {
         compareBy<Int> { group(_list[it]) }
             .thenByDescending { if (_list[it].isPlayedGame && !_list[it].isLive) endedAt(_list[it]) else "" },
     )
+
+    /**
+     * The menu's section of tree [index], split by a rule from the next:
+     * 0 the live game, 1 analyses (Analysis, PGN, FEN), 2 finished games.
+     */
+    fun menuSection(index: Int): Int {
+        val tree = _list[index]
+        return when {
+            tree.isLive -> 0
+            tree.isPlayedGame -> 2
+            else -> 1
+        }
+    }
 
     private fun group(tree: GameTree): Int = when {
         tree.isLive -> 0
@@ -144,9 +174,10 @@ class Trees(initial: GameTree = GameTree()) {
     }
 
     companion object {
-        /** Trees restored from a saved session (1 to [MAX] of them). */
+        /** Trees restored from a saved session (1 to [MAX] of them, plus
+         * one live game; one more when a live game ended meanwhile). */
         fun of(trees: List<GameTree>, current: Int): Trees {
-            require(trees.isNotEmpty() && trees.size <= MAX)
+            require(trees.isNotEmpty() && trees.size <= MAX + 1)
             val result = Trees(trees.first())
             result._list.addAll(trees.drop(1))
             result.currentIndex = current.coerceIn(0, trees.lastIndex)
@@ -154,6 +185,9 @@ class Trees(initial: GameTree = GameTree()) {
         }
 
         const val MAX = 10
-        const val FULL_MESSAGE = "10 trees open: close one to open another."
+        // The user's word is "board" (developer, 2026-12-01), never "tree";
+        // the limit says what counts.
+        const val FULL_MESSAGE =
+            "You can have at most 10 boards open; the ongoing Lichess game does not count. Close one to open another."
     }
 }

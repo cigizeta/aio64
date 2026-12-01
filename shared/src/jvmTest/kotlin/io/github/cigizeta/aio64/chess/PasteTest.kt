@@ -145,6 +145,8 @@ class PasteTest {
             ),
             trees.menuOrder().map { trees.label(it) },
         )
+        // Three sections, split by rules: the live game, analyses, finished games.
+        assertEquals(listOf(0, 1, 1, 1, 1, 2, 2, 2, 2), trees.menuOrder().map { trees.menuSection(it) })
     }
 
     @Test

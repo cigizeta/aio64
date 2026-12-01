@@ -83,6 +83,19 @@ class SessionTest {
     }
 
     @Test
+    fun anOlderSessionWithSeveralLiveGamesKeepsOne() {
+        fun live(id: String) = GameTree.fromUci(null, emptyList(), emptyMap(), GameRef("lichess", id), LiveGame(id, Color.WHITE))!!
+        val session = Session(
+            Trees.of(listOf(GameTree(), live("a"), live("b")), current = 2).toSession(null).trees,
+            currentTree = 2,
+        )
+        val restored = assertNotNull(session.restoreTrees())
+        // The current one stays; the other goes.
+        assertEquals(listOf("b"), restored.list.mapNotNull { it.live?.gameId })
+        assertEquals("b", restored.current.live?.gameId)
+    }
+
+    @Test
     fun withoutATokenLiveGamesAreDropped() {
         val analysis = GameTree()
         val live = GameTree.fromUci(null, listOf("e2e4"), emptyMap(), GameRef("lichess", "live1"), LiveGame("live1", Color.WHITE))!!

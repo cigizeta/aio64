@@ -79,7 +79,11 @@ private fun GameTree.toSaved(realMoves: (GameTree) -> Int?): SavedTree {
  * and are dropped otherwise: their state could not be checked.
  */
 fun Session.restoreTrees(liveAllowed: Boolean = true): Trees? {
-    val kept = trees.indices.filter { liveAllowed || trees[it].liveId == null }
+    // At most one live game: the current tree if live, else the first.
+    // (Older sessions could hold several.)
+    val liveKept = trees.getOrNull(currentTree)?.liveId?.let { currentTree }
+        ?: trees.indexOfFirst { it.liveId != null }
+    val kept = trees.indices.filter { trees[it].liveId == null || (liveAllowed && it == liveKept) }
     val restored = kept.map { trees[it] }.mapNotNull { saved ->
         val ref = if (saved.refSite != null && saved.refId != null) GameRef(saved.refSite, saved.refId) else null
         val tree = try {
@@ -99,7 +103,7 @@ fun Session.restoreTrees(liveAllowed: Boolean = true): Trees? {
             tree.last()
         }
         tree
-    }.take(Trees.MAX)
+    }.take(Trees.MAX + 1)
     if (restored.isEmpty()) return null
     // The current tree's place among the kept ones; a dropped current tree
     // gives way to the nearest kept one before it.

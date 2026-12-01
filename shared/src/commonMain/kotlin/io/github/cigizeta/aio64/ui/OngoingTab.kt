@@ -82,12 +82,16 @@ fun OngoingTab(state: AnalysisState, modifier: Modifier) {
     val seeks = service.seeks.orEmpty()
     Column(modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            // "34 ongoing games", then games on your turn in a circle, only
+            // when there are any.
             val myTurn = games.count { it.isMyTurn }
-            Text(
-                "${games.size} games, $myTurn your turn",
-                Modifier.weight(1f),
-                style = MaterialTheme.typography.titleSmall,
-            )
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (games.size == 1) "1 ongoing game" else "${games.size} ongoing games",
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                if (myTurn > 0) CircledCount(myTurn, Modifier.padding(start = 8.dp))
+            }
             OutlinedButton(onClick = { seekDialog = true }) { Text("New seek") }
         }
         service.problem?.let { Text(it, style = small, color = MaterialTheme.colorScheme.error) }

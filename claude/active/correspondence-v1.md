@@ -51,6 +51,11 @@ correspondence-plan-v1.md. Requirements: R6 in mentes-desiderata.md
 - **Rows:** the two-line game rows of All Games (game-rows-v1.md). The
   result square becomes a "your turn" marker, and each row shows the
   time left on your clock. Games where it is your turn come first.
+- **Header (developer, 2026-12-01):** "34 ongoing games", then the
+  number of games on your turn in a filled circle, only when above 0;
+  only there (not on the tab's label). The tree menu's circled tree
+  count is gone (ambiguous next to a live game; the limit is said when
+  reached).
 - **Time left (developer, 2026-12-01):** in words, never seconds, always
   rounded down (to be judged by use): from 36 hours, days and hours
   ("2 days 4 hours"); from 90 minutes, hours and minutes; below that,

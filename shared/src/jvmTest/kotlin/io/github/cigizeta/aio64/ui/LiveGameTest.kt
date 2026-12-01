@@ -42,7 +42,7 @@ class LiveGameTest {
         val state = AnalysisState(Trees(GameTree()))
         state.openLive(ongoing(), me = "Me")
         assertTrue(state.isLive)
-        assertEquals("Lichess: vs Bob", state.trees.label(state.trees.currentIndex))
+        assertEquals("Lichess: vs Bob (1900)", state.trees.label(state.trees.currentIndex))
 
         // Engine lines known for the same position (from an analysis) stay hidden.
         state.onEngineLines(START_FEN, listOf(InfoLine(multipv = 1, depth = 30, cp = 20, mate = null, pv = listOf("e2e4"))))
@@ -113,6 +113,26 @@ class LiveGameTest {
         assertNull(state.pendingMove)
         assertEquals(0, state.trees.list[1].end.ply)
         assertTrue(sent.isEmpty())
+    }
+
+    @Test
+    fun atMostOneLiveGameAndNotCounted() {
+        val state = AnalysisState(Trees(GameTree()))
+        state.openLive(ongoing("g1"), me = "Me")
+        state.selectTree(0)
+        // Another game takes the live game's place, and becomes current.
+        state.openLive(ongoing("g2").copy(opponent = Player("Carl", 1800)), me = "Me")
+        assertEquals(2, state.trees.list.size)
+        assertEquals(1, state.trees.currentIndex)
+        assertEquals("g2", state.tree.live?.gameId)
+        assertEquals(-1, state.trees.liveIndex("g1"))
+
+        // Ten analyses besides the live game: the limit ignores it.
+        repeat(9) { state.open(GameTree()) }
+        assertEquals(11, state.trees.list.size)
+        assertEquals(10, state.trees.list.count { !it.isLive })
+        state.open(GameTree())
+        assertEquals(Trees.FULL_MESSAGE, state.notice)
     }
 
     @Test

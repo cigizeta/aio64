@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -114,8 +115,16 @@ private fun engineHeight(lines: Int) = ENGINE_LINE * lines.coerceAtLeast(3) + 1.
 /** Buttons in the live game's row: as compact as the controls row's. */
 private val LIVE_BUTTON = Modifier.height(32.dp)
 
+/** A player strip above or below the board, on every tree. */
+private val STRIP = 26.dp
+/** Between a strip and the board. */
+private val STRIP_GAP = 8.dp
+/** Extra room under the bottom strip (a spacer, plus the column's gap). */
+private val AFTER_STRIP = 2.dp
+
 /** Height taken on the left by everything except the board. */
-private fun leftReserved(lines: Int) = PADDING * 2 + ROW_HEIGHT * 2 + engineHeight(lines) + GAP * 3
+private fun leftReserved(lines: Int) =
+    PADDING * 2 + ROW_HEIGHT * 2 + (STRIP + STRIP_GAP) * 2 + AFTER_STRIP + engineHeight(lines) + GAP * 4
 private val RIGHT_MIN = 320.dp
 private val COMPACT = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
 /** Room on the right for a scroll bar. */
@@ -179,6 +188,11 @@ private fun BoardColumn(state: AnalysisState, boardSize: Dp, modifier: Modifier)
     val node = tree.current
     Column(modifier.padding(PADDING), verticalArrangement = Arrangement.spacedBy(GAP)) {
         TreeRow(state, Modifier.fillMaxWidth().height(ROW_HEIGHT))
+        // The board between its two player strips, each set off from the
+        // board by a small gap, as in Lichess's mobile app. Top: the side
+        // playing down the board.
+        Column(verticalArrangement = Arrangement.spacedBy(STRIP_GAP)) {
+        PlayerStrip(state, white = tree.flipped, Modifier.width(boardSize).height(STRIP))
         Board(
             position = node.position,
             flipped = tree.flipped,
@@ -192,6 +206,11 @@ private fun BoardColumn(state: AnalysisState, boardSize: Dp, modifier: Modifier)
             // Blue only where moves are real: a live game in play mode.
             colors = if (state.inPlayMode) BoardColors.Play else BoardColors.Analysis,
         )
+        PlayerStrip(state, white = !tree.flipped, Modifier.width(boardSize).height(STRIP))
+        }
+        // A little more room after the bottom strip, so it is not crowded
+        // by the line below.
+        Spacer(Modifier.height(AFTER_STRIP))
         EngineLines(state, Modifier.fillMaxWidth().height(engineHeight(state.engineLines)))
         Controls(state, Modifier.fillMaxWidth().height(ROW_HEIGHT))
     }
@@ -393,11 +412,27 @@ private fun TreeRow(state: AnalysisState, modifier: Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) {
             TextButton(onClick = { expanded = true }, contentPadding = COMPACT) {
-                Text("${trees.label(trees.currentIndex)}  ▾", maxLines = 1)
-                CircledCount(trees.list.size, Modifier.padding(start = 8.dp))
+                // No tree count here (developer: it was ambiguous next to a
+                // live game); reaching the limit is said when it happens.
+                // A long name ends in "…" (cut at a word, it left a dangling
+                // comma); the ▾ stays visible.
+                Text(
+                    trees.label(trees.currentIndex),
+                    Modifier.weight(1f, fill = false),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    softWrap = false,
+                )
+                Text("  ▾", maxLines = 1)
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                trees.menuOrder().forEach { i ->
+                val order = trees.menuOrder()
+                order.forEachIndexed { at, i ->
+                    // A rule between sections: the live game, analyses,
+                    // finished games (developer, 2026-12-01).
+                    if (at > 0 && trees.menuSection(order[at - 1]) != trees.menuSection(i)) {
+                        HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                    }
                     DropdownMenuItem(
                         text = {
                             Text(
@@ -421,7 +456,7 @@ private fun TreeRow(state: AnalysisState, modifier: Modifier) {
         if (confirmClose) {
             AlertDialog(
                 onDismissRequest = { confirmClose = false },
-                title = { Text("Close this tree?") },
+                title = { Text("Close this board?") },
                 text = {
                     // Numbers run without gaps, so later trees of the same
                     // kind are renamed; said here, or the renamed tree on
@@ -791,10 +826,10 @@ private fun GearIcon() {
     }
 }
 
-/** How many trees are open, as a number in a filled circle (a badge),
- * drawn rather than a Unicode circled digit, which depends on the font. */
+/** A number in a filled circle (a badge), drawn rather than a Unicode
+ * circled digit, which depends on the font. Ongoing's games on your turn. */
 @Composable
-private fun CircledCount(count: Int, modifier: Modifier = Modifier) {
+internal fun CircledCount(count: Int, modifier: Modifier = Modifier) {
     Box(
         modifier
             .size(20.dp)
