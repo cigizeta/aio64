@@ -1,0 +1,51 @@
+package io.github.cigizeta.aio64
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+
+// Tap only on the phone, as Platform.kt says.
+actual val supportsDrag: Boolean = false
+
+actual val cpuCores: Int = Runtime.getRuntime().availableProcessors()
+
+// The desktop defaults until Android has an engine of its own.
+actual fun defaultEngineOptions(): io.github.cigizeta.aio64.settings.EngineOptions =
+    io.github.cigizeta.aio64.settings.EngineOptions.desktopDefaults(cpuCores)
+
+// The same java.time code as on the desktop (available on every supported API level).
+actual fun todayUtcMillis(): Long = java.time.LocalDate.now().toEpochDay() * 86_400_000L
+
+actual fun localDate(epochMillis: Long): String =
+    java.time.Instant.ofEpochMilli(epochMillis).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString()
+
+actual fun localDayOf(epochMillis: Long): Long =
+    java.time.Instant.ofEpochMilli(epochMillis).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toEpochDay() * 86_400_000L
+
+actual fun localDayStart(utcDay: Long): Long =
+    java.time.LocalDate.ofEpochDay(Math.floorDiv(utcDay, 86_400_000L))
+        .atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+// British English: the week starts on Monday, as on the desktop.
+actual fun pickerLocale(): androidx.compose.material3.CalendarLocale = java.util.Locale.UK
+
+actual val appVersion: String
+    get() = AndroidPlatform.versionName
+
+actual fun copyToClipboard(text: String) {
+    val clipboard = AndroidPlatform.context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    clipboard.setPrimaryClip(ClipData.newPlainText("Aio64", text))
+}
+
+// Android shows no scroll bars.
+@Composable
+actual fun VerticalScrollbarFor(state: ScrollState, modifier: Modifier) {
+}
+
+@Composable
+actual fun VerticalScrollbarFor(state: LazyListState, modifier: Modifier) {
+}

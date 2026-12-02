@@ -95,6 +95,10 @@ the Gradle version the project is tested with.
 - Run the desktop app: `./gradlew :desktopApp:run`
 - Run the tests: `./gradlew :shared:jvmTest`
 - Package for the current OS: `./gradlew :desktopApp:packageDistributionForCurrentOS`
+- Start the Android emulator: `./gradlew emulator` (`aio64.avd` in
+  `local.properties` picks it, `-Pavd=<name>` overrides)
+- Run on Android: `./gradlew androidRun` (the phone if connected, else
+  the emulator)
 
 The JDK is never the one installed on the machine. The Gradle daemon runs on
 the JDK pinned in `gradle/gradle-daemon-jvm.properties` (25), the build

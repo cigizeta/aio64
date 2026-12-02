@@ -1,6 +1,8 @@
 package io.github.cigizeta.aio64
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -17,7 +19,12 @@ import io.github.cigizeta.aio64.ui.AnalysisState
 fun App(state: AnalysisState, settings: @Composable () -> Unit) {
     MaterialTheme {
         Surface(modifier = Modifier.fillMaxSize()) {
-            if (state.settingsOpen) settings() else AnalysisScreen(state)
+            // Android draws apps edge to edge, under the status and
+            // navigation bars: the content keeps clear of them, while the
+            // surface's color fills behind. No insets on the desktop.
+            Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+                if (state.settingsOpen) settings() else AnalysisScreen(state)
+            }
         }
     }
 }

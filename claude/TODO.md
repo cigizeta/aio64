@@ -1,13 +1,14 @@
 # TODO
 
-**Resume here (2026-12-01): the Windows milestone is complete** and
-squash-merged into `main` from `corrado`. Work continues on the branch
-`dante`. **Next: Android**, the last milestone (R18), starting with its
-design (nothing discussed yet; begin by reading mentes-desiderata.md,
-R18, and drop-android-v1.md): restore the module (drop-android-v1.md), phone
-plumbing (data folder, token storage, Stockfish for ARM, the pending
-Android icon check in rename-to-aio64-v1.md), then phone layouts.
-Design first, one question at a time, then a plan in `active/`.
+**Resume here (2026-12-02): Android restore implemented, not yet built**
+(android-restore-v1.md), on the branch `dante`. Desktop extras done
+first: score badges (eval-badge-v1.md) and the evaluation bar
+(eval-bar-v1.md). **Next:** build and run `./gradlew androidRun`; then
+the portrait layout (portrait-layout-v1.md, design agreed: Engine tab,
+five-button bar, horizontal eval bar); then Stockfish on Android (ARM
+binary as libstockfish.so, a fake engine on the emulators, which cannot
+run Stockfish); then phone plumbing (data folder, token storage, the
+pending Android icon check in rename-to-aio64-v1.md).
 Still open on Windows, not blocking: the Explorer during live games
 (below), game review (postponed), keyboard use, a Board section in
 Settings.

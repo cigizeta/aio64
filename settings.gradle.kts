@@ -24,5 +24,6 @@ dependencyResolutionManagement {
 
 include(":shared")
 include(":desktopApp")
+include(":androidApp")
 include(":iconGen")
 include(":bookGen")
