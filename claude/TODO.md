@@ -1,19 +1,33 @@
 # TODO
 
-**Resume here (2026-12-02): Android restore implemented, not yet built**
-(android-restore-v1.md), on the branch `dante`. Desktop extras done
-first: score badges (eval-badge-v1.md) and the evaluation bar
-(eval-bar-v1.md). Android restored and running on the phone. **Now: the
-portrait layout** (portrait-layout-v1.md, first version in place and
-being refined on the phone). **Order settled** (developer): portrait
-first, then landscape on Android, and Windows follows for free: one
-landscape layout shared by Windows and Android, differences by size
-not platform. Stockfish runs on the phone (android-stockfish-v1.md;
-emulators have no engine, by decision). Next candidate: persistence on
-Android (boards are lost when Android closes the app). Then Stockfish on Android (ARM
-binary as libstockfish.so, a fake engine on the emulators, which cannot
-run Stockfish); then phone plumbing (data folder, token storage, the
-pending Android icon check in rename-to-aio64-v1.md).
+**Resume here (2026-12-02 evening), branch `dante`, all committed and
+pushed.**
+
+Done today: score badges (eval-badge-v1.md) and the evaluation bar
+(eval-bar-v1.md) on the desktop; Android restored (android-restore-v1.md:
+`./gradlew androidRun` installs on the phone if connected, else starts
+the emulator; `./gradlew emulator`); Stockfish on the phone
+(android-stockfish-v1.md, done: the official ARM binary as
+libstockfish.so; the emulators have no engine, by decision); the portrait
+layout's first version (portrait-layout-v1.md, still active).
+
+**Order settled** (developer): portrait first, then landscape on Android,
+and Windows follows for free: one landscape layout shared by Windows and
+Android, differences by size not platform (portrait-layout-v1.md, "Order
+of work").
+
+**Next: persistence on Android.** Today Android loses every board when it
+closes the app. The desktop saves the session (SessionStore, DataDir) and
+restores it at startup; find Android's equivalent (the app's files
+folder), then a plan in `active/`. Afterwards: settings on Android, games
+database, Lichess (network, token storage), the pending Android icon
+check (rename-to-aio64-v1.md), Copying.txt in the APK
+(android-stockfish-v1.md).
+
+Working with the phone: screenshots with
+`adb exec-out screencap -p > tmp/portrait.png` (`tmp/` is gitignored), then
+ask Claude to read the file. The debug-build "16 KB alignment" dialog on
+install is a known warning (android-stockfish-v1.md).
 Still open on Windows, not blocking: the Explorer during live games
 (below), game review (postponed), keyboard use, a Board section in
 Settings.
