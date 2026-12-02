@@ -9,6 +9,8 @@ import androidx.compose.ui.Modifier
 
 actual val supportsDrag: Boolean = true
 
+actual val portraitLayouts: Boolean = false
+
 actual val cpuCores: Int = Runtime.getRuntime().availableProcessors()
 
 actual fun defaultEngineOptions(): io.github.cigizeta.aio64.settings.EngineOptions =

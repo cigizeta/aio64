@@ -759,6 +759,22 @@ class AnalysisState(val trees: Trees = Trees()) {
         changed()
     }
 
+    /** Whether the variation through the board's move can be raised: never
+     * in a live game (no editing), never over a played game's own moves. */
+    fun canRaiseHere(): Boolean {
+        revision
+        if (tree.live != null) return false
+        return tree.canRaise(tree.current)
+    }
+
+    /** Raises the variation through the board's move one place; the board
+     * stays on its move. */
+    fun raiseHere() {
+        if (!canRaiseHere()) return
+        tree.raise(tree.current)
+        changed()
+    }
+
     private fun changed() {
         selected = null
         promotionChoices = emptyList()

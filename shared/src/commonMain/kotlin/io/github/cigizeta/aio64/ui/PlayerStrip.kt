@@ -4,7 +4,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
@@ -20,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -83,6 +87,74 @@ internal fun PlayerStrip(state: AnalysisState, white: Boolean, modifier: Modifie
         if (live != null) {
             Box(Modifier.width(CLOCK_WIDTH), contentAlignment = Alignment.CenterStart) {
                 LiveClock(state, color, running = toMove)
+            }
+        }
+    }
+}
+
+/**
+ * Both players on one line, "White (rating) – Black (rating)", for the
+ * portrait Moves tab, where there are no strips. Only when the game names
+ * someone (analyses show nothing); no turn dot (developer). A known
+ * player's name opens the profile popup; a long line wraps.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun PlayersLine(state: AnalysisState, modifier: Modifier) {
+    state.revision
+    val tree = state.tree
+    val h = tree.headers
+    fun known(key: String) = h[key]?.takeIf { it.isNotBlank() && it != "?" }
+    if (known("White") == null && known("Black") == null) return
+    val site = tree.ref?.site?.let { key -> Site.entries.firstOrNull { it.key == key } }
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+
+    @Composable
+    fun Player(white: Boolean) {
+        val side = if (white) "White" else "Black"
+        val name = known(side)
+        if (name == null) {
+            Text(side, color = muted)
+        } else {
+            val rating = known("${side}Elo")
+            Text(
+                titledName(h["${side}Title"], name, rating?.let { " ($it)" } ?: ""),
+                if (site != null) Modifier.clickable { state.showProfile(site, name) } else Modifier,
+            )
+        }
+    }
+
+    FlowRow(modifier, verticalArrangement = Arrangement.Center) {
+        Player(white = true)
+        Text(" – ", color = muted)
+        Player(white = false)
+    }
+}
+
+/**
+ * A live game's two clocks, one line each, for the portrait Play tab,
+ * where there are no strips: the player (or "White", "Black") on the left,
+ * the clock on the right; the running one in full color, as in the strips.
+ */
+@Composable
+internal fun LiveClocks(state: AnalysisState, modifier: Modifier) {
+    state.revision
+    val tree = state.tree
+    if (tree.live == null) return
+    val h = tree.headers
+    val toMove = tree.end.position.sideToMove
+    androidx.compose.foundation.layout.Column(modifier) {
+        listOf(Color.WHITE, Color.BLACK).forEach { color ->
+            val side = if (color == Color.WHITE) "White" else "Black"
+            val name = h[side]?.takeIf { it.isNotBlank() && it != "?" }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (name == null) AnnotatedString(side) else titledName(h["${side}Title"], name),
+                    Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                LiveClock(state, color, running = toMove == color)
             }
         }
     }

@@ -11,6 +11,8 @@ import androidx.compose.ui.Modifier
 // Tap only on the phone, as Platform.kt says.
 actual val supportsDrag: Boolean = false
 
+actual val portraitLayouts: Boolean = true
+
 actual val cpuCores: Int = Runtime.getRuntime().availableProcessors()
 
 // The desktop defaults until Android has an engine of its own.

@@ -3,6 +3,10 @@ package io.github.cigizeta.aio64
 /** Drag-and-drop move input: on desktop only; the phone is tap only. */
 expect val supportsDrag: Boolean
 
+/** Whether a window taller than wide gets the portrait layout: on Android
+ * only; the desktop always keeps its own layout. */
+expect val portraitLayouts: Boolean
+
 /** The CPU cores available, the upper bound of the engine's threads. */
 expect val cpuCores: Int
 

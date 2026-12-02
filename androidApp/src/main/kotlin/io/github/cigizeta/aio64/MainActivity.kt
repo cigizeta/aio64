@@ -1,6 +1,5 @@
 package io.github.cigizeta.aio64
 
-import android.content.pm.ActivityInfo
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -25,11 +24,6 @@ class MainActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
         AndroidPlatform.init(this)
-        // Phones stay in portrait; tablets (smallest side 600dp or more,
-        // Android's usual line) rotate freely.
-        if (resources.configuration.smallestScreenWidthDp < 600) {
-            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-        }
         val state = AppState.analysis
         setContent {
             App(state, settings = {

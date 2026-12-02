@@ -4,4 +4,5 @@
 build/
 local.properties
 /data/
+/tmp/
 .claude/settings.local.json

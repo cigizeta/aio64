@@ -10,6 +10,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -91,6 +92,7 @@ import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
+import androidx.compose.ui.window.DialogProperties
 import io.github.cigizeta.aio64.appVersion
 import io.github.cigizeta.aio64.chess.Color
 import io.github.cigizeta.aio64.chess.Status
@@ -181,6 +183,12 @@ fun AnalysisScreen(state: AnalysisState, modifier: Modifier = Modifier) {
         }
     }
 
+    ScreenDialogs(state)
+}
+
+/** The dialogs shown over either screen: promotion, a player's profile, a notice. */
+@Composable
+internal fun ScreenDialogs(state: AnalysisState) {
     if (state.promotionChoices.isNotEmpty()) PromotionDialog(state)
     ProfileHost(state)
     state.notice?.let { message ->
@@ -243,9 +251,10 @@ private fun BoardColumn(state: AnalysisState, boardSize: Dp, modifier: Modifier)
  * grey share, from the bottom, or from the top when the board is flipped.
  * No numbers. Without a result for this position it keeps its last value,
  * so it does not jump to the middle on every move; faded while paused.
+ * Portrait uses it too, beside its board.
  */
 @Composable
-private fun EvalBar(state: AnalysisState, modifier: Modifier) {
+internal fun EvalBar(state: AnalysisState, modifier: Modifier) {
     state.revision
     val position = state.tree.current.position
     val best = state.resultFor(position.fen)?.lines?.minByOrNull { it.multipv }
@@ -264,9 +273,10 @@ private fun EvalBar(state: AnalysisState, modifier: Modifier) {
 }
 
 /** The engine's lines (1 to 5, from Settings): White-side score and the
- * line in SAN. Game over or no engine: a one-line message instead. */
+ * line in SAN. Game over or no engine: a one-line message instead.
+ * [full] (portrait's Engine tab): longer lines, wrapped instead of cut. */
 @Composable
-private fun EngineLines(state: AnalysisState, modifier: Modifier) {
+internal fun EngineLines(state: AnalysisState, modifier: Modifier, full: Boolean = false) {
     state.revision
     val position = state.tree.current.position
     val small = MaterialTheme.typography.bodySmall
@@ -325,7 +335,10 @@ private fun EngineLines(state: AnalysisState, modifier: Modifier) {
         }
         result.lines.sortedBy { it.multipv }.take(state.engineLines).forEach { line ->
             // Vertical padding keeps the badges of adjacent lines apart.
-            Row(Modifier.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.padding(vertical = if (full) 4.dp else 2.dp),
+                verticalAlignment = if (full) Alignment.Top else Alignment.CenterVertically,
+            ) {
                 // Inverted colors: a light grey badge when White is at least
                 // equal (grey, not white, so it shows on a light theme), a
                 // black one otherwise; faded as a whole while paused.
@@ -347,10 +360,10 @@ private fun EngineLines(state: AnalysisState, modifier: Modifier) {
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    Uci.pvSan(position, line.pv, maxPlies = 12),
+                    Uci.pvSan(position, line.pv, maxPlies = if (full) 30 else 12),
                     Modifier.weight(1f),
                     style = small,
-                    maxLines = 1,
+                    maxLines = if (full) Int.MAX_VALUE else 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -471,8 +484,16 @@ private fun LivePlay(state: AnalysisState, small: TextStyle, muted: androidx.com
     }
 }
 
+/** The analysis selector, +, × and the app menu. [selectorOnly] (portrait):
+ * the selector alone, the rest being in the ☰ menu; there [onOpenList]
+ * opens the portrait's boards dialog instead of the dropdown. */
 @Composable
-private fun TreeRow(state: AnalysisState, modifier: Modifier) {
+internal fun TreeRow(
+    state: AnalysisState,
+    modifier: Modifier,
+    selectorOnly: Boolean = false,
+    onOpenList: (() -> Unit)? = null,
+) {
     // The trees are plain objects: reading revision is what redraws this
     // row when they change (label, count, close enabled).
     state.revision
@@ -480,19 +501,34 @@ private fun TreeRow(state: AnalysisState, modifier: Modifier) {
     var expanded by remember { mutableStateOf(false) }
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) {
-            TextButton(onClick = { expanded = true }, contentPadding = COMPACT) {
+            // Portrait: the whole strip is the button, the triangle at its
+            // right end.
+            TextButton(
+                onClick = { if (onOpenList != null) onOpenList() else expanded = true },
+                modifier = if (selectorOnly) Modifier.fillMaxWidth() else Modifier,
+                contentPadding = COMPACT,
+            ) {
                 // No tree count here (developer: it was ambiguous next to a
                 // live game); reaching the limit is said when it happens.
                 // A long name ends in "…" (cut at a word, it left a dangling
                 // comma); the ▾ stays visible.
                 Text(
                     trees.label(trees.currentIndex),
-                    Modifier.weight(1f, fill = false),
+                    Modifier.weight(1f, fill = selectorOnly),
+                    // Portrait: larger, as the bar's title.
+                    style = if (selectorOnly) MaterialTheme.typography.titleMedium else LocalTextStyle.current,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     softWrap = false,
                 )
-                Text("  ▾", maxLines = 1)
+                if (selectorOnly) {
+                    // Portrait: a drawn triangle, larger than the ▾
+                    // character, which strained the eye on the phone.
+                    DropTriangle()
+                    Spacer(Modifier.width(8.dp))
+                } else {
+                    Text("  ▾", maxLines = 1)
+                }
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 val order = trees.menuOrder()
@@ -517,45 +553,67 @@ private fun TreeRow(state: AnalysisState, modifier: Modifier) {
                 }
             }
         }
+        if (selectorOnly) return@Row
         TextButton(onClick = { state.open(GameTree()) }, contentPadding = COMPACT) { CrossIcon(rotated = false) }
         var confirmClose by remember { mutableStateOf(false) }
         TextButton(onClick = { confirmClose = true }, enabled = trees.canClose, contentPadding = COMPACT) {
             CrossIcon(rotated = true)
         }
-        if (confirmClose) {
-            AlertDialog(
-                onDismissRequest = { confirmClose = false },
-                title = { Text("Close this board?") },
-                text = {
-                    // Numbers run without gaps, so later trees of the same
-                    // kind are renamed; said here, or the renamed tree on
-                    // the board would look as if nothing was closed.
-                    val renames = trees.renamesOnClose(trees.currentIndex)
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        // A live game has no variations.
-                        Text(
-                            if (state.isLive) {
-                                "\"${trees.label(trees.currentIndex)}\" will be closed."
-                            } else {
-                                "\"${trees.label(trees.currentIndex)}\" and all its variations will be closed."
-                            },
-                        )
-                        if (renames.isNotEmpty()) {
-                            Text("Renamed: " + renames.joinToString(", ") { (now, then) -> "$now becomes $then" } + ".")
-                        }
-                    }
-                },
-                confirmButton = {
-                    TextButton(onClick = {
-                        confirmClose = false
-                        state.closeTree()
-                    }) { Text("Close") }
-                },
-                dismissButton = { TextButton(onClick = { confirmClose = false }) { Text("Cancel") } },
-            )
-        }
+        if (confirmClose) CloseBoardDialog(state, onClose = { confirmClose = false })
         AppMenu(state)
     }
+}
+
+/** A solid downward triangle, the selector's "opens a list" mark, in the
+ * button's color. */
+@Composable
+private fun DropTriangle() {
+    val color = LocalContentColor.current
+    Canvas(Modifier.size(width = 14.dp, height = 9.dp)) {
+        val path = androidx.compose.ui.graphics.Path().apply {
+            moveTo(0f, 0f)
+            lineTo(size.width, 0f)
+            lineTo(size.width / 2, size.height)
+            close()
+        }
+        drawPath(path, color)
+    }
+}
+
+/** Asks before closing the board's tree, naming the trees renamed by it. */
+@Composable
+internal fun CloseBoardDialog(state: AnalysisState, onClose: () -> Unit) {
+    val trees = state.trees
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Close this board?") },
+        text = {
+            // Numbers run without gaps, so later trees of the same
+            // kind are renamed; said here, or the renamed tree on
+            // the board would look as if nothing was closed.
+            val renames = trees.renamesOnClose(trees.currentIndex)
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                // A live game has no variations.
+                Text(
+                    if (state.isLive) {
+                        "\"${trees.label(trees.currentIndex)}\" will be closed."
+                    } else {
+                        "\"${trees.label(trees.currentIndex)}\" and all its variations will be closed."
+                    },
+                )
+                if (renames.isNotEmpty()) {
+                    Text("Renamed: " + renames.joinToString(", ") { (now, then) -> "$now becomes $then" } + ".")
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                onClose()
+                state.closeTree()
+            }) { Text("Close") }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } },
+    )
 }
 
 /** The app menu (⋮): Paste PGN or FEN, Find player, Settings, About. More items enter only once each is designed. */
@@ -612,7 +670,7 @@ private fun AppMenu(state: AnalysisState) {
 /** "Find player": a magnifying glass (a ring and a handle). Same size,
  * stroke and color as [GearIcon]. */
 @Composable
-private fun MagnifierIcon() {
+internal fun MagnifierIcon() {
     val color = LocalContentColor.current
     Canvas(Modifier.size(16.dp)) {
         val w = size.width
@@ -626,7 +684,7 @@ private fun MagnifierIcon() {
  * success the box closes and the new tree is current; otherwise the box
  * stays, with the reason under the text, which is kept for correcting. */
 @Composable
-private fun PasteDialog(onOpen: (String) -> String?, onClose: () -> Unit) {
+internal fun PasteDialog(onOpen: (String) -> String?, onClose: () -> Unit) {
     var text by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     val focus = remember { FocusRequester() }
@@ -674,7 +732,7 @@ private fun DotsIcon() {
 /** "Paste": a clipboard, an outlined board with a filled clip on top.
  * Same size, stroke and color as [GearIcon]. */
 @Composable
-private fun PasteIcon() {
+internal fun PasteIcon() {
     val color = LocalContentColor.current
     Canvas(Modifier.size(16.dp)) {
         val w = size.width
@@ -693,7 +751,7 @@ private fun PasteIcon() {
 /** "About": an "i" in a ring (a dot over a bar). Same size, stroke and
  * color as [GearIcon]. */
 @Composable
-private fun InfoIcon() {
+internal fun InfoIcon() {
     val color = LocalContentColor.current
     Canvas(Modifier.size(16.dp)) {
         val w = size.width
@@ -708,13 +766,16 @@ private fun InfoIcon() {
  * require (Stockfish's GPL with its exact source, the piece set's and the
  * opening names' licenses). Links open in the browser. */
 @Composable
-private fun AboutDialog(onClose: () -> Unit) {
+internal fun AboutDialog(onClose: () -> Unit, widthShare: Float? = null) {
     val link = SpanStyle(color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline)
     fun AnnotatedString.Builder.url(text: String, url: String = text) {
         withLink(LinkAnnotation.Url(url, TextLinkStyles(link))) { append(text) }
     }
     AlertDialog(
         onDismissRequest = onClose,
+        // Portrait: a share of the screen's width, as its ☰ dialog.
+        modifier = if (widthShare != null) Modifier.fillMaxWidth(widthShare) else Modifier,
+        properties = DialogProperties(usePlatformDefaultWidth = widthShare == null),
         title = { Text("Aio64 $appVersion") },
         text = {
             // One paragraph per subject, with clear gaps between them.
@@ -764,29 +825,7 @@ private fun Controls(state: AnalysisState, modifier: Modifier) {
             // Delete from here, after a confirmation naming what goes.
             var confirmDelete by remember { mutableStateOf(false) }
             TextButton(onClick = { confirmDelete = true }, enabled = state.canDeleteHere(), contentPadding = COMPACT) { TrashIcon() }
-            if (confirmDelete) {
-                val n = state.movesFromHere()
-                AlertDialog(
-                    onDismissRequest = { confirmDelete = false },
-                    title = { Text("Delete from ${moveLabel(node)}?") },
-                    text = {
-                        Text(
-                            if (n == 1) {
-                                "This move will be deleted."
-                            } else {
-                                "This move and everything after it will be deleted: $n moves, variations included."
-                            },
-                        )
-                    },
-                    confirmButton = {
-                        TextButton(onClick = {
-                            confirmDelete = false
-                            state.deleteFromHere()
-                        }) { Text("Delete") }
-                    },
-                    dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
-                )
-            }
+            if (confirmDelete) DeleteDialog(state, onClose = { confirmDelete = false })
             // Copies the board's FEN; a check mark stays until the board
             // shows another position (so it says "this position is copied").
             val fen = node.position.fen
@@ -803,10 +842,37 @@ private fun Controls(state: AnalysisState, modifier: Modifier) {
     }
 }
 
+/** Asks before deleting the board's move and everything after it. */
+@Composable
+internal fun DeleteDialog(state: AnalysisState, onClose: () -> Unit) {
+    val node = state.tree.current
+    val n = state.movesFromHere()
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Delete from ${moveLabel(node)}?") },
+        text = {
+            Text(
+                if (n == 1) {
+                    "This move will be deleted."
+                } else {
+                    "This move and everything after it will be deleted: $n moves, variations included."
+                },
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                onClose()
+                state.deleteFromHere()
+            }) { Text("Delete") }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } },
+    )
+}
+
 /** "Game review": a light bulb (a ring for the glass, two short bars for
  * the base). Same size, stroke and color as [GearIcon]. */
 @Composable
-private fun ReviewIcon() {
+internal fun ReviewIcon() {
     val color = LocalContentColor.current
     Canvas(Modifier.size(16.dp)) {
         val w = size.width
@@ -821,7 +887,7 @@ private fun ReviewIcon() {
  * back one (upper right) by a thin gap in the background color. Same size
  * and color as [GearIcon]. */
 @Composable
-private fun CopyIcon() {
+internal fun CopyIcon() {
     val color = LocalContentColor.current
     val background = MaterialTheme.colorScheme.background
     Canvas(Modifier.size(16.dp)) {
@@ -857,7 +923,7 @@ private fun CheckIcon() {
  * equal strokes drawn in the button's color, so both match in size and
  * weight, and the disabled one greys out with its button. */
 @Composable
-private fun CrossIcon(rotated: Boolean) {
+internal fun CrossIcon(rotated: Boolean) {
     val color = LocalContentColor.current
     Canvas(Modifier.size(16.dp)) {
         rotate(if (rotated) 45f else 0f) {
@@ -873,7 +939,7 @@ private fun CrossIcon(rotated: Boolean) {
 /** The settings gear, drawn like [CrossIcon] (same size, stroke and
  * color): a ring with eight teeth and a hole in the middle. */
 @Composable
-private fun GearIcon() {
+internal fun GearIcon() {
     val color = LocalContentColor.current
     Canvas(Modifier.size(16.dp)) {
         val stroke = 2.dp.toPx()
@@ -917,7 +983,7 @@ internal fun CircledCount(count: Int, modifier: Modifier = Modifier) {
  * without analysis); a click pauses or resumes the engine, as in Lichess's
  * mobile app. Paused, it shows a pause mark instead of the depth. */
 @Composable
-private fun DepthBox(depth: Int?, paused: Boolean, enabled: Boolean, onClick: () -> Unit) {
+internal fun DepthBox(depth: Int?, paused: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(4.dp)
     Box(
         Modifier
@@ -954,7 +1020,7 @@ private fun PauseIcon() {
 /** "Delete from here": a bin with a lid and handle, drawn like [GearIcon]
  * (same size, stroke and color). */
 @Composable
-private fun TrashIcon() {
+internal fun TrashIcon() {
     val color = LocalContentColor.current
     Canvas(Modifier.size(16.dp)) {
         val w = size.width
@@ -1012,7 +1078,7 @@ private fun RightSide(state: AnalysisState, scope: CoroutineScope, modifier: Mod
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PgnText(state: AnalysisState, modifier: Modifier) {
+internal fun PgnText(state: AnalysisState, modifier: Modifier, players: Boolean = false, copyButton: Boolean = true) {
     state.revision
     val tree = state.tree
     val tokens = Pgn.tokens(tree)
@@ -1033,16 +1099,21 @@ private fun PgnText(state: AnalysisState, modifier: Modifier) {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            TextButton(
-                onClick = {
-                    copyToClipboard(pgn)
-                    copied = true
-                },
-                // Never in a live game: one click from an outside engine.
-                enabled = !state.isLive,
-                contentPadding = COMPACT,
-            ) { if (copied) CheckIcon() else CopyIcon() }
+            // Portrait has Copy PGN in its ☰ menu instead.
+            if (copyButton) {
+                TextButton(
+                    onClick = {
+                        copyToClipboard(pgn)
+                        copied = true
+                    },
+                    // Never in a live game: one click from an outside engine.
+                    enabled = !state.isLive,
+                    contentPadding = COMPACT,
+                ) { if (copied) CheckIcon() else CopyIcon() }
+            }
         }
+        // Portrait: the players, which have no strips there.
+        if (players) PlayersLine(state, Modifier.fillMaxWidth().padding(horizontal = PADDING))
         Box(Modifier.fillMaxWidth().weight(1f)) {
             PgnFlow(state, tokens, tree.current, Modifier.fillMaxSize().padding(end = SCROLLBAR_GAP).verticalScroll(scroll).padding(PADDING))
             VerticalScrollbarFor(scroll, Modifier.align(Alignment.CenterEnd).fillMaxHeight())
@@ -1140,7 +1211,7 @@ private fun ThinkingBlock(answer: ExplainAnswer, arriving: Boolean) {
  * and returns with its move). One request runs at a time; its Stop shows
  * on every move. The answer is selectable, to copy. */
 @Composable
-private fun ExplainPane(state: AnalysisState, scope: CoroutineScope, modifier: Modifier) {
+internal fun ExplainPane(state: AnalysisState, scope: CoroutineScope, modifier: Modifier) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val answer = state.answerHere()
     val running = state.running

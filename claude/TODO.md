@@ -3,9 +3,12 @@
 **Resume here (2026-12-02): Android restore implemented, not yet built**
 (android-restore-v1.md), on the branch `dante`. Desktop extras done
 first: score badges (eval-badge-v1.md) and the evaluation bar
-(eval-bar-v1.md). **Next:** build and run `./gradlew androidRun`; then
-the portrait layout (portrait-layout-v1.md, design agreed: Engine tab,
-five-button bar, horizontal eval bar); then Stockfish on Android (ARM
+(eval-bar-v1.md). Android restored and running on the phone. **Now: the
+portrait layout** (portrait-layout-v1.md, first version in place and
+being refined on the phone). **Order settled** (developer): portrait
+first, then landscape on Android, and Windows follows for free: one
+landscape layout shared by Windows and Android, differences by size
+not platform. Then Stockfish on Android (ARM
 binary as libstockfish.so, a fake engine on the emulators, which cannot
 run Stockfish); then phone plumbing (data folder, token storage, the
 pending Android icon check in rename-to-aio64-v1.md).
