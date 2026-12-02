@@ -8,7 +8,9 @@ portrait layout** (portrait-layout-v1.md, first version in place and
 being refined on the phone). **Order settled** (developer): portrait
 first, then landscape on Android, and Windows follows for free: one
 landscape layout shared by Windows and Android, differences by size
-not platform. Then Stockfish on Android (ARM
+not platform. Stockfish runs on the phone (android-stockfish-v1.md;
+emulators have no engine, by decision). Next candidate: persistence on
+Android (boards are lost when Android closes the app). Then Stockfish on Android (ARM
 binary as libstockfish.so, a fake engine on the emulators, which cannot
 run Stockfish); then phone plumbing (data folder, token storage, the
 pending Android icon check in rename-to-aio64-v1.md).
