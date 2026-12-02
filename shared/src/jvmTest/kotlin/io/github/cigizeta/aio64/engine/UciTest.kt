@@ -47,6 +47,36 @@ class UciTest {
     }
 
     @Test
+    fun whiteExpectedOnEloScale() {
+        val cp = InfoLine(1, 10, 0, null, listOf("e2e4"))
+        assertEquals(0.5, Uci.whiteExpected(cp, Color.WHITE), 1e-9)
+        // +400 cp: odds of 10 to 1, as a 400-point rating gap.
+        assertEquals(10.0 / 11.0, Uci.whiteExpected(cp.copy(cp = 400), Color.WHITE), 1e-9)
+        assertEquals(1.0 / 11.0, Uci.whiteExpected(cp.copy(cp = 400), Color.BLACK), 1e-9)
+        assertEquals(0.640, Uci.whiteExpected(cp.copy(cp = 100), Color.WHITE), 1e-3)
+        val mate = InfoLine(1, 10, null, 2, listOf("e2e4"))
+        assertEquals(1.0, Uci.whiteExpected(mate, Color.WHITE))
+        assertEquals(0.0, Uci.whiteExpected(mate, Color.BLACK))
+        assertEquals(1.0, Uci.whiteExpected(mate.copy(mate = 0), Color.BLACK))
+    }
+
+    @Test
+    fun whiteAheadDecidesBadgeColor() {
+        val cp = InfoLine(1, 10, 42, null, listOf("e2e4"))
+        assertEquals(true, Uci.whiteAhead(cp, Color.WHITE))
+        assertEquals(false, Uci.whiteAhead(cp, Color.BLACK))
+        assertEquals(true, Uci.whiteAhead(cp.copy(cp = 0), Color.WHITE))
+        assertEquals(true, Uci.whiteAhead(cp.copy(cp = 0), Color.BLACK))
+        assertEquals(false, Uci.whiteAhead(cp.copy(cp = -1), Color.WHITE))
+        val mate = InfoLine(1, 10, null, 3, listOf("e2e4"))
+        assertEquals(true, Uci.whiteAhead(mate, Color.WHITE))
+        assertEquals(false, Uci.whiteAhead(mate, Color.BLACK))
+        val mated = mate.copy(mate = 0)
+        assertEquals(false, Uci.whiteAhead(mated, Color.WHITE))
+        assertEquals(true, Uci.whiteAhead(mated, Color.BLACK))
+    }
+
+    @Test
     fun goCommand() {
         assertEquals("go depth 30", Uci.goCommand(30))
         assertEquals("go infinite", Uci.goCommand(null))

@@ -62,6 +62,10 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import io.github.cigizeta.aio64.copyToClipboard
 import androidx.compose.ui.graphics.StrokeCap
@@ -77,6 +81,9 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -104,6 +111,11 @@ private val ROW_HEIGHT = 36.dp
 /** One engine line's height: three lines fit the panel's former 64 dp. */
 private val ENGINE_LINE = 21.dp
 private val GAP = 6.dp
+
+/** The evaluation bar's width, its gap to the board, and the two together. */
+private val BAR_WIDTH = 12.dp
+private val BAR_GAP = 6.dp
+private val BAR_SPACE = BAR_WIDTH + BAR_GAP
 
 /** The engine panel's height for [lines] lines (at least one, for messages). */
 // At least two lines: room for the one row of a live game's buttons, and the
@@ -160,10 +172,10 @@ fun AnalysisScreen(state: AnalysisState, modifier: Modifier = Modifier) {
                 true
             },
     ) {
-        val boardSize = minOf(maxHeight - leftReserved(state.engineLines), maxWidth - RIGHT_MIN - PADDING * 2)
+        val boardSize = minOf(maxHeight - leftReserved(state.engineLines), maxWidth - RIGHT_MIN - PADDING * 2 - BAR_SPACE)
             .coerceAtLeast(200.dp)
         Row(Modifier.fillMaxSize()) {
-            BoardColumn(state, boardSize, Modifier.width(boardSize + PADDING * 2).fillMaxHeight())
+            BoardColumn(state, boardSize, Modifier.width(boardSize + PADDING * 2 + BAR_SPACE).fillMaxHeight())
             VerticalDivider()
             RightSide(state, explainScope, Modifier.weight(1f).fillMaxHeight())
         }
@@ -192,7 +204,15 @@ private fun BoardColumn(state: AnalysisState, boardSize: Dp, modifier: Modifier)
         // board by a small gap, as in Lichess's mobile app. Top: the side
         // playing down the board.
         Column(verticalArrangement = Arrangement.spacedBy(STRIP_GAP)) {
-        PlayerStrip(state, white = tree.flipped, Modifier.width(boardSize).height(STRIP))
+        PlayerStrip(state, white = tree.flipped, Modifier.padding(start = BAR_SPACE).width(boardSize).height(STRIP))
+        Row {
+        // A live game gets no engine help, so no bar; its room stays empty,
+        // so the board keeps the same size and place.
+        if (state.isLive) Spacer(Modifier.width(BAR_SPACE))
+        else {
+            EvalBar(state, Modifier.width(BAR_WIDTH).height(boardSize))
+            Spacer(Modifier.width(BAR_GAP))
+        }
         Board(
             position = node.position,
             flipped = tree.flipped,
@@ -206,13 +226,40 @@ private fun BoardColumn(state: AnalysisState, boardSize: Dp, modifier: Modifier)
             // Blue only where moves are real: a live game in play mode.
             colors = if (state.inPlayMode) BoardColors.Play else BoardColors.Analysis,
         )
-        PlayerStrip(state, white = !tree.flipped, Modifier.width(boardSize).height(STRIP))
+        }
+        PlayerStrip(state, white = !tree.flipped, Modifier.padding(start = BAR_SPACE).width(boardSize).height(STRIP))
         }
         // A little more room after the bottom strip, so it is not crowded
         // by the line below.
         Spacer(Modifier.height(AFTER_STRIP))
         EngineLines(state, Modifier.fillMaxWidth().height(engineHeight(state.engineLines)))
         Controls(state, Modifier.fillMaxWidth().height(ROW_HEIGHT))
+    }
+}
+
+/**
+ * The evaluation bar left of the board: White's expected score from the
+ * engine's first line (Elo's formula, see [Uci.whiteExpected]) as the light
+ * grey share, from the bottom, or from the top when the board is flipped.
+ * No numbers. Without a result for this position it keeps its last value,
+ * so it does not jump to the middle on every move; faded while paused.
+ */
+@Composable
+private fun EvalBar(state: AnalysisState, modifier: Modifier) {
+    state.revision
+    val position = state.tree.current.position
+    val best = state.resultFor(position.fen)?.lines?.minByOrNull { it.multipv }
+    val target = best?.let { Uci.whiteExpected(it, position.sideToMove).toFloat() }
+    val lastKnown = remember { mutableStateOf(0.5f) }
+    if (target != null) SideEffect { lastKnown.value = target }
+    val shown by animateFloatAsState(target ?: lastKnown.value, tween(300))
+    val flipped = state.tree.flipped
+    val white = androidx.compose.ui.graphics.Color(0xFFDDDDDD)
+    val black = androidx.compose.ui.graphics.Color.Black
+    Canvas(modifier.alpha(if (state.enginePaused) 0.38f else 1f).clip(RoundedCornerShape(3.dp))) {
+        drawRect(black)
+        val h = size.height * shown
+        drawRect(white, Offset(0f, if (flipped) 0f else size.height - h), Size(size.width, h))
     }
 }
 
@@ -268,15 +315,37 @@ private fun EngineLines(state: AnalysisState, modifier: Modifier) {
         }
         // Paused: the known lines stay, greyed out.
         CompositionLocalProvider(LocalContentColor provides if (paused) muted else LocalContentColor.current) {
+        // Every badge has the same width, measured from the font: the widest
+        // score text plus the horizontal padding, so it follows font scaling.
+        val badgeStyle = small.copy(fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
+        val measurer = rememberTextMeasurer()
+        val density = LocalDensity.current
+        val badgeWidth = remember(badgeStyle, density) {
+            with(density) { measurer.measure("-00.00", badgeStyle).size.width.toDp() } + 8.dp
+        }
         result.lines.sortedBy { it.multipv }.take(state.engineLines).forEach { line ->
-            Row {
+            // Vertical padding keeps the badges of adjacent lines apart.
+            Row(Modifier.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                // Inverted colors: a light grey badge when White is at least
+                // equal (grey, not white, so it shows on a light theme), a
+                // black one otherwise; faded as a whole while paused.
+                val whiteAhead = Uci.whiteAhead(line, position.sideToMove)
+                val badgeBg = if (whiteAhead) androidx.compose.ui.graphics.Color(0xFFDDDDDD) else androidx.compose.ui.graphics.Color.Black
+                val badgeFg = if (whiteAhead) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color.White
+                val badgeShape = RoundedCornerShape(3.dp)
                 Text(
                     Uci.whiteScore(line, position.sideToMove),
-                    Modifier.width(56.dp),
-                    style = small,
-                    fontWeight = FontWeight.SemiBold,
-                    fontFamily = FontFamily.Monospace,
+                    Modifier
+                        .width(badgeWidth)
+                        .alpha(if (paused) 0.38f else 1f)
+                        .background(badgeBg, badgeShape)
+                        .padding(horizontal = 4.dp),
+                    color = badgeFg,
+                    textAlign = TextAlign.End,
+                    maxLines = 1,
+                    style = badgeStyle,
                 )
+                Spacer(Modifier.width(6.dp))
                 Text(
                     Uci.pvSan(position, line.pv, maxPlies = 12),
                     Modifier.weight(1f),
