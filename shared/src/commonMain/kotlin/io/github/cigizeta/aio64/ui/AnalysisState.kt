@@ -351,10 +351,26 @@ class AnalysisState(val trees: Trees = Trees()) {
         analyzeCurrent()
     }
 
+    /** True while the app is out of sight (Android: in the background): no
+     * search, for the battery. Apart from [enginePaused], the user's own
+     * pause, which outlasts it. */
+    private var inBackground = false
+
+    /** The app left the screen ([hidden]) or came back: stops or resumes
+     * the search on the board's position. */
+    fun appHidden(hidden: Boolean) {
+        inBackground = hidden
+        analyzeCurrent()
+    }
+
     private fun analyzeCurrent() {
         val engine = engine ?: return
         val position = tree.current.position
-        if (tree.isLive || enginePaused || position.legalMoves.isEmpty()) engine.stop() else engine.analyze(position.fen)
+        if (tree.isLive || enginePaused || inBackground || position.legalMoves.isEmpty()) {
+            engine.stop()
+        } else {
+            engine.analyze(position.fen)
+        }
     }
 
     /** Whether the board's move may be deleted: not the start, and in a

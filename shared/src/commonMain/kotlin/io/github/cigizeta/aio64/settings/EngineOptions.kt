@@ -36,5 +36,14 @@ data class EngineOptions(
             threads = (cores / 2).coerceAtLeast(1),
             hashMb = 256,
         )
+
+        /** Lighter than the desktop's (developer): a phone heats up and
+         * drains its battery on long searches. */
+        fun phoneDefaults(cores: Int) = EngineOptions(
+            lines = 3,
+            depth = 24,
+            threads = (cores / 2).coerceIn(1, 2),
+            hashMb = 64,
+        )
     }
 }

@@ -251,10 +251,11 @@ private fun BoardColumn(state: AnalysisState, boardSize: Dp, modifier: Modifier)
  * grey share, from the bottom, or from the top when the board is flipped.
  * No numbers. Without a result for this position it keeps its last value,
  * so it does not jump to the middle on every move; faded while paused.
- * Portrait uses it too, beside its board.
+ * Portrait uses it too, beside its board, never faded ([dimWhenPaused]
+ * false: its chip's pause bars say it, developer).
  */
 @Composable
-internal fun EvalBar(state: AnalysisState, modifier: Modifier) {
+internal fun EvalBar(state: AnalysisState, modifier: Modifier, dimWhenPaused: Boolean = true) {
     state.revision
     val position = state.tree.current.position
     val best = state.resultFor(position.fen)?.lines?.minByOrNull { it.multipv }
@@ -265,7 +266,7 @@ internal fun EvalBar(state: AnalysisState, modifier: Modifier) {
     val flipped = state.tree.flipped
     val white = androidx.compose.ui.graphics.Color(0xFFDDDDDD)
     val black = androidx.compose.ui.graphics.Color.Black
-    Canvas(modifier.alpha(if (state.enginePaused) 0.38f else 1f).clip(RoundedCornerShape(3.dp))) {
+    Canvas(modifier.alpha(if (dimWhenPaused && state.enginePaused) 0.38f else 1f).clip(RoundedCornerShape(3.dp))) {
         drawRect(black)
         val h = size.height * shown
         drawRect(white, Offset(0f, if (flipped) 0f else size.height - h), Size(size.width, h))
@@ -320,11 +321,15 @@ internal fun EngineLines(state: AnalysisState, modifier: Modifier, full: Boolean
         val result = state.resultFor(position.fen)
         val paused = state.enginePaused
         if (result == null) {
-            Text(if (paused) "Engine paused: click the depth square to resume." else "Analyzing...", style = small, color = muted)
+            // Portrait's pause is the Engine tab's chip, not a depth square.
+            val resume = if (full) "tap the chip to resume" else "click the depth square to resume"
+            Text(if (paused) "Engine paused: $resume." else "Analyzing...", style = small, color = muted)
             return@Column
         }
-        // Paused: the known lines stay, greyed out.
-        CompositionLocalProvider(LocalContentColor provides if (paused) muted else LocalContentColor.current) {
+        // Paused: the known lines stay, greyed out; not in portrait
+        // ([full]), where the Engine tab's chip shows the pause (developer).
+        val dim = paused && !full
+        CompositionLocalProvider(LocalContentColor provides if (dim) muted else LocalContentColor.current) {
         // Every badge has the same width, measured from the font: the widest
         // score text plus the horizontal padding, so it follows font scaling.
         val badgeStyle = small.copy(fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
@@ -350,7 +355,7 @@ internal fun EngineLines(state: AnalysisState, modifier: Modifier, full: Boolean
                     Uci.whiteScore(line, position.sideToMove),
                     Modifier
                         .width(badgeWidth)
-                        .alpha(if (paused) 0.38f else 1f)
+                        .alpha(if (dim) 0.38f else 1f)
                         .background(badgeBg, badgeShape)
                         .padding(horizontal = 4.dp),
                     color = badgeFg,

@@ -52,6 +52,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.cigizeta.aio64.chess.GameTree
 import io.github.cigizeta.aio64.chess.Pgn
 import io.github.cigizeta.aio64.copyToClipboard
@@ -139,7 +140,7 @@ fun PortraitScreen(state: AnalysisState, modifier: Modifier = Modifier) {
                 if (live) {
                     Spacer(Modifier.width(BAR_SPACE))
                 } else {
-                    EvalBar(state, Modifier.width(BAR_WIDTH).height(boardSize))
+                    EvalBar(state, Modifier.width(BAR_WIDTH).height(boardSize), dimWhenPaused = false)
                     Spacer(Modifier.width(BAR_GAP))
                 }
                 Board(
@@ -156,7 +157,7 @@ fun PortraitScreen(state: AnalysisState, modifier: Modifier = Modifier) {
                 )
             }
             Spacer(Modifier.height(SIDE))
-            PortraitTabs(tab, live, onSelect = { tab = it }, Modifier.fillMaxWidth().height(TAB_ROW))
+            PortraitTabs(state, tab, live, onSelect = { tab = it }, Modifier.fillMaxWidth().height(TAB_ROW))
             // The tab's area always takes the rest of the height, so the
             // bottom bar stays at the bottom even when a tab draws nothing
             // (Explorer and All Games without a games database).
@@ -256,15 +257,62 @@ private fun BoardsDialog(state: AnalysisState, onClose: () -> Unit) {
 // PrimaryTabRow was experimental in some Material 3 releases.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PortraitTabs(tab: PortraitTab, live: Boolean, onSelect: (PortraitTab) -> Unit, modifier: Modifier) {
+private fun PortraitTabs(state: AnalysisState, tab: PortraitTab, live: Boolean, onSelect: (PortraitTab) -> Unit, modifier: Modifier) {
     PrimaryTabRow(selectedTabIndex = tab.ordinal, modifier = modifier) {
         PortraitTab.entries.forEach {
             // The names stay, for screen readers.
             Tab(
                 selected = tab == it,
-                onClick = { onSelect(it) },
+                // The Engine tab, tapped again once shown, pauses or resumes
+                // the engine (its chip shows which).
+                onClick = {
+                    if (it == PortraitTab.Engine && tab == it && !live) state.toggleEnginePause() else onSelect(it)
+                },
                 modifier = Modifier.semantics { contentDescription = it.title(live) },
-                icon = { TabIcon(it, live) },
+                icon = {
+                    if (it == PortraitTab.Engine && !live) EngineTabIcon(state) else TabIcon(it, live)
+                },
+            )
+        }
+    }
+}
+
+/**
+ * The Engine tab's chip, showing the engine at work from any tab (as
+ * Lichess's app does): the depth reached for the board's position inside
+ * it, pause bars while paused, empty with no result or no engine.
+ */
+@Composable
+private fun EngineTabIcon(state: AnalysisState) {
+    // The board's move is not observable by itself.
+    state.revision
+    val depth = state.resultFor(state.tree.current.position.fen)?.depth
+    val paused = state.enginePaused
+    val color = LocalContentColor.current
+    Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val w = size.width
+            val stroke = w * 0.07f
+            // A larger body than the plain chip's, so two digits fit.
+            drawRoundRect(color, Offset(w * 0.14f, w * 0.14f), Size(w * 0.72f, w * 0.72f), CornerRadius(w * 0.08f), style = Stroke(stroke))
+            listOf(0.35f, 0.5f, 0.65f).forEach { p ->
+                drawLine(color, Offset(w * p, 0f), Offset(w * p, w * 0.14f), stroke)
+                drawLine(color, Offset(w * p, w * 0.86f), Offset(w * p, w), stroke)
+                drawLine(color, Offset(0f, w * p), Offset(w * 0.14f, w * p), stroke)
+                drawLine(color, Offset(w * 0.86f, w * p), Offset(w, w * p), stroke)
+            }
+            if (paused) {
+                drawRect(color, Offset(w * 0.38f, w * 0.36f), Size(w * 0.08f, w * 0.28f))
+                drawRect(color, Offset(w * 0.54f, w * 0.36f), Size(w * 0.08f, w * 0.28f))
+            }
+        }
+        if (!paused && depth != null) {
+            Text(
+                depth.toString(),
+                color = color,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
             )
         }
     }
@@ -309,17 +357,8 @@ private fun TabIcon(tab: PortraitTab, live: Boolean) {
                     close()
                 }
                 drawPath(play, color)
-            } else {
-                // A processor chip: a square with pins on each side.
-                drawRoundRect(color, Offset(w * 0.25f, w * 0.25f), Size(w * 0.5f, w * 0.5f), CornerRadius(w * 0.06f), style = line)
-                drawRect(color, Offset(w * 0.4f, w * 0.4f), Size(w * 0.2f, w * 0.2f))
-                listOf(0.38f, 0.62f).forEach { p ->
-                    drawLine(color, Offset(w * p, w * 0.06f), Offset(w * p, w * 0.25f), stroke)
-                    drawLine(color, Offset(w * p, w * 0.75f), Offset(w * p, w * 0.94f), stroke)
-                    drawLine(color, Offset(w * 0.06f, w * p), Offset(w * 0.25f, w * p), stroke)
-                    drawLine(color, Offset(w * 0.75f, w * p), Offset(w * 0.94f, w * p), stroke)
-                }
             }
+            // (Not live: the chip with the depth, EngineTabIcon.)
             // An open book, as book moves are marked: two pages from the
             // spine, their outer edges sagging a little, as an opened book's do.
             PortraitTab.Explorer -> {
@@ -372,22 +411,8 @@ private fun TabIcon(tab: PortraitTab, live: Boolean) {
 @Composable
 private fun EngineTab(state: AnalysisState, modifier: Modifier) {
     Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp)) {
-        if (!state.isLive) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DepthBox(
-                    state.resultFor(state.tree.current.position.fen)?.depth,
-                    state.enginePaused,
-                    enabled = true,
-                    onClick = state::toggleEnginePause,
-                )
-                Text(
-                    if (state.enginePaused) "Paused: tap to resume" else "Depth: tap to pause",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-        } else {
+        // The depth and the pause are on the tab's chip.
+        if (state.isLive) {
             // Play: the clocks first, seen while deciding the move.
             LiveClocks(state, Modifier.fillMaxWidth())
             Spacer(Modifier.height(8.dp))

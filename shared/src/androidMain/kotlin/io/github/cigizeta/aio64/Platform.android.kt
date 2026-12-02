@@ -15,9 +15,8 @@ actual val portraitLayouts: Boolean = true
 
 actual val cpuCores: Int = Runtime.getRuntime().availableProcessors()
 
-// The desktop defaults until Android has an engine of its own.
 actual fun defaultEngineOptions(): io.github.cigizeta.aio64.settings.EngineOptions =
-    io.github.cigizeta.aio64.settings.EngineOptions.desktopDefaults(cpuCores)
+    io.github.cigizeta.aio64.settings.EngineOptions.phoneDefaults(cpuCores)
 
 // The same java.time code as on the desktop (available on every supported API level).
 actual fun todayUtcMillis(): Long = java.time.LocalDate.now().toEpochDay() * 86_400_000L

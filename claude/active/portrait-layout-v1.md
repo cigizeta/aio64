@@ -71,7 +71,9 @@ below it, navigation at the bottom.
    of it, the row centered.
 4. **A tab row of symbols, not words** (after the first look: six labels
    do not fit; as in Lichess's app), all six visible: Moves (a pencil,
-   tilted; first lines of text, too like ☰, then a move tree, rejected), Engine (a chip; Play on live games: a triangle in a circle),
+   tilted; first lines of text, too like ☰, then a move tree, rejected), Engine (a chip showing the current depth inside it, pause bars while
+   paused, as Lichess's app does; tapped again once its tab is shown, it
+   pauses or resumes the engine, so the Engine tab has no depth square; Play on live games: a triangle in a circle),
    Explorer (an open book; first a compass), All Games (a database cylinder), Ongoing (a
    clock), Explain (a speech bubble). Drawn by hand; the names stay as
    screen reader descriptions. Below it, the selected tab fills the rest of the
@@ -176,6 +178,8 @@ so none is forgotten (the desktop is left alone until then):
   character, which strained the eye.
 - The selector's larger font (`titleMedium`), and the top bar as a
   tinted strip (`surfaceVariant`, 48dp high).
+- No dimming of the evaluation bar and the engine lines while paused
+  (the pause icon says it): the desktop still fades both.
 - The drawn navigation arrows (`ArrowIcon`): the desktop's controls are
   still the characters `|< < > >|`.
 - The drawn flip icon (`FlipIcon`): the desktop's flip button is still

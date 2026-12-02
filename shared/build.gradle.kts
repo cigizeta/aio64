@@ -87,6 +87,20 @@ kotlin {
         }
     }
 
+    // Plain JVM code both targets run (the engine process) goes in
+    // jvmAndAndroidMain: Android is a JVM too, while commonMain stays free of
+    // java.*. Declared as a group of the default hierarchy, which Kotlin
+    // prefers to explicit dependsOn edges.
+    @OptIn(org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi::class)
+    applyDefaultHierarchyTemplate {
+        common {
+            group("jvmAndAndroid") {
+                withJvm()
+                withCompilations { it.platformType == org.jetbrains.kotlin.gradle.plugin.KotlinPlatformType.androidJvm }
+            }
+        }
+    }
+
     sourceSets {
         commonMain.dependencies {
             implementation(libs.compose.runtime)
