@@ -227,15 +227,15 @@ review without AI (R8).
 
 ### R16. Distribution without spending
 
-Revised 2026-12-01 (developer), superseding the store plans of
-2026-11-24.
+Revised 2026-12-18 (developer), superseding the version of 2026-12-01,
+which still allowed publishing an MSI.
 
-- **Requirement:** no app stores and no WinGet, on either platform. On
-  the phone, no APK: only enthusiasts use Aio64 there, building it from
-  the source code. On Windows, an MSI installer is allowed, unsigned.
-  No GitHub releases yet: development only, on branches squash-merged
-  into `main`.
-- **Explanation:** stores are not the developer's goal.
+- **Requirement:** no releases and no support, on either platform: no
+  published APK or MSI, no app stores, no WinGet. Whoever wants Aio64
+  builds it from the source code. Development happens on branches
+  squash-merged into `main`.
+- **Explanation:** Aio64 is a personal tool, written for the developer's
+  own use and shared as it is, the same philosophy as Alfiere.
 - **Rationale:** Aio64 is free and earns nothing, so no money is spent
   on it: no certificate, no paid signing, no store fees.
 
@@ -286,7 +286,7 @@ after each milestone).
 - No variants other than standard chess for seeks.
 - No real-time play on Lichess, no takebacks, no chat; no unlimited
   seeks or challenges sent from Aio64.
-- No app stores, no WinGet, no APK (R16).
+- No releases, no support, no app stores (R16).
 - No translations: English only.
 
 ## What changes from v1

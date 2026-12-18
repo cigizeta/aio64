@@ -44,13 +44,14 @@ list the legal moves leading to named positions (Lichess's opening list,
 human theory, ordered by ECO then name), never the engine book's moves,
 since membership alone leaks the engine's choice; your own games only
 if Lichess's correspondence rules allow databases (to verify).
-**Distribution settled:**
+**Distribution settled (developer, 2026-12-18): no releases and no
+support**, the same philosophy as Alfiere: a personal tool, shared as it
+is.
 
-- Android: no APK. On the phone, only enthusiasts use Aio64, building
-  it from the source code themselves.
-- Windows: an MSI installer is allowed.
-- No releases on GitHub yet. WinGet, the Microsoft Store and other app
-  stores are not a goal.
+- Whoever wants Aio64 builds it from the source code, on Windows and
+  Android alike. No APK and no MSI is published; the MSI task stays, for
+  one's own builds.
+- WinGet, the Microsoft Store and other app stores are not a goal.
 - Development only: work on branches, squash-merged into `main`.
 
 **Done (2026-12-01): Lichess correspondence play**, steps 1 to 9 of
@@ -295,9 +296,8 @@ resume, read this file, then mentes-v1-design.md.
 
 ## Later
 
-- Distribution (decided 2026-12-01, see the top of this file): no APK,
-  MSI on Windows, no GitHub releases yet. WinGet, the Microsoft Store
-  and other app stores are not a goal (developer, 2026-12-01). Aio64 is
+- Distribution (decided 2026-12-18, see the top of this file): no
+  releases and no support; build it yourself. Aio64 is
   free, with no income of any kind, and no money is spent on it: no
   certificate, no paid signing service (developer, 2026-11-12), so the
   MSI is unsigned.
