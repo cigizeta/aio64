@@ -1,10 +1,13 @@
+# Aio64
+
 <div align="center">
+
+<br>
 
 <img src="assets/aio64-icon.svg" alt="Aio64's icon: a 2x2 chessboard with a slanted 6 and an accented 4" width="160">
 
 <br>
-
-# Aio64
+<br>
 
 </div>
 
