@@ -28,8 +28,9 @@ Working with the phone: screenshots with
 `adb exec-out screencap -p > tmp/portrait.png` (`tmp/` is gitignored), then
 ask Claude to read the file. The debug-build "16 KB alignment" dialog on
 install is a known warning (android-stockfish-v1.md).
-Still open on Windows, not blocking: the Explorer during live games
-(below), game review (postponed), keyboard use, a Board section in
+Still open on Windows, not blocking: "50+ ongoing games" when Lichess
+cuts the list off (ongoing-50-plus-v1.md: planned, not implemented), the
+Explorer during live games (below), game review (postponed), keyboard use, a Board section in
 Settings.
 
 **Decided (developer, 2026-12-01): game review is postponed** (the
@@ -211,7 +212,8 @@ resume, read this file, then mentes-v1-design.md.
   8a (positions by Zobrist hash, All Games list and filters, open a game
   in a tree) done. 8b (Explorer: Master | Personal, no color
   distinction, opening names) done and pushed.
-- Version: CalVer YY.MM.N, now 26.12.0 (mentes-v1-design.md, "Version").
+- Version: frozen at 3.1.4 forever (developer, 2026-12-18;
+  mentes-v1-design.md, "Version").
 - Database formats: only the current one is known to the code. After a
   format change, the developer deletes `data/accounts/` and syncs again
   (no versions, no migration, no stored source records).

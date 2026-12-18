@@ -86,7 +86,7 @@ to a model on the same PC (`localhost` or `127.0.0.1`), such as Ollama or LM Stu
 
 ## Version
 
-Aio64 uses calendar versioning, `YY.MM.N`.
+Aio64 is version 3.1.4, after Greek pi, and always will be: there are no releases to count.
 
 ## License
 

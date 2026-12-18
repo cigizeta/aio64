@@ -261,11 +261,11 @@ reads an engine book instead. The text below is v1 history.
 
 ## Version
 
-CalVer `YY.MM.N` (developer, 2026-11-12): two-digit year, month, and a
-release counter within the month starting at 0 (e.g. 26.11.0, then
-26.11.1). One version everywhere; the two-digit year because Windows
-installers cap the first number at 255. Set by hand in
-gradle.properties at release; the Store form appends `.0`.
+Frozen at `3.1.4` forever, after Greek pi (developer, 2026-12-18): there
+are no releases, so nothing to count. One version everywhere, set in
+gradle.properties. Android's `versionCode` is frozen too, at 261200, the
+value of the last calendar version (26.12.0), since Android refuses to
+install a lower one over it. Supersedes CalVer `YY.MM.N` (2026-11-12).
 
 ## Out of v1
 
