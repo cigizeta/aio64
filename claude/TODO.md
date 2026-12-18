@@ -121,10 +121,9 @@ deprecated).**
   ⋮ menu lists them.
 
 - Name decided: Mentes became **Aio64** ("aio" is Italian for tutor:
-  Aio64 teaches chess with Stockfish, and AI when available); the old
+  Aio64 helps you analyze with Stockfish, and AI when available); the old
   MCP server Aio64 became **Mcp64** (done in its repository). Rename
-  plan: rename-to-aio64-v1.md. The Goal of mentes-desiderata.md now
-  says "teaches you chess".
+  plan: rename-to-aio64-v1.md.
 - **Rename status (2026-11-24):** step B done and verified (tests pass,
   installer built with the generated `.ico`). What changed: package `io.github.cigizeta.aio64`,
   Gradle names, `aio64.dataDir`, `%LOCALAPPDATA%\Aio64`, credential

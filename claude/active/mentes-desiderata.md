@@ -8,11 +8,12 @@ Discussion first: no design, no plan yet.
 
 ## Goal
 
-Aio64 is a free, phone-first chess app that teaches you chess ("aio"
-is Italian for tutor), built for its developer: it reviews your own Lichess and Chess.com games with a local
-engine, explains positions with your own ChatGPT plan, and lets you play
-your Lichess correspondence games. Others may use it; that is a side
-effect.
+Aio64 is a free, phone-first chess app that helps you analyze your games
+("aio" is Italian for tutor), built for its developer: it reviews your
+own Lichess and Chess.com games with a local engine, explains positions
+with your own ChatGPT plan, and lets you play your Lichess correspondence
+games. Others may use it; that is a side effect. It does not teach chess,
+and is never described as doing so (developer, 2026-12-18).
 
 Of all this, the most beautiful goal is the research challenge: game
 review without AI (R8).

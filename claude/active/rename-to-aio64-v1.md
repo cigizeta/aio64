@@ -13,8 +13,8 @@ invalidates the master and account databases; its comment says why.
 ## Decision
 
 - The chess analysis app (this repository, today "Mentes") takes the name
-  **Aio64**: "aio" is Italian for tutor, and 64 the squares. Mentes
-  teaches chess, with Stockfish and with AI when available. Readers
+  **Aio64**: "aio" is Italian for tutor, and 64 the squares. The app
+  helps you analyze, with Stockfish and with AI when available. Readers
   without Italian may read "all in one", which also fits.
 - The existing MCP server (today "Aio64") becomes **Mcp64**.
 - Why now: nothing is published. Once the Android `applicationId` reaches
