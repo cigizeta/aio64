@@ -15,7 +15,7 @@ class LichessTokenTest {
     private val token = "TOKEN"
 
     @Test
-    fun checkNeedsAKnownTokenWithEveryScope() {
+    fun checkNeedsAKnownTokenWithExactlyTheScopes() {
         val api = FakeLichessApi().apply { account = "Alice" }
         assertIs<LichessToken.Check.Refused>(LichessToken.check(api, token))
 
@@ -24,6 +24,10 @@ class LichessTokenTest {
         assertTrue("challenge:read" in missing.message && "challenge:write" in missing.message)
 
         api.scopes = mapOf(token to REQUIRED_SCOPES + "email:read")
+        val extra = assertIs<LichessToken.Check.Refused>(LichessToken.check(api, token))
+        assertTrue("email:read" in extra.message)
+
+        api.scopes = mapOf(token to REQUIRED_SCOPES)
         assertEquals(LichessToken.Check.Ok("Alice"), LichessToken.check(api, token))
     }
 
@@ -57,9 +61,9 @@ class LichessTokenTest {
     fun deletingTheOwnerDeletesTheToken() {
         val alice = Account(Site.Lichess, "Alice")
         val carol = Account(Site.ChessCom, "Carol")
-        val settings = Settings(accounts = listOf(alice, carol), lichessTokenOwner = "Alice")
+        val settings = Settings(accounts = listOf(alice, carol), lichessTokenOwner = "Alice", lichessTokenExpires = 1)
         assertTrue(LichessToken.ownedBy(settings, alice))
-        assertNull(LichessToken.withoutAccount(settings, alice).lichessTokenOwner)
+        assertEquals(Settings(accounts = listOf(carol)), LichessToken.withoutAccount(settings, alice))
         assertEquals("Alice", LichessToken.withoutAccount(settings, carol).lichessTokenOwner)
     }
 

@@ -46,10 +46,14 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun AccountSettings(
     accounts: List<Account>,
+    /** The Lichess account owning the Lichess token, or null. */
+    tokenOwner: String?,
     checkAccount: suspend (Account) -> String?,
     onAdd: (Account) -> Unit,
     onDelete: (Account) -> Unit,
 ) {
+    fun hasToken(account: Account) =
+        account.site == Site.Lichess && account.username.equals(tokenOwner, ignoreCase = true)
     var adding by remember { mutableStateOf(false) }
     var toDelete by remember { mutableStateOf<Account?>(null) }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -63,7 +67,10 @@ internal fun AccountSettings(
         if (accounts.isEmpty()) Text("No accounts yet.", Modifier.padding(vertical = 8.dp), color = muted)
         accounts.inOrder().forEach { account ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(account.label, Modifier.weight(1f))
+                Column(Modifier.weight(1f)) {
+                    Text(account.label)
+                    if (hasToken(account)) Text("Lichess token", style = MaterialTheme.typography.bodySmall, color = muted)
+                }
                 TextButton(
                     onClick = { toDelete = account },
                     modifier = Modifier.semantics { contentDescription = "Delete ${account.label}" },
@@ -89,7 +96,8 @@ internal fun AccountSettings(
             text = {
                 Text(
                     "Its games will be deleted from this phone. They stay on ${account.site.title}, " +
-                        "and a later Sync can download them again.",
+                        "and a later Sync can download them again." +
+                        if (hasToken(account)) " Its Lichess token is revoked too." else "",
                 )
             },
             confirmButton = {

@@ -27,12 +27,13 @@ then the Windows pass.
 
 **In progress: settings on Android** (android-settings-v1.md). Done
 (2026-12-19): the navigation, the Engine section, and Accounts
-(android-accounts-v1.md). Missing: Lichess Token, and Explain (waits for
-Sign in with ChatGPT).
+(android-accounts-v1.md). Lichess Token (android-token-v1.md): works,
+obtained from Lichess without copying. Missing: Explain (waits for Sign in
+with ChatGPT).
 
 **Next: the games database** that uses the accounts, design first (the
 desktop's database code does not run on Android as it is).
-Afterwards: Lichess (network, token storage), Copying.txt in the APK
+Afterwards: playing on Lichess, Copying.txt in the APK
 (android-stockfish-v1.md).
 
 **No desktop app checks until the Android work is complete (developer,
@@ -47,7 +48,14 @@ desktop afterwards:
   Infinite returns to the previous depth;
 - Settings > Accounts: adding still checks the site (shared code now), and
   accounts are ordered by site, then name, there and in All Games
-  (android-accounts-v1.md).
+  (android-accounts-v1.md);
+- Settings > Lichess Token: the saved token still works; setting one uses
+  shared code now, and refuses extra permissions (android-token-v1.md).
+
+**For the Windows pass:** "Get token from Lichess" on the desktop instead
+of pasting, with the browser answering to a local address; "Remove token"
+becomes "Revoke token" and revokes it on Lichess; the same explanation as on the phone
+(android-token-v1.md).
 
 **Wanted, not scheduled (developer, 2026-12-19): a personal signing key**
 for Android, shared by Aio64 and alfiere, instead of the debug key. The

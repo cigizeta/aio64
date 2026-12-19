@@ -26,6 +26,7 @@ import io.github.cigizeta.aio64.games.LocalGames
 import io.github.cigizeta.aio64.games.MAX_ACCOUNTS
 import io.github.cigizeta.aio64.lichess.Correspondence
 import io.github.cigizeta.aio64.lichess.HttpLichessApi
+import io.github.cigizeta.aio64.lichess.HttpTokenApi
 import io.github.cigizeta.aio64.lichess.LichessToken
 import io.github.cigizeta.aio64.lichess.Sent
 import io.github.cigizeta.aio64.players.HttpProfiles
@@ -248,7 +249,7 @@ fun main() {
                     state.gamesChanged()
                 },
                 tokenOwner = settings.lichessTokenOwner,
-                checkToken = { token -> LichessToken.check(HttpLichessApi(token = { token }), token) },
+                checkToken = { token -> LichessToken.check(HttpTokenApi(token), token) },
                 onTokenAccepted = { token, owner ->
                     val updated = LichessToken.withOwner(settings, owner)
                     if (updated == null) {

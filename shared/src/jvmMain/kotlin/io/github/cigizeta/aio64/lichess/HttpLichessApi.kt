@@ -91,21 +91,6 @@ class HttpLichessApi(
         "variant" to "standard",
     )
 
-    override fun accountName(): String =
-        LichessPlay.accountName(get("/api/account")) ?: throw LichessException("Lichess sent an unreadable account.")
-
-    override fun tokenScopes(token: String): Set<String>? {
-        // Takes the tokens as plain text, comma-separated; needs no token itself.
-        val body = call(
-            builder("/api/token/test", auth = false)
-                .header("Content-Type", "text/plain")
-                .timeout(Duration.ofSeconds(30))
-                .POST(HttpRequest.BodyPublishers.ofString(token))
-                .build(),
-        )
-        return LichessPlay.tokenScopes(body, token)
-    }
-
     override fun ongoing(): List<OngoingGame> = LichessPlay.ongoing(get("/api/account/playing?nb=50"))
 
     override fun challenges(): ChallengeLists = LichessPlay.challenges(get("/api/challenge"))

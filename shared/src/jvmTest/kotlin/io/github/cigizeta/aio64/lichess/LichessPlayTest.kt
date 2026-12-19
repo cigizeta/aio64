@@ -181,11 +181,14 @@ class LichessPlayTest {
         // A placeholder key, not shaped like a real token.
         val token = "TOKEN"
         assertEquals(
-            setOf("board:play", "challenge:read", "challenge:write"),
-            LichessPlay.tokenScopes("""{"$token":{"userId":"me","scopes":"board:play,challenge:read,challenge:write","expires":null}}""", token),
+            TokenInfo(setOf("board:play", "challenge:read", "challenge:write"), expires = null),
+            LichessPlay.tokenInfo("""{"$token":{"userId":"me","scopes":"board:play,challenge:read,challenge:write","expires":null}}""", token),
         )
-        assertEquals(emptySet<String>(), LichessPlay.tokenScopes("""{"$token":{"userId":"me","scopes":"","expires":null}}""", token))
-        assertNull(LichessPlay.tokenScopes("""{"$token":null}""", token))
+        assertEquals(
+            TokenInfo(emptySet(), expires = 1_830_000_000_000),
+            LichessPlay.tokenInfo("""{"$token":{"userId":"me","scopes":"","expires":1830000000000}}""", token),
+        )
+        assertNull(LichessPlay.tokenInfo("""{"$token":null}""", token))
         assertEquals("Me", LichessPlay.accountName("""{"id":"me","username":"Me"}"""))
         assertEquals("s1", LichessPlay.seekId("""{"id":"s1"}"""))
     }

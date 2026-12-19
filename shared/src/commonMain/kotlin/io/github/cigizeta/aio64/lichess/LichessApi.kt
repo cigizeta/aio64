@@ -35,20 +35,23 @@ data class GameRequest(val days: Int, val rated: Boolean, val color: String) {
     }
 }
 
+/** The two requests that check a token before it is stored. They block. */
+interface TokenApi {
+    /** The token owner's username. */
+    fun accountName(): String
+
+    /** The scopes and expiry of [token], or null if Lichess does not know it. */
+    fun tokenInfo(token: String): TokenInfo?
+}
+
 /**
  * The Lichess endpoints Aio64 uses to play correspondence games, behind an
  * interface so the logic can be tested without the network. Calls block:
  * run them off the UI thread. Results are already filtered to standard
- * correspondence chess (LichessPlay). Every call except [playerAutocomplete],
- * [user] and [tokenScopes] uses the token.
+ * correspondence chess (LichessPlay). Every call except [playerAutocomplete]
+ * and [user] uses the token.
  */
 interface LichessApi {
-    /** The token owner's username. */
-    fun accountName(): String
-
-    /** The scopes of [token], or null if Lichess does not know it. */
-    fun tokenScopes(token: String): Set<String>?
-
     fun ongoing(): List<OngoingGame>
 
     fun challenges(): ChallengeLists

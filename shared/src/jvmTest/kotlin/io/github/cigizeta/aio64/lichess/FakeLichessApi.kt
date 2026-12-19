@@ -2,7 +2,7 @@ package io.github.cigizeta.aio64.lichess
 
 /** A Lichess without the network: tests set what it answers and read what
  * it was asked. Anything not set fails loudly. */
-open class FakeLichessApi : LichessApi {
+open class FakeLichessApi : LichessApi, TokenApi {
     var account: String = "Me"
     var scopes: Map<String, Set<String>> = emptyMap()
     var ongoingGames: List<OngoingGame> = emptyList()
@@ -14,7 +14,7 @@ open class FakeLichessApi : LichessApi {
     val calls: MutableList<String> = mutableListOf()
 
     override fun accountName(): String = account
-    override fun tokenScopes(token: String): Set<String>? = scopes[token]
+    override fun tokenInfo(token: String): TokenInfo? = scopes[token]?.let { TokenInfo(it, expires = null) }
     override fun ongoing(): List<OngoingGame> = ongoingGames.also { calls += "ongoing" }
     override fun challenges(): ChallengeLists = challengeLists.also { calls += "challenges" }
     override fun lobbySeeks(): List<Seek> {

@@ -1,7 +1,10 @@
 package io.github.cigizeta.aio64
 
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -22,7 +25,12 @@ import io.github.cigizeta.aio64.chess.Trees
 import io.github.cigizeta.aio64.engine.EngineException
 import io.github.cigizeta.aio64.engine.EngineProcess
 import io.github.cigizeta.aio64.games.AccountCheck
+import io.github.cigizeta.aio64.games.MAX_ACCOUNTS
+import io.github.cigizeta.aio64.lichess.HttpTokenApi
+import io.github.cigizeta.aio64.lichess.LichessException
+import io.github.cigizeta.aio64.lichess.LichessOAuth
 import io.github.cigizeta.aio64.lichess.LichessToken
+import io.github.cigizeta.aio64.settings.Account
 import io.github.cigizeta.aio64.settings.EngineOptions
 import io.github.cigizeta.aio64.settings.SessionStore
 import io.github.cigizeta.aio64.settings.Settings
@@ -31,8 +39,10 @@ import io.github.cigizeta.aio64.ui.AnalysisState
 import io.github.cigizeta.aio64.ui.PortraitSettings
 import io.github.cigizeta.aio64.ui.SettingsSection
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
@@ -54,6 +64,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         AndroidPlatform.init(this)
         val state = AppState.analysis(this)
+        // Android may have killed the app while the browser was open: back to
+        // Settings if they were open (the section is restored with them).
+        if (savedInstanceState?.getBoolean(SETTINGS_OPEN) == true) state.settingsOpen = true
+        AppState.tokenAnswer(this, intent?.data)
         setContent {
             // Saved one second after the last change; onStop saves the rest.
             LaunchedEffect(Unit) {
@@ -66,7 +80,15 @@ class MainActivity : ComponentActivity() {
                 // The open section, or null for the list. The arrow and the
                 // system's Back both go one step back: section, list, board.
                 var section by rememberSaveable { mutableStateOf<SettingsSection?>(null) }
+                // Back from Lichess: show how it went.
+                LaunchedEffect(AppState.showToken) {
+                    if (AppState.showToken) {
+                        section = SettingsSection.LichessToken
+                        AppState.showToken = false
+                    }
+                }
                 fun back() {
+                    if (section == SettingsSection.LichessToken) AppState.forgetTokenStatus()
                     if (section != null) section = null else state.settingsOpen = false
                 }
                 BackHandler(onBack = ::back)
@@ -82,12 +104,31 @@ class MainActivity : ComponentActivity() {
                         val settings = AppState.settings
                         AppState.updateSettings(this@MainActivity, settings.copy(accounts = settings.accounts + account))
                     },
-                    onDeleteAccount = { account ->
-                        AppState.updateSettings(this@MainActivity, LichessToken.withoutAccount(AppState.settings, account))
-                    },
+                    onDeleteAccount = { AppState.deleteAccount(this@MainActivity, it) },
+                    tokenOwner = AppState.settings.lichessTokenOwner,
+                    tokenExpires = AppState.settings.lichessTokenExpires,
+                    tokenStatus = AppState.tokenStatus,
+                    tokenBusy = AppState.tokenBusy,
+                    onGetToken = { AppState.getToken(this@MainActivity) },
+                    onRemoveToken = { AppState.removeToken(this@MainActivity) },
                 )
             })
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(SETTINGS_OPEN, AppState.analysis(this).settingsOpen)
+    }
+
+    private companion object {
+        const val SETTINGS_OPEN = "settingsOpen"
+    }
+
+    // The browser brings Lichess's answer to the open app.
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        AppState.tokenAnswer(this, intent.data)
     }
 
     // Out of sight, no search (battery); back on screen, it resumes.
@@ -119,6 +160,7 @@ private object AppState {
     fun analysis(context: Context): AnalysisState = state ?: AnalysisState(savedTrees(context) ?: freshTrees()).also {
         state = it
         settings = settingsStore(context).load()
+        checkTokenOwner(context)
         startEngine(context.applicationContext, it)
     }
 
@@ -134,6 +176,139 @@ private object AppState {
         } catch (e: IOException) {
             Log.w("Aio64", "The settings were not saved", e)
         }
+    }
+
+    // The token itself is in its own encrypted store; the settings hold only
+    // its owner's name.
+    private fun tokenStore(context: Context) = TokenStore(context.filesDir)
+
+    /** At startup: an owner without a readable token is cleared, a token
+     * without an owner deleted. */
+    private fun checkTokenOwner(context: Context) {
+        val store = tokenStore(context)
+        val fixed = LichessToken.consistent(settings, hasToken = store.load() != null)
+        if (fixed.lichessTokenOwner == null) store.delete()
+        if (fixed != settings) updateSettings(context, fixed)
+    }
+
+    // What the Lichess Token section shows below its button.
+    var tokenStatus by mutableStateOf<String?>(null)
+        private set
+    var tokenBusy by mutableStateOf(false)
+        private set
+
+    /** Set when Lichess answered: Settings opens the token's section. */
+    var showToken by mutableStateOf(false)
+
+    fun forgetTokenStatus() {
+        if (!tokenBusy) tokenStatus = null
+    }
+
+    // Outlives the activity, as this object does.
+    private val scope = MainScope()
+    private val oauth = LichessOAuth()
+
+    // The attempt under way, kept on disk: Android may kill the app while
+    // the browser is open.
+    private fun attempts(context: Context) = context.getSharedPreferences("lichess-oauth", Context.MODE_PRIVATE)
+
+    /** Opens the browser on Lichess, where the user authorizes the app. */
+    fun getToken(context: Context) {
+        val attempt = LichessOAuth.Attempt()
+        attempts(context).edit().putString("verifier", attempt.verifier).putString("state", attempt.state).commit()
+        tokenStatus = try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(oauth.authorizeUrl(attempt))))
+            null
+        } catch (e: ActivityNotFoundException) {
+            "No browser to open Lichess with."
+        }
+    }
+
+    /**
+     * Lichess's answer, if [uri] is one. Any app can send such an address:
+     * without the state of the attempt under way it is ignored, and each
+     * attempt is answered once (Android may deliver the same one again).
+     */
+    fun tokenAnswer(context: Context, uri: Uri?) {
+        if (uri == null || !uri.toString().startsWith(LichessOAuth.REDIRECT)) return
+        val app = context.applicationContext
+        val attempt = attempts(app)
+        val verifier = attempt.getString("verifier", null) ?: return
+        val state = attempt.getString("state", null) ?: return
+        if (uri.getQueryParameter("state") != state) return
+        attempt.edit().clear().commit()
+        analysis(app).settingsOpen = true
+        showToken = true
+        val code = uri.getQueryParameter("code")
+        if (code == null) {
+            tokenStatus = if (uri.getQueryParameter("error") == "access_denied") {
+                "Not authorized on Lichess: no token."
+            } else {
+                "Lichess gave no token: try again."
+            }
+            return
+        }
+        tokenBusy = true
+        tokenStatus = "Getting the token..."
+        scope.launch {
+            tokenStatus = try {
+                val token = withContext(Dispatchers.IO) { oauth.token(code, verifier) }
+                val problem = when (val check = withContext(Dispatchers.IO) { LichessToken.check(HttpTokenApi(token), token) }) {
+                    is LichessToken.Check.Refused -> check.message
+                    is LichessToken.Check.Ok -> storeToken(app, token, check)
+                }
+                // A token that is not kept should not stay valid.
+                if (problem != null) withContext(Dispatchers.IO) { runCatching { oauth.revoke(token) } }
+                problem
+            } catch (e: LichessException) {
+                e.message
+            }
+            tokenBusy = false
+        }
+    }
+
+    /** Deletes the token here at once, then revokes it on Lichess. */
+    private fun dropToken(context: Context) {
+        val store = tokenStore(context)
+        val token = store.load()
+        store.delete()
+        tokenStatus = null
+        if (token == null) return
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) { oauth.revoke(token) }
+            } catch (e: LichessException) {
+                tokenStatus = "The token was deleted from this phone, but not revoked on Lichess. " +
+                    "You can do it in \"Authorized apps on Lichess\"."
+            }
+        }
+    }
+
+    /** Stores a token already checked. Null when done, else a message. */
+    private fun storeToken(context: Context, token: String, checked: LichessToken.Check.Ok): String? {
+        val updated = LichessToken.withOwner(settings, checked.owner, checked.expires)
+            ?: return "The token belongs to ${checked.owner}, who is not among the accounts, " +
+                "and there are already $MAX_ACCOUNTS: delete one first."
+        try {
+            tokenStore(context).save(token)
+        } catch (e: Exception) {
+            // Keystore failures come as several unrelated exception types.
+            Log.w("Aio64", "The Lichess token was not stored: ${e::class.simpleName}")
+            return "The token could not be stored on this phone."
+        }
+        updateSettings(context, updated)
+        return null
+    }
+
+    fun removeToken(context: Context) {
+        dropToken(context)
+        updateSettings(context, LichessToken.withoutToken(settings))
+    }
+
+    /** The token goes with the account that owns it. */
+    fun deleteAccount(context: Context, account: Account) {
+        if (LichessToken.ownedBy(settings, account)) dropToken(context)
+        updateSettings(context, LichessToken.withoutAccount(settings, account))
     }
 
     /** Saves the new engine options at once, and restarts the engine with

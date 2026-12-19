@@ -5,7 +5,7 @@ done, checked on the phone and pushed by the developer. Missing sections:
 
 - **Accounts:** done 2026-12-19 (android-accounts-v1.md); the games
   database that uses them is next.
-- **Lichess Token:** with playing on Lichess.
+- **Lichess Token:** code written 2026-12-19 (android-token-v1.md).
 - **Explain:** waits for Sign in with ChatGPT.
 
 Portrait only (portrait-layout-v1.md,

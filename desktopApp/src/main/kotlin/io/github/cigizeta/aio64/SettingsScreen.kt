@@ -307,7 +307,7 @@ fun SettingsScreen(
                                             "to play your Lichess correspondence games here. Not a key for a paid " +
                                             "service: Aio64 never accepts one. One token only, owned by one of your " +
                                             "Lichess accounts (added to Accounts if missing); deleting that account " +
-                                            "deletes the token. Scopes needed: " +
+                                            "deletes the token. Scopes needed, and no others: " +
                                             "${REQUIRED_SCOPES.sorted().joinToString(", ")}.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = muted,

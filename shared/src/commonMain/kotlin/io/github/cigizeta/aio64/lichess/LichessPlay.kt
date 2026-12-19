@@ -110,8 +110,9 @@ data class LichessProfile(
 
 data class Rating(val rating: Int, val games: Int, val provisional: Boolean)
 
-/** The owner of a token and the scopes it grants. */
-data class TokenInfo(val username: String, val scopes: Set<String>)
+/** The scopes a token grants and when it expires (epoch milliseconds, null
+ * for never). */
+data class TokenInfo(val scopes: Set<String>, val expires: Long?)
 
 /** The scopes Aio64 needs. */
 val REQUIRED_SCOPES: Set<String> = setOf("board:play", "challenge:read", "challenge:write")
@@ -304,11 +305,15 @@ object LichessPlay {
     /** `GET /api/account`: the token owner's username. */
     fun accountName(text: String): String? = parseObject(text)?.str("username")
 
-    /** `POST /api/token/test`: the scopes of [token], or null if Lichess
+    /** `POST /api/token`: the token just issued. */
+    fun accessToken(text: String): String? = parseObject(text)?.str("access_token")
+
+    /** `POST /api/token/test`: what Lichess says of [token], or null if it
      * does not know it. Scopes come as one comma-separated string. */
-    fun tokenScopes(text: String, token: String): Set<String>? {
+    fun tokenInfo(text: String, token: String): TokenInfo? {
         val entry = parseObject(text)?.obj(token) ?: return null
-        return entry.str("scopes")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet() ?: emptySet()
+        val scopes = entry.str("scopes")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet() ?: emptySet()
+        return TokenInfo(scopes, entry.long("expires"))
     }
 
     /** `POST /api/board/seek` for correspondence: `{"id": ...}`. */

@@ -33,6 +33,7 @@ import io.github.cigizeta.aio64.settings.EngineOptions
 enum class SettingsSection(val title: String) {
     Engine("Engine"),
     Accounts("Accounts"),
+    LichessToken("Lichess Token"),
 }
 
 /**
@@ -53,6 +54,14 @@ fun PortraitSettings(
     checkAccount: suspend (Account) -> String?,
     onAddAccount: (Account) -> Unit,
     onDeleteAccount: (Account) -> Unit,
+    /** The Lichess account owning the Lichess token, or null. */
+    tokenOwner: String?,
+    tokenExpires: Long?,
+    /** What is going on with the token or went wrong, or null. */
+    tokenStatus: String?,
+    tokenBusy: Boolean,
+    onGetToken: () -> Unit,
+    onRemoveToken: () -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
         // Tinted and as tall as the board screen's top bar.
@@ -74,6 +83,11 @@ fun PortraitSettings(
                                 1 -> "1 account"
                                 else -> "${accounts.size} accounts"
                             }
+                            SettingsSection.LichessToken -> when {
+                                tokenOwner == null -> "No token"
+                                isExpired(tokenExpires) -> "$tokenOwner, expired"
+                                else -> tokenOwner
+                            }
                         }
                         Column(Modifier.fillMaxWidth().clickable { onSection(it) }.padding(horizontal = 16.dp, vertical = 12.dp)) {
                             Text(it.title, style = MaterialTheme.typography.bodyLarge)
@@ -92,7 +106,11 @@ fun PortraitSettings(
                 }
 
                 SettingsSection.Accounts -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-                    AccountSettings(accounts, checkAccount, onAddAccount, onDeleteAccount)
+                    AccountSettings(accounts, tokenOwner, checkAccount, onAddAccount, onDeleteAccount)
+                }
+
+                SettingsSection.LichessToken -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+                    TokenSettings(tokenOwner, tokenExpires, tokenStatus, tokenBusy, onGetToken, onRemoveToken)
                 }
             }
         }

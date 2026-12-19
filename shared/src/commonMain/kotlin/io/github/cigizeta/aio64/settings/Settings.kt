@@ -19,6 +19,9 @@ data class Settings(
     /** The Lichess account that owns the one Lichess token, or null when
      * there is none. Always one of [accounts]. */
     val lichessTokenOwner: String? = null,
+    /** When that token expires (epoch milliseconds), or null: no token,
+     * never, or not known (tokens set before this was kept). */
+    val lichessTokenExpires: Long? = null,
 ) {
     /** The options the engine runs with: the saved ones, or the defaults,
      * within the allowed ranges. */
