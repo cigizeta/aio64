@@ -7,5 +7,4 @@ local.properties
 *.keystore
 *.jks
 /data/
-/tmp/
 .claude/settings.local.json

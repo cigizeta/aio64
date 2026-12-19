@@ -9,6 +9,9 @@ jna = "5.19.1"
 markdown-renderer = "0.46.0"
 sqlite-jdbc = "3.54.1.0"
 slf4j = "2.0.17"
+zstd-jni = "1.5.7-7"
+commons-compress = "1.28.0"
+xz = "1.10"
 agp = "9.5.0"
 androidx-activity = "1.13.0"
 android-compileSdk = "37"
@@ -28,6 +31,9 @@ jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
 sqlite-jdbc = { module = "org.xerial:sqlite-jdbc", version.ref = "sqlite-jdbc" }
 slf4j-nop = { module = "org.slf4j:slf4j-nop", version.ref = "slf4j" }
 markdown-renderer-m3 ={ module = "com.mikepenz:multiplatform-markdown-renderer-m3", version.ref = "markdown-renderer" }
+zstd-jni = { module = "com.github.luben:zstd-jni", version.ref = "zstd-jni" }
+commons-compress = { module = "org.apache.commons:commons-compress", version.ref = "commons-compress" }
+xz = { module = "org.tukaani:xz", version.ref = "xz" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidx-activity" }
 
 [plugins]

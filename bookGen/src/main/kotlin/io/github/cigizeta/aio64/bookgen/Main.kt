@@ -1,125 +1,94 @@
 package io.github.cigizeta.aio64.bookgen
 
-import io.github.cigizeta.aio64.book.BookEntry
-import io.github.cigizeta.aio64.book.BookEval
-import io.github.cigizeta.aio64.book.BookFormat
-import io.github.cigizeta.aio64.book.BookHeader
+import io.github.cigizeta.aio64.book.GameBook
+import io.github.cigizeta.aio64.book.Polyglot
 import java.io.File
-import java.security.MessageDigest
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.ConcurrentLinkedQueue
-import java.util.concurrent.atomic.AtomicInteger
-import kotlin.concurrent.thread
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import kotlin.system.exitProcess
 import kotlin.time.TimeSource
 
-/** Every position of the book is evaluated at this depth: one fixed depth
- * for all entries, so they are comparable, and with one thread per engine,
- * so every run gives the same book. 20 is also the depth Explain trusts. */
-const val DEPTH = 20
+private const val USAGE = "Usage: ./gradlew :bookGen:run --args=\"'<PGN file>' [--min-games 10]\""
 
-/**
- * Writes `aio64-book-<version>.bin` into the book folder: Stockfish's
- * evaluation, at [DEPTH], of every position a move of the openings files
- * leads to. Resumable: evaluations go to a progress file as they come, and
- * a rerun skips those already done.
- */
-fun main(args: Array<String>) {
-    val version = args.singleOrNull()?.toIntOrNull()?.takeIf { it in 1..65535 }
-        ?: fail("usage: ./gradlew :bookGen:run --args=\"<book version, 1 to 65535>\"")
-    val bookDir = System.getProperty("aio64.bookDir").orEmpty()
-        .ifEmpty { fail("Set aio64.bookDir (the book folder) in local.properties.") }
-        .let(::File).also { if (!it.isDirectory && !it.mkdirs()) fail("Cannot create the book folder from local.properties.") }
-    val stockfish = File(System.getProperty("aio64.stockfish").orEmpty())
-    if (!stockfish.isFile) fail("Stockfish not found; run through Gradle (it fetches it).")
+/** What the command line asks for. */
+class Options(val file: String, val minGames: Int) {
+    companion object {
+        const val MIN_GAMES = 10
 
-    val tree = OpeningTree.fromResources()
-    println("Openings: ${tree.lines} lines, ${tree.edges.size} book moves, ${tree.children.size} positions to evaluate.")
-
-    val engineName = UciEngine(stockfish).use { it.name }
-    val progress = Progress(File(bookDir, "aio64-book-$version.progress.tsv"), engineName, DEPTH)
-    val todo = ConcurrentLinkedQueue(tree.children.values.filter { it.zobrist !in progress.done })
-    println("Already evaluated: ${progress.done.size}; to do: ${todo.size}.")
-
-    val started = TimeSource.Monotonic.markNow()
-    val total = todo.size
-    val finished = AtomicInteger()
-    val cores = Runtime.getRuntime().availableProcessors()
-    val workers = (1..cores.coerceAtMost(maxOf(total, 1))).map { n ->
-        thread(name = "engine-$n") {
-            UciEngine(stockfish).use { engine ->
-                while (true) {
-                    val position = todo.poll() ?: break
-                    progress.add(position.zobrist, position.fen, evaluate(engine, position))
-                    val f = finished.incrementAndGet()
-                    if (f % 100 == 0 || f == total) {
-                        val elapsed = started.elapsedNow().inWholeSeconds
-                        val eta = elapsed * (total - f) / f
-                        println("  $f / $total ($elapsed s, ETA ${eta / 60}m ${eta % 60}s)")
-                    }
+        fun parse(args: List<String>): Options {
+            var file: String? = null
+            var minGames = MIN_GAMES
+            var i = 0
+            while (i < args.size) {
+                val arg = args[i++]
+                when {
+                    arg == "--min-games" -> minGames = args.getOrNull(i++)?.toIntOrNull()?.takeIf { it > 0 }
+                        ?: throw InputException("--min-games needs a number, 1 or more.\n$USAGE")
+                    arg.startsWith("--") -> throw InputException("Unknown option: $arg\n$USAGE")
+                    file == null -> file = arg
+                    else -> throw InputException("One PGN file only; a path with spaces needs quotes.\n$USAGE")
                 }
             }
+            return Options(windowsPath(file ?: throw InputException(USAGE)), minGames)
         }
-    }
-    workers.forEach { it.join() }
 
-    val evals: Map<Long, BookEval> = progress.done
-    val entries = tree.edges.map { edge ->
-        BookEntry(edge.parent, edge.move, evals[edge.child] ?: fail("missing evaluation (rerun to resume)"), DEPTH)
+        /** Git Bash's "/c/folder" as Windows knows it. */
+        private fun windowsPath(path: String): String =
+            if (File.separatorChar == '\\') path.replace(Regex("^/([A-Za-z])/"), "$1:/") else path
     }
-    val bytes = BookFormat.write(BookHeader(version, DEPTH, engineName), entries)
-    val out = File(bookDir, "aio64-book-$version.bin")
-    out.writeBytes(bytes)
-    val sha = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
-    println("Wrote ${out.name}: ${entries.size} entries, ${bytes.size} bytes, ${started.elapsedNow().inWholeSeconds} s.")
-    println("SHA-256: $sha")
 }
 
-/** The position's evaluation from White's side: Stockfish at [DEPTH], or the
- * rules when the game is over (no legal move). */
-fun evaluate(engine: UciEngine, position: io.github.cigizeta.aio64.chess.Position): BookEval {
-    val white = position.sideToMove == io.github.cigizeta.aio64.chess.Color.WHITE
-    if (position.legalMoves.isEmpty()) {
-        return when (position.status) {
-            // The side to move is mated: the move that led here mates at once.
-            io.github.cigizeta.aio64.chess.Status.CHECKMATE -> BookEval.Mate(if (white) -1 else 1)
-            else -> BookEval.Cp(0)
-        }
+/**
+ * Counts the moves of a PGN collection and writes two books of them into the
+ * book folder: `<name>-n10.bin` in Polyglot format, each move weighted by its
+ * number of games, and `<name>-n10.a64` in Aio64's own, with results and
+ * ratings. 10 is the minimum of games for a move to enter.
+ */
+fun main(args: Array<String>) {
+    try {
+        build(Options.parse(args.toList()))
+    } catch (e: InputException) {
+        System.err.println(e.message)
+        exitProcess(1)
     }
-    val line = engine.search(position.fen, DEPTH)
-    val sign = if (white) 1 else -1
-    return line.mate?.let { BookEval.Mate(it * sign) } ?: BookEval.Cp((line.cp ?: 0) * sign)
 }
 
-fun fail(message: String): Nothing {
-    System.err.println(message)
-    kotlin.system.exitProcess(1)
+private fun build(options: Options) {
+    val folder = File(System.getProperty("aio64.bookDir").orEmpty()
+        .ifEmpty { throw InputException("Set aio64.bookDir (the book folder) in local.properties.") })
+    if (!folder.isDirectory && !folder.mkdirs()) throw InputException("Cannot create the book folder named in local.properties.")
+    val collection = Collection(File(options.file))
+
+    println("Reading ${collection.name} twice; a move enters with at least ${options.minGames} games.")
+    val started = TimeSource.Monotonic.markNow()
+    fun seconds() = started.elapsedNow().inWholeSeconds
+    val counted = count(
+        options.minGames,
+        progress = { pass, games -> if (games % 50_000 == 0) println("  pass $pass of 2: ${grouped(games)} games, ${seconds()} s") },
+        finished = { pass, games -> println("Finished pass $pass of 2: ${grouped(games)} games, ${seconds()} s") },
+        games = collection::forEachGame,
+    )
+    if (counted.games == 0) throw InputException("No games to count in ${options.file}.")
+
+    val name = "${collection.name}-n${options.minGames}"
+    write(File(folder, "$name.bin"), Polyglot.write(counted.moves))
+    write(File(folder, "$name.a64"), GameBook.write(options.minGames, counted.games, counted.moves))
+
+    println("Games counted: ${grouped(counted.games)}")
+    if (counted.cut > 0) println("  of which up to an unreadable move: ${grouped(counted.cut)}")
+    if (counted.otherStart > 0) println("Skipped, another starting position: ${grouped(counted.otherStart)}")
+    if (counted.variants > 0) println("Skipped, not standard chess: ${grouped(counted.variants)}")
+    println("Positions: ${grouped(counted.moves.distinctBy { it.key }.size)}, moves: ${grouped(counted.moves.size)}")
+    println("Written to the book folder: $name.bin, $name.a64")
+    println("Time: ${seconds()} s")
 }
 
-/** Evaluations done so far, kept in a TSV file (key, FEN, evaluation) so a
- * stopped run resumes. Its first line records the engine and depth; a
- * progress file from another engine or depth is refused. */
-class Progress(private val file: File, engine: String, depth: Int) {
-    private val headerLine = "# $engine, depth $depth"
-    val done: MutableMap<Long, BookEval> = ConcurrentHashMap()
+/** "863,790". */
+private fun grouped(number: Int): String = number.toString().reversed().chunked(3).joinToString(",").reversed()
 
-    init {
-        if (file.isFile) {
-            val lines = file.readLines()
-            if (lines.firstOrNull() != headerLine) {
-                fail("${file.name} was made by another engine or depth (${lines.firstOrNull()}); delete it to start over.")
-            }
-            lines.drop(1).filter { it.isNotBlank() }.forEach { line ->
-                val (key, _, raw) = line.split('\t')
-                done[key.toLong()] = BookFormat.decodeEval(raw.toInt())
-            }
-        } else {
-            file.writeText("$headerLine\n")
-        }
-    }
-
-    @Synchronized
-    fun add(key: Long, fen: String, eval: BookEval) {
-        file.appendText("$key\t$fen\t${BookFormat.encodeEval(eval)}\n")
-        done[key] = eval
-    }
+/** Under a temporary name until complete: a stopped run leaves no half book. */
+private fun write(file: File, bytes: ByteArray) {
+    val temporary = File(file.path + ".tmp")
+    temporary.writeBytes(bytes)
+    Files.move(temporary.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
 }

@@ -21,9 +21,11 @@ private val PROMOTIONS = listOf(PieceType.QUEEN, PieceType.ROOK, PieceType.BISHO
 class Position private constructor(
     private val board: Array<Piece?>,
     val sideToMove: Color,
-    private val castling: Int,
-    /** The square a pawn may capture onto en passant, or -1. */
-    private val epSquare: Int,
+    /** The rights left, bits 0 to 3: White's kingside and queenside, then Black's. */
+    internal val castling: Int,
+    /** The square the pawn that just made a double step passed over, or -1
+     * (set after every double step, whether or not anything can capture). */
+    internal val epSquare: Int,
     val halfmoveClock: Int,
     val fullmoveNumber: Int,
 ) {

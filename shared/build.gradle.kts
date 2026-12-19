@@ -14,8 +14,8 @@ plugins {
  * Copies the pinned engine book from the book folder into the app's resources
  * (book/aio64-book.bin), after checking its SHA-256. Without a book folder or
  * without a pinned checksum, nothing is copied and the app runs without the
- * Explorer's Book source (someone building from source); a pinned book that
- * is missing or different fails the build.
+ * Explorer's Book source (someone building from source), and so it does when
+ * the pinned book is missing; one that is different fails the build.
  */
 abstract class CopyBook : DefaultTask() {
     @get:Input abstract val bookDir: Property<String>
@@ -34,7 +34,11 @@ abstract class CopyBook : DefaultTask() {
         }
         val name = "aio64-book-${version.get()}.bin"
         val source = File(bookDir.get(), name)
-        if (!source.isFile) throw GradleException("The pinned book $name is not in the book folder (aio64.bookDir).")
+        // Only a warning: the folder also receives the books :bookGen makes, and need not hold this one.
+        if (!source.isFile) {
+            logger.warn("No engine book: $name is not in the book folder (aio64.bookDir).")
+            return
+        }
         val bytes = source.readBytes()
         val actual = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
         if (actual != expected) {
