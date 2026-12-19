@@ -1,9 +1,9 @@
 # TODO
 
-**Resume here (2026-12-02 evening), branch `dante`, all committed and
+**Resume here (2026-12-19), branch `dante`, all committed and
 pushed.**
 
-Done today: score badges (eval-badge-v1.md) and the evaluation bar
+Done on 2026-12-02: score badges (eval-badge-v1.md) and the evaluation bar
 (eval-bar-v1.md) on the desktop; Android restored (android-restore-v1.md:
 `./gradlew :androidApp:installDebug` installs on the connected phone,
 `./gradlew emulator` starts the emulator; `androidRun` removed
@@ -25,10 +25,13 @@ then the Windows pass.
 **Done (2026-12-19): the session on Android**
 (android-session-v1.md): the open trees saved and restored.
 
-**In progress (2026-12-19): settings on Android**
-(android-settings-v1.md): navigation and engine options; code written, to
-be checked on the phone. Afterwards: games
-database, Lichess (network, token storage), Copying.txt in the APK
+**In progress: settings on Android** (android-settings-v1.md). Done
+(2026-12-19): the navigation and the Engine section. Missing: Accounts,
+Lichess Token, and Explain (waits for Sign in with ChatGPT).
+
+**Next: Settings > Accounts**, with the games database it needs, design
+first (the desktop's database code does not run on Android as it is).
+Afterwards: Lichess (network, token storage), Copying.txt in the APK
 (android-stockfish-v1.md).
 
 **No desktop app checks until the Android work is complete (developer,

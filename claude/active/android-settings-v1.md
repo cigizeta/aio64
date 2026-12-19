@@ -1,7 +1,13 @@
 # Settings on Android, v1: navigation and engine options
 
-Status (2026-12-19): design approved by the developer; code written, to be
-built and checked on the phone. Portrait only (portrait-layout-v1.md,
+Status (2026-12-19): in progress. The navigation and the Engine section are
+done, checked on the phone and pushed by the developer. Missing sections:
+
+- **Accounts:** next, with the games database.
+- **Lichess Token:** with playing on Lichess.
+- **Explain:** waits for Sign in with ChatGPT.
+
+Portrait only (portrait-layout-v1.md,
 "Order of work").
 
 ## Navigation (developer: option A)
