@@ -21,6 +21,11 @@ val Site.title: String get() = when (this) {
 /** "Lichess: alice". */
 val Account.label: String get() = "${site.title}: $username"
 
+/** The order accounts are listed in everywhere: by site (Lichess, then
+ * Chess.com), then by name, ignoring case. */
+fun List<Account>.inOrder(): List<Account> =
+    sortedWith(compareBy<Account> { it.site }.thenBy { it.username.lowercase() })
+
 /**
  * One finished game as stored. Results are "1-0", "0-1", "1/2-1/2".
  * Terminations: checkmate, resignation, time, time-insufficient,

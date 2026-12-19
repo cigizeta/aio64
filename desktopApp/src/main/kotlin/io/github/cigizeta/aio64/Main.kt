@@ -38,7 +38,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import io.github.cigizeta.aio64.book.ResourceBook
 import io.github.cigizeta.aio64.games.ResourceOpenings
-import io.github.cigizeta.aio64.games.Sync
+import io.github.cigizeta.aio64.games.AccountCheck
 import io.github.cigizeta.aio64.settings.CredentialStore
 import io.github.cigizeta.aio64.settings.DataDir
 import io.github.cigizeta.aio64.settings.EngineOptions
@@ -242,7 +242,7 @@ fun main() {
                     configureExplain(updated)
                 },
                 accounts = settings.accounts,
-                checkAccount = Sync::checkAccount,
+                checkAccount = { AccountCheck().check(it) },
                 onAddAccount = { account ->
                     updateSettings(settings.copy(accounts = settings.accounts + account))
                     state.gamesChanged()

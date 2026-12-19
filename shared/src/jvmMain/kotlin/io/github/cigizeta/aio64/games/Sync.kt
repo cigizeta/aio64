@@ -1,6 +1,5 @@
 package io.github.cigizeta.aio64.games
 
-import io.github.cigizeta.aio64.settings.Account
 import io.github.cigizeta.aio64.settings.Site
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -62,23 +61,6 @@ object Sync {
             status == 404 -> throw SyncException(notFound)
             status == 429 -> throw SyncException("$site asks to slow down: try again in a minute.")
             status !in 200..299 && status != 304 -> throw SyncException("$site answered HTTP $status.")
-        }
-    }
-
-    /** Null if [account] exists on its site, else a plain message. */
-    fun checkAccount(account: Account): String? {
-        val (url, site) = when (account.site) {
-            Site.Lichess -> "$LICHESS/api/user/${enc(account.username)}" to "Lichess"
-            Site.ChessCom -> "$CHESSCOM/${enc(account.username.lowercase())}" to "Chess.com"
-        }
-        return try {
-            val response = send(request(url).GET().build(), HttpResponse.BodyHandlers.discarding(), site)
-            if (response.statusCode() == 404) "No $site player \"${account.username}\"." else {
-                check(response.statusCode(), site, "No $site player \"${account.username}\".")
-                null
-            }
-        } catch (e: SyncException) {
-            e.message
         }
     }
 

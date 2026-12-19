@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Lichess and Chess.com, public data only. Granted without asking. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!-- No backup: the app's files stay on the phone, never copied to a Google account. -->
     <application
         android:allowBackup="false"

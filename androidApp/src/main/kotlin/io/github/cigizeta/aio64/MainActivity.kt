@@ -21,6 +21,8 @@ import androidx.compose.runtime.snapshotFlow
 import io.github.cigizeta.aio64.chess.Trees
 import io.github.cigizeta.aio64.engine.EngineException
 import io.github.cigizeta.aio64.engine.EngineProcess
+import io.github.cigizeta.aio64.games.AccountCheck
+import io.github.cigizeta.aio64.lichess.LichessToken
 import io.github.cigizeta.aio64.settings.EngineOptions
 import io.github.cigizeta.aio64.settings.SessionStore
 import io.github.cigizeta.aio64.settings.Settings
@@ -28,8 +30,10 @@ import io.github.cigizeta.aio64.settings.SettingsStore
 import io.github.cigizeta.aio64.ui.AnalysisState
 import io.github.cigizeta.aio64.ui.PortraitSettings
 import io.github.cigizeta.aio64.ui.SettingsSection
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.Executors
@@ -72,6 +76,15 @@ class MainActivity : ComponentActivity() {
                     onBack = ::back,
                     engine = AppState.settings.engineOptions(),
                     onEngine = { AppState.setEngineOptions(this@MainActivity, it) },
+                    accounts = AppState.settings.accounts,
+                    checkAccount = { account -> withContext(Dispatchers.IO) { AccountCheck().check(account) } },
+                    onAddAccount = { account ->
+                        val settings = AppState.settings
+                        AppState.updateSettings(this@MainActivity, settings.copy(accounts = settings.accounts + account))
+                    },
+                    onDeleteAccount = { account ->
+                        AppState.updateSettings(this@MainActivity, LichessToken.withoutAccount(AppState.settings, account))
+                    },
                 )
             })
         }
@@ -113,16 +126,21 @@ private object AppState {
 
     private val handler = Handler(Looper.getMainLooper())
 
+    /** Applies and saves [new]. A failure to save must not stop the app. */
+    fun updateSettings(context: Context, new: Settings) {
+        settings = new
+        try {
+            settingsStore(context).save(new)
+        } catch (e: IOException) {
+            Log.w("Aio64", "The settings were not saved", e)
+        }
+    }
+
     /** Saves the new engine options at once, and restarts the engine with
      * them shortly after the last tap, so several taps restart it once. */
     fun setEngineOptions(context: Context, options: EngineOptions) {
         val app = context.applicationContext
-        settings = settings.copy(engine = options)
-        try {
-            settingsStore(app).save(settings)
-        } catch (e: IOException) {
-            Log.w("Aio64", "The settings were not saved", e)
-        }
+        updateSettings(app, settings.copy(engine = options))
         handler.removeCallbacksAndMessages(null)
         handler.postDelayed({
             val state = state

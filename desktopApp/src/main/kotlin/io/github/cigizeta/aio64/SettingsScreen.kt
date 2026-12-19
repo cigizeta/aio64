@@ -39,6 +39,7 @@ import io.github.cigizeta.aio64.explain.ChatCompletions
 import io.github.cigizeta.aio64.explain.ExplainException
 import io.github.cigizeta.aio64.games.MAX_ACCOUNTS
 import io.github.cigizeta.aio64.games.MAX_GAMES_PER_ACCOUNT
+import io.github.cigizeta.aio64.games.inOrder
 import io.github.cigizeta.aio64.games.label
 import io.github.cigizeta.aio64.games.title
 import io.github.cigizeta.aio64.lichess.LichessToken
@@ -240,7 +241,7 @@ fun SettingsScreen(
                                     if (accounts.isEmpty()) Text("No accounts yet.", color = muted)
                                     // Each account once, with a red Delete (confirmed: it deletes
                                     // the account's games from this PC).
-                                    accounts.forEach { account ->
+                                    accounts.inOrder().forEach { account ->
                                         val owner = account.site == Site.Lichess && account.username.equals(tokenOwner, ignoreCase = true)
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Text(account.label, Modifier.weight(1f))

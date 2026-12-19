@@ -28,7 +28,7 @@ class LocalGames(
     private fun <T> db(work: (GamesDb) -> T): T = GamesDb(file).use(work)
 
     override suspend fun summaries(): List<AccountSummary> = withContext(Dispatchers.IO) {
-        db { db -> accounts().map { AccountSummary(it, db.countGames(it)) } }
+        db { db -> accounts().inOrder().map { AccountSummary(it, db.countGames(it)) } }
     }
 
     override suspend fun syncAll(progress: (String) -> Unit): String = withContext(Dispatchers.IO) {

@@ -29,8 +29,10 @@ then the Windows pass.
 (2026-12-19): the navigation and the Engine section. Missing: Accounts,
 Lichess Token, and Explain (waits for Sign in with ChatGPT).
 
-**Next: Settings > Accounts**, with the games database it needs, design
-first (the desktop's database code does not run on Android as it is).
+**In progress: Settings > Accounts** (android-accounts-v1.md): code
+written, to be checked on the phone. **Then the games database** that uses
+the accounts, design first (the desktop's database code does not run on
+Android as it is).
 Afterwards: Lichess (network, token storage), Copying.txt in the APK
 (android-stockfish-v1.md).
 
@@ -43,7 +45,10 @@ desktop afterwards:
   shared with Android, android-session-v1.md);
 - Settings > Engine still works and settings are kept (the panel and
   SettingsStore are now shared, android-settings-v1.md); unticking
-  Infinite returns to the previous depth.
+  Infinite returns to the previous depth;
+- Settings > Accounts: adding still checks the site (shared code now), and
+  accounts are ordered by site, then name, there and in All Games
+  (android-accounts-v1.md).
 
 **Wanted, not scheduled (developer, 2026-12-19): a personal signing key**
 for Android, shared by Aio64 and alfiere, instead of the debug key. The
