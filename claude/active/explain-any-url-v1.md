@@ -1,7 +1,8 @@
 # Explain with any URL, never a key: design and plan, v1
 
-Status (2026-12-19): design approved by the developer; plan waiting for
-approval, **no code yet**. Feature 1 of explain-desiderata-v2.md. Phone and
+Status (2026-12-19): design and plan approved by the developer; **code
+written, not yet compiled, tested or checked on the phone** (see Checks).
+Feature 1 of explain-desiderata-v2.md. Phone and
 desktop share the code; the new screen is the phone's, portrait only.
 
 ## Protocol: OpenAI-compatible, nothing else
@@ -89,12 +90,16 @@ that the list of models was not found, not that Explain cannot work.
     Requests against a small local server: the two paths, no
     `Authorization` header, a streamed answer, 401, 404 on `/models`.
 
-## To verify while implementing
+## Notes from the implementation
 
-- Whether `ACCESS_LOCAL_NETWORK` has to be requested on Android 16 and
-  lower: expected not to exist there, so asked only from API 37.
-- The status text "set it in Settings (⚙)": the phone has ☰, so just
-  "in Settings".
+- The permission is asked only from Android 17 (API 37); on older versions
+  it is assumed not to exist (Google's page does not say).
+- The network calls moved off the UI thread, where Android forbids them.
+- A connection that times out now has its own message (address, or the
+  server does not accept other devices), instead of "60 seconds".
+- One HTTP client for the whole app, not one per change in Settings.
+- The APK leaves out a useless OSGi file that several libraries may ship at
+  the same path, as a precaution against a packaging error.
 
 ## Checks (developer)
 

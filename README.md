@@ -24,8 +24,9 @@ Windows and Android. There are no releases and no support: if you want it, build
   Copy PGN and Copy FEN, and the session restored on the next start.
 - **Live engine:** Stockfish, embedded in the app, ready right after install, offline too. Lines,
   depth (or infinite), threads and memory are set in Settings.
-- **Explain:** asks a language model on your PC (such as Ollama or LM Studio) about the current
-  position, with streamed Markdown answers. No API keys, no paid services.
+- **Explain:** asks a language model about the current position, with streamed Markdown answers,
+  through any OpenAI-compatible server that needs no key (such as Ollama or LM Studio on your PC).
+  No API keys, no paid services.
 - **Your games:** syncs your Lichess and Chess.com games into a local database, listed in
   Finished games with filters.
 - **Lichess correspondence play:** with a Lichess API token (Settings, Lichess Token), the
@@ -81,8 +82,14 @@ file from Stockfish's GitHub releases and checks it against a pinned SHA-256.
 
 ## No API keys
 
-Aio64 never accepts an API key or a paid service: no setting can run up a bill. Explain talks only
-to a model on the same PC (`localhost` or `127.0.0.1`), such as Ollama or LM Studio.
+Aio64 never accepts or sends an API key: no setting can run up a bill. Explain talks to any
+OpenAI-compatible server that answers without one, at the address you choose in Settings: on the
+same device, on your home network or on the internet. The question holds the position and the
+engine's lines, never the players' names.
+
+To use Ollama on a PC from the phone, set `OLLAMA_HOST` to `0.0.0.0:11434` on the PC, restart
+Ollama, and let it through the firewall. It asks for no password, so do this only on a network you
+trust. The address to write on the phone is `http://<the PC's address>:11434/v1`.
 
 ## Version
 

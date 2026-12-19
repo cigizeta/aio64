@@ -189,6 +189,14 @@ class AnalysisState(val trees: Trees = Trees()) {
     /** The configured endpoint, or null when Settings has none. */
     var explainer: Explainer? = null
 
+    /** Where requests run, on the UI thread; set by the app at startup. Not
+     * a screen's scope: an answer keeps arriving while Settings is open. */
+    lateinit var explainScope: CoroutineScope
+
+    /** Called before a request: null to go on, else why it cannot be sent.
+     * Android asks its permission to reach the home network here. */
+    var beforeExplain: (suspend () -> String?)? = null
+
     /** The answers asked so far, one per move of a tree (by node identity,
      * not by position), in memory only. Closing a tree drops its answers. */
     private val answers = mutableStateMapOf<Node, ExplainAnswer>()
@@ -233,20 +241,17 @@ class AnalysisState(val trees: Trees = Trees()) {
      * meanwhile. Moving away before that depth drops the request: the engine
      * stops analysing a position the board has left.
      */
-    fun explain(scope: CoroutineScope) {
+    fun explain() {
         if (!canExplainHere()) return
         val node = tree.current
         val position = node.position
         val fen = position.fen
         val gameOver = position.legalMoves.isEmpty()
-        val label = trees.label(trees.currentIndex)
-        // The title is the message's first line, which needs no engine result.
-        val title = Explain.message(label, node, "", null).lineSequence().first()
-            .removePrefix("Explain this position (").removeSuffix(").")
-        val answer = ExplainAnswer(title)
+        // The board's name (often the players) is shown here only, never sent.
+        val answer = ExplainAnswer("${trees.label(trees.currentIndex)}, ${Explain.where(node)}")
         answers[node] = answer
         val ex = explainer ?: run {
-            answer.status = "No AI endpoint: set it in Settings (⚙)."
+            answer.status = "No AI endpoint: set the address and the model in Settings > Explain."
             return
         }
         if (!gameOver && engine == null) {
@@ -256,13 +261,17 @@ class AnalysisState(val trees: Trees = Trees()) {
         // Paused, the depth Explain waits for would never come (unless known).
         val known = results[fen]?.takeIf { it.depth >= Explain.MIN_DEPTH }
         if (!gameOver && enginePaused && known == null) {
-            answer.status = "The engine is paused: resume it (the depth square) to explain."
+            answer.status = "The engine is paused: resume it to explain."
             return
         }
 
         running = answer
-        explainJob = scope.launch {
+        explainJob = explainScope.launch {
             try {
+                beforeExplain?.invoke()?.let {
+                    answer.status = it
+                    return@launch
+                }
                 var result: EngineResult? = null
                 if (!gameOver) {
                     answer.status = "Waiting for depth ${Explain.MIN_DEPTH}..."
@@ -277,7 +286,7 @@ class AnalysisState(val trees: Trees = Trees()) {
                     result = reached
                 }
                 answer.depth = result?.depth
-                val message = Explain.message(label, node, engine?.name ?: "Engine", result)
+                val message = Explain.message(node, engine?.name ?: "Engine", result)
                 answer.status = "Asking ${ex.model}..."
                 var raw = ""
                 var reasoning = ""

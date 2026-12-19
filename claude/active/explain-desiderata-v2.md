@@ -1,8 +1,8 @@
 # Explain: desiderata, v2
 
-Status (2026-12-19): desiderata agreed with the developer. Feature 1 has its
-design and plan in explain-any-url-v1.md, **no code yet**; features 2 and 3
-have neither. Where they disagree, this replaces
+Status (2026-12-19): desiderata agreed with the developer. Feature 1 is
+written, not yet checked (explain-any-url-v1.md); features 2 and 3 have no
+design yet. Where they disagree, this replaces
 mentes_zero_api_key_authentication_llm_integration_spec.md and
 mentes_explain_no_api_keys_plan.md: "this machine only" is dropped, and
 ChatGPT comes last, not first. "Never an API key" stays.

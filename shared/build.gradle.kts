@@ -112,6 +112,11 @@ kotlin {
             // Explain answers are Markdown (Apache-2.0).
             implementation(libs.markdown.renderer.m3)
         }
+        androidMain.dependencies {
+            // Ktor's engine for Explain (Apache-2.0): Android has no
+            // java.net.http, which the desktop's engine needs.
+            implementation(libs.ktor.client.okhttp)
+        }
         // The engine book, when the build has one (copyBook).
         jvmMain.get().resources.srcDir(copyBook)
         jvmMain.dependencies {

@@ -121,6 +121,11 @@ android {
         jniLibs {
             useLegacyPackaging = true
         }
+        // OSGi metadata, useless on Android: several libraries ship it at
+        // the same path, which would stop the build.
+        resources {
+            excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
+        }
     }
 
     // Android's dexer does not accept Java 25 class files.

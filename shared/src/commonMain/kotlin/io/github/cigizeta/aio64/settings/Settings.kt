@@ -12,7 +12,8 @@ import kotlinx.serialization.Serializable
 data class Settings(
     /** The engine options, or null for the platform defaults. */
     val engine: EngineOptions? = null,
-    /** OpenAI-compatible base URL, e.g. https://api.openai.com/v1. */
+    /** OpenAI-compatible base URL of a server that needs no key, e.g.
+     * http://localhost:11434/v1. */
     val explainBaseUrl: String = "",
     val explainModel: String = "",
     val accounts: List<Account> = emptyList(),

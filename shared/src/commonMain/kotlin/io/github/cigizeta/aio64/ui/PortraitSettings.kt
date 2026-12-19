@@ -32,6 +32,7 @@ import io.github.cigizeta.aio64.settings.EngineOptions
 /** The sections of the portrait Settings: only those that work on the phone. */
 enum class SettingsSection(val title: String) {
     Engine("Engine"),
+    Explain("Explain"),
     Accounts("Accounts"),
     LichessToken("Lichess Token"),
 }
@@ -49,6 +50,10 @@ fun PortraitSettings(
     onBack: () -> Unit,
     engine: EngineOptions,
     onEngine: (EngineOptions) -> Unit,
+    explainUrl: String,
+    explainModel: String,
+    onExplain: (baseUrl: String, model: String) -> Unit,
+    testExplain: suspend (baseUrl: String, model: String) -> String,
     accounts: List<Account>,
     /** Null if the account exists on its site, else a message. */
     checkAccount: suspend (Account) -> String?,
@@ -78,6 +83,7 @@ fun PortraitSettings(
                     SettingsSection.entries.forEach {
                         val value = when (it) {
                             SettingsSection.Engine -> summary(engine)
+                            SettingsSection.Explain -> if (explainUrl.isBlank() || explainModel.isBlank()) "Not set" else explainModel
                             SettingsSection.Accounts -> when (accounts.size) {
                                 0 -> "No accounts yet"
                                 1 -> "1 account"
@@ -103,6 +109,10 @@ fun PortraitSettings(
 
                 SettingsSection.Engine -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
                     EngineSettings(engine, onEngine, narrow = true)
+                }
+
+                SettingsSection.Explain -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+                    ExplainSettings(explainUrl, explainModel, onExplain, testExplain, onPhone = true)
                 }
 
                 SettingsSection.Accounts -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {

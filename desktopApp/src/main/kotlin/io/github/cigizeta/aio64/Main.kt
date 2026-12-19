@@ -22,6 +22,7 @@ import androidx.compose.ui.window.rememberWindowState
 import io.github.cigizeta.aio64.engine.EngineException
 import io.github.cigizeta.aio64.engine.EngineProcess
 import io.github.cigizeta.aio64.explain.ChatCompletions
+import io.github.cigizeta.aio64.explain.EndpointUrl
 import io.github.cigizeta.aio64.games.LocalGames
 import io.github.cigizeta.aio64.games.MAX_ACCOUNTS
 import io.github.cigizeta.aio64.lichess.Correspondence
@@ -114,9 +115,9 @@ fun main() {
     // deleted from the Credential Manager.
     runCatching { secretStore.delete() }
 
-    // Explain needs a base URL on this machine and a model; no key, ever.
+    // Explain needs an address and a model; no key, ever.
     fun configureExplain(s: Settings) {
-        state.explainer = if (s.explainModel.isNotBlank() && ChatCompletions.refusal(s.explainBaseUrl) == null) {
+        state.explainer = if (s.explainModel.isNotBlank() && EndpointUrl.refusal(s.explainBaseUrl) == null) {
             ChatCompletions(s.explainBaseUrl, s.explainModel)
         } else {
             null
@@ -139,6 +140,7 @@ fun main() {
     // Dispatchers.Main would need kotlinx-coroutines-swing, which the app
     // does not include.
     val appScope = CoroutineScope(SupervisorJob() + UiDispatcher)
+    state.explainScope = appScope
     val correspondence = Correspondence(
         api = HttpLichessApi(token = { lichessToken }),
         store = localGames,

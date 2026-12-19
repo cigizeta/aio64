@@ -32,7 +32,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.ui.text.TextStyle
@@ -52,7 +51,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import kotlinx.coroutines.CoroutineScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -155,7 +153,6 @@ private const val FOLLOW_SLACK = 40
 fun AnalysisScreen(state: AnalysisState, modifier: Modifier = Modifier) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
-    val explainScope = rememberCoroutineScope()
 
     BoxWithConstraints(
         modifier
@@ -179,7 +176,7 @@ fun AnalysisScreen(state: AnalysisState, modifier: Modifier = Modifier) {
         Row(Modifier.fillMaxSize()) {
             BoardColumn(state, boardSize, Modifier.width(boardSize + PADDING * 2 + BAR_SPACE).fillMaxHeight())
             VerticalDivider()
-            RightSide(state, explainScope, Modifier.weight(1f).fillMaxHeight())
+            RightSide(state, Modifier.weight(1f).fillMaxHeight())
         }
     }
 
@@ -1058,12 +1055,11 @@ private enum class AnalysisTab(val title: String) {
     Pgn("PGN"), Explorer("Explorer"), Explain("Explain"), AllGames("Finished games"), Ongoing("Ongoing games"),
 }
 
-/** The right side: tabs at full height. [scope] belongs to the whole
- * screen, so an explanation keeps streaming while another tab is shown. */
+/** The right side: tabs at full height. */
 // PrimaryTabRow was experimental in some Material 3 releases.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun RightSide(state: AnalysisState, scope: CoroutineScope, modifier: Modifier) {
+private fun RightSide(state: AnalysisState, modifier: Modifier) {
     var tab by remember { mutableStateOf(AnalysisTab.Pgn) }
     Column(modifier) {
         PrimaryTabRow(selectedTabIndex = tab.ordinal) {
@@ -1074,7 +1070,7 @@ private fun RightSide(state: AnalysisState, scope: CoroutineScope, modifier: Mod
         val content = Modifier.fillMaxWidth().weight(1f)
         when (tab) {
             AnalysisTab.Pgn -> PgnText(state, content)
-            AnalysisTab.Explain -> ExplainPane(state, scope, content)
+            AnalysisTab.Explain -> ExplainPane(state, content)
             AnalysisTab.Explorer -> ExplorerTab(state, content)
             AnalysisTab.AllGames -> AllGamesTab(state, content)
             AnalysisTab.Ongoing -> OngoingTab(state, content)
@@ -1217,7 +1213,7 @@ private fun ThinkingBlock(answer: ExplainAnswer, arriving: Boolean) {
  * and returns with its move). One request runs at a time; its Stop shows
  * on every move. The answer is selectable, to copy. */
 @Composable
-internal fun ExplainPane(state: AnalysisState, scope: CoroutineScope, modifier: Modifier) {
+internal fun ExplainPane(state: AnalysisState, modifier: Modifier) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val answer = state.answerHere()
     val running = state.running
@@ -1232,10 +1228,10 @@ internal fun ExplainPane(state: AnalysisState, scope: CoroutineScope, modifier: 
             when {
                 running != null -> OutlinedButton(onClick = state::stopExplain) { Text("Stop") }
                 // canExplainHere is false in a live game.
-                answer == null -> Button(onClick = { state.explain(scope) }, enabled = state.canExplainHere()) {
+                answer == null -> Button(onClick = state::explain, enabled = state.canExplainHere()) {
                     Text("Explain this position")
                 }
-                else -> Button(onClick = { state.explain(scope) }, enabled = state.canExplainHere()) {
+                else -> Button(onClick = state::explain, enabled = state.canExplainHere()) {
                     Text("Explain again")
                 }
             }

@@ -1,13 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Lichess and Chess.com, public data only. Granted without asking. -->
+    <!-- Lichess, Chess.com and Explain's server. Granted without asking. -->
     <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Explain's server, when it is on the home network. From Android 17 the user is asked, the
+         first time such an address is used. -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
 
     <!-- No backup: the app's files stay on the phone, never copied to a Google account. -->
     <application
         android:allowBackup="false"
         android:label="Aio64"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:icon="@mipmap/ic_launcher"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
 

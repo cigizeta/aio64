@@ -28,30 +28,30 @@ class ExplainTest {
             ),
         )
         val expected = """
-            Explain this position (Analysis 1, after 1. e4).
+            Explain this position (after 1. e4).
             FEN: rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1
             Stockfish 17.1, depth 21
             1) +0.25  1... c5 2. Nf3
             2) -0.30  1... e5 2. Nf3
         """.trimIndent()
-        assertEquals(expected, Explain.message("Analysis 1", t.current, "Stockfish 17.1", result))
+        assertEquals(expected, Explain.message(t.current, "Stockfish 17.1", result))
     }
 
     @Test
     fun messageAfterBlackMoveAndAtStart() {
         val t = tree("e4", "c5")
-        val head = Explain.message(null, t.current, "SF", null).lines().first()
+        val head = Explain.message(t.current, "SF", null).lines().first()
         assertEquals("Explain this position (after 1... c5).", head)
         t.first()
-        assertEquals("Explain this position (the starting position).", Explain.message(null, t.current, "SF", null).lines().first())
+        assertEquals("Explain this position (the starting position).", Explain.message(t.current, "SF", null).lines().first())
     }
 
     @Test
     fun messageAtMateAndStalemate() {
         val mate = tree("f3", "e5", "g4", "Qh4#")
-        assertEquals("Checkmate: Black wins.", Explain.message(null, mate.current, "SF", null).lines().last())
+        assertEquals("Checkmate: Black wins.", Explain.message(mate.current, "SF", null).lines().last())
         val stale = GameTree("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1")
-        assertEquals("Stalemate: draw.", Explain.message(null, stale.current, "SF", null).lines().last())
+        assertEquals("Stalemate: draw.", Explain.message(stale.current, "SF", null).lines().last())
     }
 
     @Test

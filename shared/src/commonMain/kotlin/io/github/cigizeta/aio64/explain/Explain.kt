@@ -39,24 +39,28 @@ object Explain {
             "the threats, and why the engine's best move is best. Ground every claim in the engine lines " +
             "given; never invent variations or evaluations. Be concise."
 
+    /** "after 12... Nf6", or "the starting position". */
+    fun where(node: Node): String = node.parent?.let { parent ->
+        val before = parent.position
+        val number = if (before.sideToMove == Color.WHITE) "${before.fullmoveNumber}." else "${before.fullmoveNumber}..."
+        "after $number ${node.san}"
+    } ?: "the starting position"
+
     /**
      * The user message:
      * ```
-     * Explain this position (<tree label>, after <move>).
+     * Explain this position (after <move>).
      * FEN: <fen>
      * <engine>, depth <n>
      * 1) +0.42  1. e4 e5 2. Nf3 ...
      * ```
-     * When the game is over, the outcome replaces the engine block.
+     * When the game is over, the outcome replaces the engine block. Never
+     * the board's name: for a played game it is the two players, and the
+     * question may go to a server on the internet.
      */
-    fun message(treeLabel: String?, node: Node, engineName: String, result: EngineResult?): String {
+    fun message(node: Node, engineName: String, result: EngineResult?): String {
         val position = node.position
-        val where = node.parent?.let { parent ->
-            val before = parent.position
-            val number = if (before.sideToMove == Color.WHITE) "${before.fullmoveNumber}." else "${before.fullmoveNumber}..."
-            "after $number ${node.san}"
-        } ?: "the starting position"
-        val head = "Explain this position (${listOfNotNull(treeLabel, where).joinToString(", ")})."
+        val head = "Explain this position (${where(node)})."
         val engine = when (position.status) {
             Status.CHECKMATE -> if (position.sideToMove == Color.WHITE) "Checkmate: Black wins." else "Checkmate: White wins."
             Status.STALEMATE -> "Stalemate: draw."

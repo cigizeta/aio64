@@ -46,7 +46,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -110,7 +109,6 @@ fun PortraitScreen(state: AnalysisState, modifier: Modifier = Modifier) {
     val tree = state.tree
     val node = tree.current
     val live = state.isLive
-    val explainScope = rememberCoroutineScope()
     // Saveable: kept while Settings is shown in place of this screen.
     var tab by rememberSaveable { mutableStateOf(PortraitTab.Moves) }
     var boardsOpen by remember { mutableStateOf(false) }
@@ -173,7 +171,7 @@ fun PortraitScreen(state: AnalysisState, modifier: Modifier = Modifier) {
                     PortraitTab.Explorer -> ExplorerTab(state, content)
                     PortraitTab.AllGames -> AllGamesTab(state, content)
                     PortraitTab.Ongoing -> OngoingTab(state, content)
-                    PortraitTab.Explain -> ExplainPane(state, explainScope, content)
+                    PortraitTab.Explain -> ExplainPane(state, content)
                 }
             }
             // Tinted like the top bar, so both read as bars.

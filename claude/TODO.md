@@ -33,9 +33,10 @@ obtained from Lichess without copying. Missing: Explain (next).
 **Next (developer, 2026-12-19), in this order:**
 
 1. **Explain with any OpenAI-compatible URL, never a key**
-   (explain-desiderata-v2.md, feature 1). Android checks done, design
-   approved; start here: the plan in explain-any-url-v1.md, waiting for
-   approval.
+   (explain-desiderata-v2.md, feature 1). Code written; start
+   here: the developer's checks in explain-any-url-v1.md, then the plan in
+   explain-models-v1.md (choosing the model from the server's list),
+   waiting for approval.
 2. "Share question" and "Copy question" (feature 2), small.
 3. **The games database on Android** that uses the accounts, design first
    (the desktop's database code does not run there as it is). Suggested

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Explain's server is an address typed by the user, often a PC at home that speaks only http.
+     Android cannot allow http for home addresses alone, so it is allowed for all; Settings warns
+     when the address is on the internet. The app's own addresses (Lichess, Chess.com) are https. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

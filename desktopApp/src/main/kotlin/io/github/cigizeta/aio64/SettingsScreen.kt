@@ -35,8 +35,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import io.github.cigizeta.aio64.explain.ChatCompletions
-import io.github.cigizeta.aio64.explain.ExplainException
 import io.github.cigizeta.aio64.games.MAX_ACCOUNTS
 import io.github.cigizeta.aio64.games.MAX_GAMES_PER_ACCOUNT
 import io.github.cigizeta.aio64.games.inOrder
@@ -49,6 +47,7 @@ import io.github.cigizeta.aio64.settings.EngineOptions
 import io.github.cigizeta.aio64.settings.Settings
 import io.github.cigizeta.aio64.settings.Site
 import io.github.cigizeta.aio64.ui.EngineSettings
+import io.github.cigizeta.aio64.ui.ExplainSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -61,15 +60,14 @@ private enum class SettingsTab(val title: String) {
     LichessToken("Lichess Token"),
 }
 
-/** Explain fields are applied this long after the last keystroke. */
+/** Engine options are applied this long after the last click. */
 private const val APPLY_DELAY_MS = 600L
 
 /**
  * Settings, sections listed on the left. Every change applies at once; there is no
  * Save. Engine: the bundled Stockfish's four options, applied shortly after
- * the last click (the engine restarts with them). Explain: a model on this
- * PC (base URL and model, no API key: Aio64 never accepts one), applied
- * shortly after typing stops. Accounts: add checks the site; delete asks
+ * the last click (the engine restarts with them). Explain: the panel shared
+ * with the phone. Accounts: add checks the site; delete asks
  * first.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -97,10 +95,6 @@ fun SettingsScreen(
     Box(Modifier.fillMaxSize()) {
         var tab by remember { mutableStateOf(SettingsTab.Engine) }
         var engine by remember { mutableStateOf(settings.engineOptions()) }
-        var baseUrl by remember { mutableStateOf(settings.explainBaseUrl) }
-        var model by remember { mutableStateOf(settings.explainModel) }
-        var explainMessage by remember { mutableStateOf<String?>(null) }
-        var explainError by remember { mutableStateOf(false) }
         var newSite by remember { mutableStateOf(Site.Lichess) }
         var newUser by remember { mutableStateOf("") }
         var accountMessage by remember { mutableStateOf<String?>(null) }
@@ -120,24 +114,12 @@ fun SettingsScreen(
             appliedEngine = engine
         }
 
-        // Explain fields: applied once typing pauses, only when changed.
-        var applied by remember { mutableStateOf(settings.explainBaseUrl to settings.explainModel) }
-        LaunchedEffect(baseUrl, model) {
-            val now = baseUrl.trim() to model.trim()
-            if (now == applied) return@LaunchedEffect
-            delay(APPLY_DELAY_MS)
-            onExplainChanged(now.first, now.second)
-            applied = now
-        }
-
         val muted = MaterialTheme.colorScheme.onSurfaceVariant
         val error = MaterialTheme.colorScheme.error
 
-        /** Back to the analysis; changes not yet applied (Explain fields,
-         * engine options) are applied first. */
+        /** Back to the analysis; engine options not yet applied are applied
+         * first (Explain's panel does the same for its fields). */
         fun back() {
-            val now = baseUrl.trim() to model.trim()
-            if (now != applied) onExplainChanged(now.first, now.second)
             if (engine != appliedEngine) onEngineOptions(engine)
             onBack()
         }
@@ -179,58 +161,8 @@ fun SettingsScreen(
                             when (tab) {
                                 SettingsTab.Engine -> EngineSettings(engine, onChange = { engine = it })
 
-                                SettingsTab.Explain -> {
-                                    Text(
-                                        "A model on this PC, such as Ollama or LM Studio. No API keys.",
-                                        Modifier.padding(bottom = 6.dp),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = muted,
-                                    )
-                                    val refused = baseUrl.isNotBlank() && ChatCompletions.refusal(baseUrl) != null
-                                    OutlinedTextField(
-                                        value = baseUrl,
-                                        onValueChange = { baseUrl = it; explainMessage = null },
-                                        label = { Text("Base URL (e.g. http://localhost:11434/v1)") },
-                                        singleLine = true,
-                                        isError = refused,
-                                        supportingText = if (refused) {
-                                            { Text(ChatCompletions.refusal(baseUrl).orEmpty()) }
-                                        } else {
-                                            null
-                                        },
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
-                                    OutlinedTextField(
-                                        value = model,
-                                        onValueChange = { model = it; explainMessage = null },
-                                        label = { Text("Model") },
-                                        singleLine = true,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        OutlinedButton(
-                                            enabled = baseUrl.isNotBlank() && !refused && !busy,
-                                            onClick = {
-                                                busy = true
-                                                explainMessage = "Testing..."
-                                                explainError = false
-                                                scope.launch {
-                                                    try {
-                                                        explainMessage = testExplain(baseUrl.trim(), model.trim())
-                                                    } catch (e: ExplainException) {
-                                                        explainMessage = e.message
-                                                        explainError = true
-                                                    } finally {
-                                                        busy = false
-                                                    }
-                                                }
-                                            },
-                                        ) { Text("Test") }
-                                        explainMessage?.let {
-                                            Text(it, style = MaterialTheme.typography.bodySmall, color = if (explainError) error else muted)
-                                        }
-                                    }
-                                }
+                                SettingsTab.Explain ->
+                                    ExplainSettings(settings.explainBaseUrl, settings.explainModel, onExplainChanged, testExplain)
 
                                 SettingsTab.Accounts -> {
                                     Text(
