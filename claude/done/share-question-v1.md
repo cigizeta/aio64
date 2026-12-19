@@ -1,7 +1,7 @@
 # Share question, Copy question: design and plan, v1
 
-Status (2026-12-19): approved by the developer; **code written, not yet
-compiled, tested or checked on the phone** (see Checks). Feature 2 of explain-desiderata-v2.md.
+Status (2026-12-19): **done**, used on the phone and pushed by the
+developer; the desktop is checked in the Windows pass. Feature 2 of explain-desiderata-v2.md.
 
 Why: only a frontier model understands chess well enough, and Aio64 takes no
 key. Sharing hands the question to the user's own ChatGPT, Claude or Gemini

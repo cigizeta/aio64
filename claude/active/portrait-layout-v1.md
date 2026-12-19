@@ -192,8 +192,10 @@ a played game's main line; with this rule it cannot.
   are shown as written, and nothing is detected from the moves. New boards,
   boards from a FEN and ongoing games show nothing.
 
-## Engine tab, under review (developer, 2026-12-19)
+## Engine tab, reviewed (developer, 2026-12-19)
 
+- The font stays small: five lines fill the developer's screen exactly; on
+  a smaller one the tab scrolls.
 - A tap anywhere on an engine line plays its first move. Not the move
   touched: the text is too small for a finger.
 - Each line takes exactly two rows, cut with "..." when longer, so the

@@ -34,23 +34,28 @@ Engine, Accounts (android-accounts-v1.md), Lichess Token
 (explain-models-v1.md). The experience is right; a small local model
 (Qwen3) does not understand chess, only a frontier model would.
 
-**Next (developer, 2026-12-19), in this order:**
+**Done (2026-12-19): "Share question"** to an AI app on the phone, "Copy
+question" on the desktop (share-question-v1.md): the way to a frontier
+model without a key.
 
-1. **"Share question" and "Copy question"** (explain-desiderata-v2.md,
-   feature 2), small; start here: share-question-v1.md, code written,
-   to be checked by the developer. It is the way to a frontier model without a key.
-   Then, Android tab by tab, and the ☰ menu item by item (developer):
-   first the Moves tab (PGN): reviewed, the result and how the game ended
-   added (portrait-layout-v1.md); to be checked once the games database is
-   on the phone, with played games. Next: Engine. The Explorer waits for its
-   book. Found: Ongoing games says "No Lichess token" even when one is set,
-   and Find player always ends in "Profiles are not available".
-2. **The games database on Android** that uses the accounts, design first
+**In progress (developer, 2026-12-19): Android tab by tab,** then the ☰
+menu item by item (portrait-layout-v1.md). Moves, Engine and Explain are
+done; how a played game ended (Moves tab) is to be checked once the games
+database is on the phone. The Explorer waits for its book.
+
+**Next, in this order:**
+
+1. **Finished games: the games database on Android** that uses the
+   accounts; start here, design first
    (the desktop's database code does not run there as it is). Suggested
    steps: storage, sync, Finished games, Explorer. To ask the developer:
    what it is for on the phone, how many games, sync by tap only or also at
    start, what a row shows, everything offline.
-3. Playing on Lichess, Copying.txt in the APK (android-stockfish-v1.md).
+2. Ongoing games: playing on Lichess. Today the tab says "No Lichess
+   token" even when one is set.
+3. The ☰ menu. Found: Find player always ends in "Profiles are not
+   available"; Game review only says it is not implemented.
+4. Copying.txt in the APK (android-stockfish-v1.md).
 
 Sign in with ChatGPT is last, perhaps never (feature 3).
 

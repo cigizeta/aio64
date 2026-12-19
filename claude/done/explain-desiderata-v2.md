@@ -1,8 +1,8 @@
 # Explain: desiderata, v2
 
 Status (2026-12-19): desiderata agreed with the developer. Feature 1 is
-done (explain-any-url-v1.md, explain-models-v1.md); features 2 and 3 have no
-design yet.
+done (explain-any-url-v1.md, explain-models-v1.md), and so is feature 2
+(share-question-v1.md); feature 3 has no design yet.
 
 Found while using feature 1 (developer, 2026-12-19): the experience is
 right, but a small local model (Qwen3) does not understand chess; only a
