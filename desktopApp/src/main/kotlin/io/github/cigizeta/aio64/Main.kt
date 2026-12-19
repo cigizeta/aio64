@@ -58,7 +58,7 @@ import java.io.File
 import java.util.concurrent.Executors
 
 fun main() {
-    val sessionStore = SessionStore()
+    val sessionStore = SessionStore(DataDir.path)
     val saved = sessionStore.load()
 
     val settingsStore = SettingsStore()

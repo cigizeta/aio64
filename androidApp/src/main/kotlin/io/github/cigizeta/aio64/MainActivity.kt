@@ -4,20 +4,27 @@ import android.content.Context
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import io.github.cigizeta.aio64.chess.Trees
 import io.github.cigizeta.aio64.engine.EngineException
 import io.github.cigizeta.aio64.engine.EngineProcess
+import io.github.cigizeta.aio64.settings.SessionStore
 import io.github.cigizeta.aio64.ui.AnalysisState
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import java.io.File
+import java.io.IOException
 import kotlin.concurrent.thread
 
 /**
- * The analysis board with Stockfish, for now without games, Lichess or
- * saving. The desktop wiring (desktopApp's main) comes over one service at
+ * The analysis board with Stockfish and the saved session, for now without
+ * settings, games or Lichess. The desktop wiring (desktopApp's main) comes over one service at
  * a time.
  */
 class MainActivity : ComponentActivity() {
@@ -32,6 +39,13 @@ class MainActivity : ComponentActivity() {
         AndroidPlatform.init(this)
         val state = AppState.analysis(this)
         setContent {
+            // Saved one second after the last change; onStop saves the rest.
+            LaunchedEffect(Unit) {
+                snapshotFlow { state.revision }.collectLatest {
+                    delay(1000)
+                    AppState.save(this@MainActivity)
+                }
+            }
             App(state, settings = {
                 // Nothing to set on Android yet: Settings closes at once.
                 LaunchedEffect(Unit) { state.settingsOpen = false }
@@ -45,8 +59,10 @@ class MainActivity : ComponentActivity() {
         AppState.analysis(this).appHidden(false)
     }
 
+    // Saved here too: Android may kill an app out of sight without notice.
     override fun onStop() {
         AppState.analysis(this).appHidden(true)
+        AppState.save(this)
         super.onStop()
     }
 }
@@ -58,9 +74,27 @@ class MainActivity : ComponentActivity() {
 private object AppState {
     private var state: AnalysisState? = null
 
-    fun analysis(context: Context): AnalysisState = state ?: AnalysisState(freshTrees()).also {
+    /** The state, with the saved trees when the process has just started. */
+    fun analysis(context: Context): AnalysisState = state ?: AnalysisState(savedTrees(context) ?: freshTrees()).also {
         state = it
         startEngine(context.applicationContext, it)
+    }
+
+    // The app's private folder: kept by updates, deleted on uninstall.
+    private fun store(context: Context) = SessionStore(context.filesDir.toPath())
+
+    // Without a Lichess token a live game's state could not be checked.
+    private fun savedTrees(context: Context): Trees? = store(context).load()?.restoreTrees(liveAllowed = false)
+
+    /** Saves the open trees. A failure (a full disk) must not stop the app:
+     * the next change tries again. */
+    fun save(context: Context) {
+        val state = state ?: return
+        try {
+            store(context).save(state.trees.toSession(window = null, realMoves = state::realMoves))
+        } catch (e: IOException) {
+            Log.w("Aio64", "The session was not saved", e)
+        }
     }
 
     /**

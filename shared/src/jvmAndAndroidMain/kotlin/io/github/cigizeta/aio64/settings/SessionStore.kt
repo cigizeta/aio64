@@ -8,8 +8,12 @@ import java.nio.file.Path
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 
-/** session.json in the data folder, written atomically. */
-class SessionStore(private val dir: Path = DataDir.path) {
+/**
+ * session.json in [dir] (the desktop's data folder, or the Android app's
+ * private files folder), written atomically. Bytes, not Files.readString and
+ * writeString: those need Android 13, and the app supports Android 12.
+ */
+class SessionStore(private val dir: Path) {
     private val file = dir.resolve("session.json")
 
     /** The saved session, or null when there is none or it is unreadable
@@ -17,7 +21,7 @@ class SessionStore(private val dir: Path = DataDir.path) {
     fun load(): Session? {
         if (!Files.exists(file)) return null
         return try {
-            json.decodeFromString(Session.serializer(), Files.readString(file))
+            json.decodeFromString(Session.serializer(), Files.readAllBytes(file).decodeToString())
         } catch (e: IllegalArgumentException) {
             Files.move(file, dir.resolve("session.json.bad"), REPLACE_EXISTING)
             null
@@ -30,7 +34,7 @@ class SessionStore(private val dir: Path = DataDir.path) {
     fun save(session: Session) {
         Files.createDirectories(dir)
         val tmp = dir.resolve("session.json.tmp")
-        Files.writeString(tmp, json.encodeToString(Session.serializer(), session))
+        Files.write(tmp, json.encodeToString(Session.serializer(), session).encodeToByteArray())
         Files.move(tmp, file, ATOMIC_MOVE, REPLACE_EXISTING)
     }
 

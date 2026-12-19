@@ -3,6 +3,9 @@
 .gradle/
 build/
 local.properties
+# Signing keys, wherever they are put. Never committed.
+*.keystore
+*.jks
 /data/
 /tmp/
 .claude/settings.local.json

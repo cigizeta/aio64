@@ -20,12 +20,29 @@ of work").
 **Done (2026-12-19): the launcher icon on Android**
 (android-icon-v1.md), and no border on the icon, on both platforms.
 
-**Next: persistence on Android.** Today Android loses every board when it
-closes the app. The desktop saves the session (SessionStore, DataDir) and
-restores it at startup; find Android's equivalent (the app's files
-folder), then a plan in `active/`. Afterwards: settings on Android, games
+**In progress (2026-12-19): the session on Android**
+(android-session-v1.md): the open trees saved and restored; installed, to
+be checked on the phone. Afterwards: settings on Android, games
 database, Lichess (network, token storage), Copying.txt in the APK
 (android-stockfish-v1.md).
+
+**No desktop app checks until the Android work is complete (developer,
+2026-12-19).** Plans ask only for phone checks and `:shared:jvmTest`. To
+check on the desktop afterwards:
+
+- the session is still restored at startup (SessionStore moved to the code
+  shared with Android, android-session-v1.md).
+
+**Wanted, not scheduled (developer, 2026-12-19): a personal signing key**
+for Android, shared by Aio64 and alfiere, instead of the debug key. The
+build already supports it (`aio64.keystore`, `aio64.keystore.password`,
+`aio64.key.alias`, `aio64.key.password` in `local.properties`); what is
+missing is the key itself. Why: the debug key is silently replaced if
+lost, and has a standard password. Cost: the signature changes, so each
+app needs one last uninstall, which deletes its data on the phone; the
+earlier, the cheaper. The key file and its password need a private backup,
+never in Git. Until then, another setup can update the installed apps only
+with a copy of the same `~/.android/debug.keystore`.
 
 Working with the phone: screenshots with
 `adb exec-out screencap -p > tmp/portrait.png` (`tmp/` is gitignored), then

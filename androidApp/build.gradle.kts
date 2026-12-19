@@ -1,5 +1,6 @@
 import java.net.URI
 import java.security.MessageDigest
+import java.util.Properties
 import javax.inject.Inject
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -75,7 +76,32 @@ androidComponents {
     }
 }
 
+// An optional personal signing key, named in the gitignored local.properties. Android installs an
+// update only over an app signed with the same key, and the default debug key differs per
+// computer; with a personal key no update needs an uninstall, which would delete the saved trees.
+// Read through providers, so that editing local.properties invalidates the configuration cache.
+val localProps = Properties().apply {
+    providers.fileContents(rootProject.layout.projectDirectory.file("local.properties")).asText.orNull?.let { load(it.reader()) }
+}
+val signingNames = listOf("aio64.keystore", "aio64.keystore.password", "aio64.key.alias", "aio64.key.password")
+val signingValues: List<String> = signingNames.mapNotNull { name -> localProps.getProperty(name)?.takeIf { it.isNotBlank() } }
+// Half a configuration would silently sign with the debug key.
+if (signingValues.isNotEmpty() && signingValues.size < signingNames.size) {
+    throw GradleException("The signing key in local.properties needs all of: ${signingNames.joinToString()}.")
+}
+
 android {
+    if (signingValues.isNotEmpty()) {
+        val (keystore, keystorePassword, alias, aliasPassword) = signingValues
+        val personal = signingConfigs.create("personal") {
+            storeFile = rootProject.file(keystore)
+            storePassword = keystorePassword
+            keyAlias = alias
+            keyPassword = aliasPassword
+        }
+        buildTypes.getByName("debug") { signingConfig = personal }
+    }
+
     namespace = "io.github.cigizeta.aio64"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
 
