@@ -90,7 +90,7 @@ Aio64 is version 3.1.4, after Greek pi, and always will be: there are no release
 
 ## License
 
-Copyright (C) 2026 Calogero Zarba
+Copyright (C) 2026-2027 Calogero Zarba
 
 This program is free software: you can redistribute it and/or modify it
 under the terms of the GNU Affero General Public License as published by
@@ -102,9 +102,10 @@ or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public
 License for more details: the full text is in `LICENSE`.
 
 As an additional term under section 7(e) of the license, no right is granted to use the name
-"Aio64" or its icon (the `aio64-icon*.svg` files in `assets/`) for a modified version. Forks are
-welcome, under another name and without the icon: the window title and the installer's icon
-included. Unmodified copies of this repository and of its releases may of course keep both.
+"Aio64" or its icon (the `aio64-icon*.svg` files in `assets/` and the `ic_launcher*` files in
+`androidApp/`) for a modified version. Forks are welcome, under another name and without the icon:
+the window title, the installer's icon and the Android app's name and icon included.
+Unmodified copies of this repository and of its releases may of course keep both.
 
 Stockfish, embedded as a separate program, is under the GNU General Public License, version 3. The
 opening names come from [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings)

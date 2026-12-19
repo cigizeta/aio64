@@ -785,7 +785,7 @@ internal fun AboutDialog(onClose: () -> Unit, widthShare: Float? = null) {
         text = {
             // One paragraph per subject, with clear gaps between them.
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text("Copyright (C) 2026 Calogero Zarba\nFree software under the GNU Affero General Public License, version 3.")
+                Text("Copyright (C) 2026-2027 Calogero Zarba\nFree software under the GNU Affero General Public License, version 3.")
                 Text("Stockfish 19, under the GNU General Public License, version 3.")
                 Text(
                     buildAnnotatedString {
