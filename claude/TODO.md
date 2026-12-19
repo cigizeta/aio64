@@ -48,7 +48,9 @@ database is on the phone. The Explorer waits for its book.
 0. **The Explorer's book**; start here (explorer-book-plan-v1.md; design
    in explorer-book-desiderata-v1.md). Part A, the code that builds the
    books, works on the full collection; the Polyglot book is still to be
-   tried with lichess-bot. Then part B, the book in the app and the Explorer's screen.
+   tried with lichess-bot. Part B, the book in the app and the
+   Explorer's screen, is written and waits for its first build and the
+   phone.
 1. **Finished games: the games database on Android** that uses the
    accounts, design first
    (the desktop's database code does not run there as it is). Suggested
@@ -80,6 +82,8 @@ desktop afterwards:
   shared code now, and refuses extra permissions (android-token-v1.md);
 - Settings > Explain: the same URL as on the phone, and an answer (shared
   panel, explain-any-url-v1.md);
+- the Explorer: the new book's moves, then your games
+  (explorer-book-plan-v1.md);
 - the tabs: PGN, Explorer, Explain, Finished games, Ongoing games; the
   longer names must fit in a small window (portrait-layout-v1.md).
 

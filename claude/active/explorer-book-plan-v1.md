@@ -1,8 +1,9 @@
 # The Explorer's book: implementation plan, v1
 
 Status (2026-12-19): **approved; part A written, both books built from the
-full collection.** Left in part A: the Polyglot book tried with lichess-bot.
-Part B not started. Design: explorer-book-desiderata-v1.md.
+full collection; part B written, not yet compiled or tried.** Left in part
+A: the Polyglot book tried with lichess-bot. Design:
+explorer-book-desiderata-v1.md.
 
 Measured (minimum 10): 863,790 games, none skipped or cut, the same number
 as Fattorini's; 131,621 positions, 177,274 moves; 123 s. At 20: 63,370
@@ -143,8 +144,16 @@ time; the Polyglot book opened by lichess-bot.
 - `gradle.properties` loses the pinned version and checksum, the desktop
   its `requireBook` task.
 
-To verify first: that the shared module's resources reach the APK. If they
-do not, the Android module packs them itself.
+As done: whether the shared module's resources reach the APK was not clear,
+so the Android module packs the files itself (`gatherAssets`), as assets: a
+generated resources folder was silently ignored (first try on the phone:
+"No book in this build"). `AppFiles` hides the difference. The book
+is embedded by the two apps, not by the shared module: the book tool uses
+that one, and must work before its book exists.
+
+The openings' names by position are worked out by the Android build
+(`:bookGen:openingNames`), not by the phone: there they left the name blank
+for a moment at every start.
 
 ### B2. The Explorer
 
@@ -152,9 +161,16 @@ do not, the Android module packs them itself.
   now, "your games" once the database is there.
 - One row per move, the most played first: move, games, a bar white, gray
   and black (White, draws, Black, always in this order) with the
-  percentages inside where they fit, average rating. A tap plays the move.
+  percentages inside where they fit (measured, with their "%"; a number
+  that does not fit is left out, developer), average rating. A tap plays
+  the move.
+- The opening's name takes two lines when it needs them, never cropped
+  (developer).
+- No column names above the rows: they take room (developer).
 - The last row is the sum of the rows above it: games, bar, average. Moves
   below the minimum are not in the book, so they are not in the sum.
+- Read from the app's start and after every move, whichever tab is open,
+  and never forgotten on leaving the tab (developer).
 - Still off during live games.
 - The engine book's code and tests deleted.
 

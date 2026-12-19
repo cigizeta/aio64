@@ -162,7 +162,7 @@ fun PortraitScreen(state: AnalysisState, modifier: Modifier = Modifier) {
             PortraitTabs(state, tab, live, onSelect = { tab = it }, Modifier.fillMaxWidth().height(TAB_ROW))
             // The tab's area always takes the rest of the height, so the
             // bottom bar stays at the bottom even when a tab draws nothing
-            // (Explorer and All Games without a games database).
+            // (All Games without a games database).
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 val content = Modifier.fillMaxSize()
                 when (tab) {

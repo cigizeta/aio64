@@ -33,8 +33,9 @@ Windows and Android. There are no releases and no support: if you want it, build
   Ongoing games tab lists your correspondence games, challenges and seeks; play them on the board,
   every move confirmed, with no engine or other help while a game runs. Player names open
   their profile, with a Challenge button on Lichess.
-- **Explorer:** for the current position, the engine book's moves (Stockfish's evaluation of each
-  known opening move), then your own games that reached it.
+- **Explorer:** for the current position, the moves people played, from a book you make out of any
+  PGN collection (see Opening books): each with its games, results and average rating. Then your
+  own games that reached the position.
 
 ## Requirements
 
@@ -73,9 +74,15 @@ Two files are written into the folder named by `aio64.bookDir` in `local.propert
   of games that played it.
 - `<name>-n10.a64`, in Aio64's own format, with each move's games, results and average rating.
 
-Aio64 does not read these books yet: its Explorer still shows the earlier engine book (Stockfish
-19's evaluations of the known opening moves), embedded from the same folder in the version pinned
-in `gradle.properties`. Without it, Aio64 still builds and runs, without the book's moves.
+The Explorer shows the second one. Name it in `local.properties`, beside the folder, and the next
+build embeds it in the app:
+
+```properties
+aio64.bookDir=<folder>
+aio64.book=<name>-n10.a64
+```
+
+Without it, Aio64 still builds and runs, without the book's moves.
 
 ## Stockfish
 

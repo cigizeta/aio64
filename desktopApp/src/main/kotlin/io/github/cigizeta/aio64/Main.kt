@@ -117,7 +117,7 @@ fun main() {
 
     val localGames = LocalGames(accounts = { currentSettings.accounts })
     state.games = localGames
-    state.book = ResourceBook.service
+    state.book = { ResourceBook.book }
     state.openings = ResourceOpenings
 
     // The engine starts in the background so the window opens at once.

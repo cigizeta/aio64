@@ -69,10 +69,43 @@ val fetchStockfishAndroid = tasks.register<FetchStockfishAndroid>("fetchStockfis
     outputDir = layout.buildDirectory.dir("stockfish/jniLibs")
 }
 
+/** Gathers the data files the shared code reads (AppFiles) into one folder, for the APK's assets. */
+abstract class GatherAssets : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val source: ConfigurableFileCollection
+
+    @get:OutputDirectory abstract val outputDir: DirectoryProperty
+
+    @get:Inject abstract val fileSystem: FileSystemOperations
+
+    @TaskAction
+    fun gather() {
+        fileSystem.sync {
+            from(source)
+            into(outputDir)
+        }
+    }
+}
+
+// The openings' names (worked out by :bookGen), and the Explorer's book when local.properties names one (copyBook in the
+// root build). As assets, not classpath resources as on the desktop: a generated resources folder
+// is ignored by the Android build (seen with AGP 9.5.0), without a word.
+val dataFiles = files(
+    files(rootProject.layout.projectDirectory.dir("bookGen/build/openings")).builtBy(":bookGen:openingNames"),
+    files(rootProject.layout.buildDirectory.dir("book")).builtBy(":copyBook"),
+)
+val gatherAssets = tasks.register<GatherAssets>("gatherAssets") {
+    description = "Gathers the openings' names and the Explorer's book for the APK."
+    source.from(dataFiles)
+    outputDir = layout.buildDirectory.dir("dataFiles")
+}
+
 // The engine goes into the APK as a native library (see FetchStockfishAndroid).
 androidComponents {
     onVariants { variant ->
         variant.sources.jniLibs?.addGeneratedSourceDirectory(fetchStockfishAndroid, FetchStockfishAndroid::outputDir)
+        variant.sources.assets?.addGeneratedSourceDirectory(gatherAssets, GatherAssets::outputDir)
     }
 }
 

@@ -42,6 +42,17 @@ tasks.named<JavaExec>("run") {
     workingDir = rootProject.projectDir
 }
 
+// The openings' names by position, for the Android app (its build runs this).
+val openingsDir = layout.buildDirectory.dir("openings")
+tasks.register<JavaExec>("openingNames") {
+    description = "Works out the position of every named opening, for the Android app."
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass = "io.github.cigizeta.aio64.bookgen.OpeningNames"
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
+    outputs.dir(openingsDir)
+    args(openingsDir.get().asFile.absolutePath)
+}
+
 tasks.withType<Test>().configureEach {
     jvmArgs("--enable-native-access=ALL-UNNAMED")
 }

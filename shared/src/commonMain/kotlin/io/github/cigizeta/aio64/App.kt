@@ -11,6 +11,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import io.github.cigizeta.aio64.ui.AnalysisScreen
 import io.github.cigizeta.aio64.ui.AnalysisState
+import io.github.cigizeta.aio64.ui.ExplorerReader
 
 /**
  * The window's content: the analysis screen, or [settings] in its place
@@ -19,6 +20,8 @@ import io.github.cigizeta.aio64.ui.AnalysisState
  */
 @Composable
 fun App(state: AnalysisState, settings: @Composable () -> Unit) {
+    // Here, above every screen: it reads whichever is shown.
+    ExplorerReader(state)
     MaterialTheme {
         Surface(modifier = Modifier.fillMaxSize()) {
             // Android draws apps edge to edge, under the status and

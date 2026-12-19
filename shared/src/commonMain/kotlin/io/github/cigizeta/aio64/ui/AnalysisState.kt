@@ -11,8 +11,7 @@ import io.github.cigizeta.aio64.explain.EndpointUrl
 import io.github.cigizeta.aio64.explain.Explain
 import io.github.cigizeta.aio64.games.GameRecord
 import io.github.cigizeta.aio64.games.GamesService
-import io.github.cigizeta.aio64.book.BookService
-import io.github.cigizeta.aio64.book.NoBook
+import io.github.cigizeta.aio64.book.GameBook
 import io.github.cigizeta.aio64.games.OpeningBook
 import io.github.cigizeta.aio64.games.key
 import io.github.cigizeta.aio64.games.title
@@ -111,18 +110,25 @@ class AnalysisState(val trees: Trees = Trees()) {
      * request dialog is open); null when none. */
     var challengeTo by mutableStateOf<String?>(null)
 
-    /** The engine book (the Explorer's Book source); set by the app at
-     * startup, [NoBook] when this build has none. */
-    var book: BookService = NoBook
+    /** Reads the Explorer's book of games, null when this build has none; set
+     * by the app at startup. Slow the first time: not on the UI's thread. */
+    var book: () -> GameBook? = { null }
 
     /** Opening names by position; set by the app at startup. */
     var openings: OpeningBook? = null
 
-    /** The opening of the board's position: its own name, or else the
-     * nearest named position before it in the tree. */
-    fun openingName(): Pair<String, String>? {
+    /** What the Explorer shows, kept up to date by [ExplorerReader] whether
+     * its tab is open or not; null only just after the app's start. */
+    internal var explorer by mutableStateOf<ExplorerView?>(null)
+
+    /** Whether [openings] has been used once: its first use is slow. */
+    internal var openingsRead = false
+
+    /** The opening of the position at [at], the board's by default: its own
+     * name, or else the nearest named position before it in the tree. */
+    fun openingName(at: Node = tree.current): Pair<String, String>? {
         val book = openings ?: return null
-        var node: Node? = tree.current
+        var node: Node? = at
         while (node != null) {
             book.name(node.position.zobrist)?.let { return it }
             node = node.parent

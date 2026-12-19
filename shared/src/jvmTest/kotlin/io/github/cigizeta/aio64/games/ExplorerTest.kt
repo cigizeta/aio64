@@ -55,4 +55,12 @@ class ExplorerTest {
         assertEquals("B20", sicilian.first)
         assertTrue(sicilian.second.startsWith("Sicilian Defense"), sicilian.second)
     }
+
+    /** What the Android build packs says the same as the original files. */
+    @Test
+    fun openingNamesAreWrittenAndReadBack() {
+        val names = ResourceOpenings.replayAll()
+        assertTrue(names.size > 3000, "names: ${names.size}")
+        assertEquals(names, ResourceOpenings.read(ResourceOpenings.write(names)))
+    }
 }

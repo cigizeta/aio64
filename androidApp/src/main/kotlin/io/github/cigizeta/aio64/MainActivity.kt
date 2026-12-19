@@ -23,12 +23,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import io.github.cigizeta.aio64.book.ResourceBook
 import io.github.cigizeta.aio64.chess.Trees
 import io.github.cigizeta.aio64.engine.EngineException
 import io.github.cigizeta.aio64.engine.EngineProcess
 import io.github.cigizeta.aio64.explain.EndpointUrl
 import io.github.cigizeta.aio64.games.AccountCheck
 import io.github.cigizeta.aio64.games.MAX_ACCOUNTS
+import io.github.cigizeta.aio64.games.ResourceOpenings
 import io.github.cigizeta.aio64.lichess.HttpTokenApi
 import io.github.cigizeta.aio64.lichess.LichessException
 import io.github.cigizeta.aio64.lichess.LichessOAuth
@@ -51,10 +53,11 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.Executors
+import kotlin.concurrent.thread
 
 /**
- * The analysis board with Stockfish, Explain, the saved session and the
- * settings, for now without games or playing on Lichess. The desktop wiring
+ * The analysis board with Stockfish, the Explorer's book, Explain, the saved
+ * session and the settings, for now without games or playing on Lichess. The desktop wiring
  * (desktopApp's main) comes over one service at a time.
  */
 class MainActivity : ComponentActivity() {
@@ -208,6 +211,12 @@ private object AppState {
         it.onExplainChanged = { url, model ->
             updateSettings(app, settings.copy(explainBaseUrl = url, explainModel = model))
         }
+        it.book = { ResourceBook.book }
+        it.openings = ResourceOpenings
+        // Both read ahead in the background, at once. At normal priority: at a
+        // low one, Stockfish's search would leave them almost no processor time.
+        thread(isDaemon = true, name = "opening-names") { ResourceOpenings.name(0) }
+        thread(isDaemon = true, name = "book") { ResourceBook.book }
         startEngine(context.applicationContext, it)
     }
 

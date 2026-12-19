@@ -2,6 +2,7 @@ package io.github.cigizeta.aio64.bookgen
 
 import io.github.cigizeta.aio64.book.GameBook
 import io.github.cigizeta.aio64.book.Polyglot
+import io.github.cigizeta.aio64.book.grouped
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -82,9 +83,6 @@ private fun build(options: Options) {
     println("Written to the book folder: $name.bin, $name.a64")
     println("Time: ${seconds()} s")
 }
-
-/** "863,790". */
-private fun grouped(number: Int): String = number.toString().reversed().chunked(3).joinToString(",").reversed()
 
 /** Under a temporary name until complete: a stopped run leaves no half book. */
 private fun write(file: File, bytes: ByteArray) {

@@ -66,6 +66,39 @@ tasks.register<FetchStockfish>("fetchStockfish") {
 }
 
 /**
+ * Copies the Explorer's book, one that :bookGen made, where both apps take it from, as
+ * book/aio64-book.a64. Named in local.properties (aio64.bookDir and aio64.book): everyone builds
+ * a book of their own, and it is never committed. With none named, the apps have no book; one
+ * named but missing fails the build. Only the apps depend on this, not the shared module: :bookGen
+ * uses that one, and must work before its book exists.
+ */
+abstract class CopyBook : DefaultTask() {
+    /** The file's name, empty for no book. */
+    @get:Input abstract val book: Property<String>
+
+    /** The file itself, so that a book built again is copied again. */
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val source: ConfigurableFileCollection
+
+    @get:OutputDirectory abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        val out = outputDir.get().asFile.resolve("book")
+        out.deleteRecursively()
+        val name = book.get()
+        if (name.isEmpty()) {
+            logger.warn("No book for the Explorer: none named in local.properties (aio64.book).")
+            return
+        }
+        val file = source.files.singleOrNull()?.takeIf { it.isFile }
+            ?: throw GradleException("The book $name (aio64.book in local.properties) is not in the book folder (aio64.bookDir). Build it with :bookGen:run.")
+        file.copyTo(out.resolve("aio64-book.a64"))
+    }
+}
+
+/**
  * Starts the Android emulator without Android Studio. It starts detached on port 5554 (so its
  * serial is known), logs to build/emulator.log, and the task returns once Android has finished
  * booting. Safe to run again: a running emulator is reused.
@@ -167,6 +200,15 @@ val androidSdk: String = localProps.getProperty("sdk.dir")
     ?: providers.environmentVariable("ANDROID_HOME").orNull
     ?: ""
 val chosenAvd: String = providers.gradleProperty("avd").orNull ?: localProps.getProperty("aio64.avd") ?: ""
+
+val bookFolder: String = localProps.getProperty("aio64.bookDir").orEmpty().trim()
+val bookName: String = localProps.getProperty("aio64.book").orEmpty().trim()
+tasks.register<CopyBook>("copyBook") {
+    description = "Copies the Explorer's book, named in local.properties, for the apps to embed."
+    book = bookName
+    if (bookFolder.isNotEmpty() && bookName.isNotEmpty()) source.from(file(bookFolder).resolve(bookName))
+    outputDir = layout.buildDirectory.dir("book")
+}
 
 tasks.register<StartEmulator>("emulator") {
     group = "android"

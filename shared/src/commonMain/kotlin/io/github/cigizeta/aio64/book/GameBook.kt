@@ -19,7 +19,42 @@ data class MoveCounts(
     val black: Int,
     val rated: Int,
     val rating: Int,
-)
+) {
+    /** White's wins, draws and Black's wins in percent of the games with a
+     * result, adding up to exactly 100; empty when no game has one. */
+    fun percents(): List<Int> {
+        val results = listOf(white, draws, black)
+        val total = results.sumOf { it.toLong() }
+        if (total == 0L) return emptyList()
+        // Rounded down, then what is missing to 100 goes to the largest remainders.
+        val percents = results.map { (it * 100L / total).toInt() }.toMutableList()
+        results.indices.sortedByDescending { results[it] * 100L % total }
+            .take(100 - percents.sum())
+            .forEach { percents[it]++ }
+        return percents
+    }
+}
+
+/** The sum of a position's moves, in the shape of one ([MoveCounts.move] is
+ * meaningless): the rating is the average over all their rated games. */
+fun List<MoveCounts>.total(): MoveCounts {
+    val rated = sumOf { it.rated }
+    return MoveCounts(
+        key = firstOrNull()?.key ?: 0,
+        move = 0,
+        games = sumOf { it.games },
+        white = sumOf { it.white },
+        draws = sumOf { it.draws },
+        black = sumOf { it.black },
+        rated = rated,
+        rating = if (rated == 0) 0 else ((sumOf { it.rating.toLong() * it.rated } + rated / 2) / rated).toInt(),
+    )
+}
+
+/** "863,790". */
+fun grouped(number: Int): String = number.toString().reversed().chunked(3).joinToString(",").reversed()
+
+class BookFormatException(message: String) : Exception(message)
 
 /** The order of both books: by key (unsigned, as Polyglot's readers expect),
  * then the most played move first. */
