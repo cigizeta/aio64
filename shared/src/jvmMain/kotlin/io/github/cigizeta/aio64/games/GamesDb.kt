@@ -554,7 +554,7 @@ class GamesDb(val file: Path) : AutoCloseable {
             )
             """.trimIndent(),
             "CREATE INDEX IF NOT EXISTS games_ended_at ON games (ended_at)",
-            // Every position of every game by Zobrist hash: the Explorer's index.
+            // Every position of every game by Zobrist hash, to find games by position.
             """
             CREATE TABLE IF NOT EXISTS positions (
               hash INTEGER NOT NULL,
@@ -576,8 +576,8 @@ class GamesDb(val file: Path) : AutoCloseable {
             """.trimIndent(),
             // Lichess correspondence games in progress, as the ongoing list last
             // showed them. Kept apart from `games` on purpose: `games` and
-            // `positions` feed All Games, its filters and the Explorer, and no
-            // query there must ever reach a game still being played. When a
+            // `positions` feed All Games and its filters, and no query there
+            // must ever reach a game still being played. When a
             // game ends, its final version goes to `games` and its row here is
             // deleted, in one transaction (`finish`).
             """

@@ -23,7 +23,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,31 +38,22 @@ import io.github.cigizeta.aio64.book.grouped
 import io.github.cigizeta.aio64.book.total
 import io.github.cigizeta.aio64.chess.Move
 import io.github.cigizeta.aio64.chess.Position
-import io.github.cigizeta.aio64.games.GameAt
-import io.github.cigizeta.aio64.games.toLine
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-/** How many games reaching the position the Explorer lists, newest first. */
-private const val EXPLORER_GAMES = 50
 
 /**
  * The Explorer, one screen: the opening's name; the moves people played from
  * the board's position, from the book of games, the most played first, each
  * with its games, results and average rating (a click plays the move), and
- * their sum; then, with a games database, your games that reached the
- * position (a click opens the game there). No engine: its tab has it, live.
+ * their sum. Never your own games: they belong to Finished games (developer).
+ * No engine: its tab has it, live.
  */
 @Composable
 fun ExplorerTab(state: AnalysisState, modifier: Modifier) {
-    val games = state.games
-    val scope = rememberCoroutineScope()
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
 
     state.revision
-    // A live game: the whole Explorer is off. Books, others' or your own,
-    // would be help.
+    // A live game: the whole Explorer is off. A book would be help.
     if (state.isLive) {
         Text(
             "Live game on Lichess: the Explorer is off.",
@@ -108,41 +98,6 @@ fun ExplorerTab(state: AnalysisState, modifier: Modifier) {
                         }
                     }
                 }
-                if (games != null) {
-                    val found = shown.games.orEmpty()
-                    // No header over "None of your games...": the line says it all.
-                    if (found.isNotEmpty()) item {
-                        Text(
-                            // "Most recent" only when the list was cut at the limit;
-                            // below it, the list holds every game.
-                            when (found.size) {
-                                1 -> "1 game of yours reaching this position"
-                                EXPLORER_GAMES -> "Your most recent ${found.size} games reaching this position"
-                                else -> "${found.size} games of yours reaching this position"
-                            },
-                            Modifier.padding(top = 12.dp, bottom = 6.dp),
-                            // As All Games' count line.
-                            color = muted,
-                        )
-                        HorizontalDivider()
-                    } else item {
-                        // The header's gap, so it stands apart from the book's moves.
-                        Text("None of your games reached this position.", Modifier.padding(top = 12.dp), color = muted)
-                    }
-                    items(found, key = { "game/${it.game.account.site}/${it.game.siteId}" }) { at ->
-                        GameLineRow(
-                            at.game.toLine(),
-                            Modifier.fillMaxWidth(),
-                            onOpen = {
-                                scope.launch {
-                                    val record = games.game(at.game.account, at.game.siteId)
-                                    if (record == null) state.notice = "This game is no longer stored." else state.openPlayed(record, at.ply)
-                                }
-                            },
-                            onPlayer = state::showProfile,
-                        )
-                    }
-                }
             }
             VerticalScrollbarFor(listState, Modifier.align(Alignment.CenterEnd).fillMaxHeight())
         }
@@ -160,7 +115,7 @@ fun ExplorerReader(state: AnalysisState) {
     state.revision
     if (state.isLive) return
     val node = state.tree.current
-    LaunchedEffect(node, state.gamesRevision) {
+    LaunchedEffect(node) {
         val position = node.position
         // Double buffering: everything about the new position is read first and
         // replaces the previous position's in one update. Clearing first, or
@@ -172,7 +127,6 @@ fun ExplorerReader(state: AnalysisState) {
                 title = "",
                 minGames = book?.minGames,
                 moves = book?.moves(position).orEmpty().map { (move, counts) -> Played(move, position.san(move), counts) },
-                games = state.games?.gamesAt(position.zobrist, EXPLORER_GAMES),
                 scroll = state.explorer?.takeIf { it.position.zobrist == position.zobrist }?.scroll ?: LazyListState(),
             )
         }
@@ -186,17 +140,16 @@ fun ExplorerReader(state: AnalysisState) {
 
 /** What the Explorer shows, all for one position, swapped in at once.
  * [title] is the opening's name, empty until the names are read; [minGames]
- * is the book's, null without a book; [games] null without a games database.
- * A new position starts at the list's top ([scroll]). */
+ * is the book's, null without a book. A new position starts at the list's
+ * top ([scroll]). */
 internal class ExplorerView(
     val position: Position,
     val title: String,
     val minGames: Int?,
     val moves: List<Played>,
-    val games: List<GameAt>?,
     val scroll: LazyListState,
 ) {
-    fun titled(title: String) = ExplorerView(position, title, minGames, moves, games, scroll)
+    fun titled(title: String) = ExplorerView(position, title, minGames, moves, scroll)
 }
 
 internal class Played(val move: Move, val san: String, val counts: MoveCounts)

@@ -41,7 +41,8 @@ interface GamesService {
 
     /** The [limit] most recent games, across accounts, that reached the
      * position with [hash] (see Position.zobrist), newest first. Exact: the
-     * newest [limit] overall are among each account's newest [limit]. */
+     * newest [limit] overall are among each account's newest [limit]. No
+     * screen uses it yet: it is for a filter in Finished games. */
     suspend fun gamesAt(hash: Long, limit: Int): List<GameAt>
 }
 

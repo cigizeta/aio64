@@ -39,24 +39,28 @@ question" on the desktop (share-question-v1.md): the way to a frontier
 model without a key.
 
 **In progress (developer, 2026-12-19): Android tab by tab,** then the ☰
-menu item by item (portrait-layout-v1.md). Moves, Engine and Explain are
-done; how a played game ended (Moves tab) is to be checked once the games
-database is on the phone. The Explorer waits for its book.
+menu item by item (portrait-layout-v1.md). Moves, Engine, Explain and
+Explorer are done; how a played game ended (Moves tab) is to be checked
+once the games database is on the phone.
+
+**Done (2026-12-19): the Explorer and its book of games people played**
+(explorer-book-plan-v1.md; design in explorer-book-desiderata-v1.md).
+Left: the Polyglot book tried with lichess-bot, when the developer has
+time.
 
 **Next, in this order:**
 
-0. **The Explorer's book**; start here (explorer-book-plan-v1.md; design
-   in explorer-book-desiderata-v1.md). Part A, the code that builds the
-   books, works on the full collection; the Polyglot book is still to be
-   tried with lichess-bot. Part B, the book in the app and the
-   Explorer's screen, is written and waits for its first build and the
-   phone.
 1. **Finished games: the games database on Android** that uses the
-   accounts, design first
+   accounts; start here, design first
    (the desktop's database code does not run there as it is). Suggested
-   steps: storage, sync, Finished games, Explorer. To ask the developer:
-   what it is for on the phone, how many games, sync by tap only or also at
-   start, what a row shows, everything offline.
+   steps: storage, sync, Finished games, the position filter. To ask the
+   developer: what it is for on the phone, how many games, sync by tap only
+   or also at start, what a row shows, everything offline.
+   **The position filter** (developer): the Explorer does not know about
+   your own games. Finding those that reached a position becomes a filter
+   in Finished games, "Reached the position on the board", combined with
+   the other filters. The database can already search by position
+   (`gamesAt`), but no screen uses it until then, on the desktop either.
 2. Ongoing games: playing on Lichess. Today the tab says "No Lichess
    token" even when one is set.
 3. The ☰ menu. Found: Find player always ends in "Profiles are not
@@ -82,7 +86,7 @@ desktop afterwards:
   shared code now, and refuses extra permissions (android-token-v1.md);
 - Settings > Explain: the same URL as on the phone, and an answer (shared
   panel, explain-any-url-v1.md);
-- the Explorer: the new book's moves, then your games
+- the Explorer: the new book's moves, and no longer your games
   (explorer-book-plan-v1.md);
 - the tabs: PGN, Explorer, Explain, Finished games, Ongoing games; the
   longer names must fit in a small window (portrait-layout-v1.md).

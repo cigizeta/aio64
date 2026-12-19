@@ -34,8 +34,7 @@ Windows and Android. There are no releases and no support: if you want it, build
   every move confirmed, with no engine or other help while a game runs. Player names open
   their profile, with a Challenge button on Lichess.
 - **Explorer:** for the current position, the moves people played, from a book you make out of any
-  PGN collection (see Opening books): each with its games, results and average rating. Then your
-  own games that reached the position.
+  PGN collection (see Opening books): each with its games, results and average rating.
 
 ## Requirements
 

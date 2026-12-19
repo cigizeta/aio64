@@ -1,8 +1,7 @@
 # The Explorer's book: implementation plan, v1
 
-Status (2026-12-19): **approved; part A written, both books built from the
-full collection; part B written, not yet compiled or tried.** Left in part
-A: the Polyglot book tried with lichess-bot. Design:
+Status (2026-12-19): **both parts done; the Explorer works on the phone.**
+Left: the Polyglot book tried with lichess-bot. Design:
 explorer-book-desiderata-v1.md.
 
 Measured (minimum 10): 863,790 games, none skipped or cut, the same number
@@ -157,8 +156,9 @@ for a moment at every start.
 
 ### B2. The Explorer
 
-- Works without the games database: opening name and moves on the phone
-  now, "your games" once the database is there.
+- Opening name and moves only. It does not know about your own games
+  (developer): finding those that reached a position becomes a filter in
+  Finished games.
 - One row per move, the most played first: move, games, a bar white, gray
   and black (White, draws, Black, always in this order) with the
   percentages inside where they fit (measured, with their "%"; a number
