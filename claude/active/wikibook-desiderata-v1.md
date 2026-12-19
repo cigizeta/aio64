@@ -11,6 +11,9 @@ says why.
 ## Decided (developer)
 
 - Read online and cached; the cache is updated every now and then.
+- No page is ever evicted from the cache: the whole book is small (below).
+- A sanity limit of about 8 MiB for the whole cache. Proposed: when it is
+  reached, new pages are read online but no longer stored.
 - A tab of its own, after the Explorer: seven symbols fit, tried on the
   phone. Its symbol is a W (drawn, not a font, and not Wikipedia's own W,
   a trademark); the Explorer keeps the open book.
@@ -23,6 +26,19 @@ says why.
 - A page is fetched only when the tab is open.
 - Refresh after about a month.
 - Off during live games, like the Explorer: it is help.
+- A limit for a single page too, perhaps 256 KiB.
+- To discuss: downloading the whole book once, in the background, then only
+  the pages that changed. Everything works offline, Wikibooks does not see
+  which positions are looked at, and transpositions can be matched by
+  position. First check how Wikibooks wants bulk downloads made.
+
+## Size of the book (2026-12-19)
+
+- 2,707 pages, by Wikibooks' own search (redirects perhaps included).
+- About 3.5 to 4 MB of wiki markup, estimated from 98 random pages of about
+  1.3 KB on average. The largest page seen is a list of ECO codes, 65 KB.
+- Most pages are very short, about 1 KB: many positions will show little
+  text.
 
 ## To check or settle
 
