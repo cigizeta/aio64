@@ -1,7 +1,6 @@
 # Settings > Lichess Token on Android, v1
 
-Status (2026-12-19): works on the phone (developer); the explanation, now
-shown with a token too, is to be looked at. Until playing on Lichess arrives on Android, the token is stored but
+Status (2026-12-19): done, works on the phone (developer). Until playing on Lichess arrives on Android, the token is stored but
 nothing uses it.
 
 ## Design

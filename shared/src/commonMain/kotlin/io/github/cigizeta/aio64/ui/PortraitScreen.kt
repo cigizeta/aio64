@@ -87,17 +87,19 @@ private val SIDE = 8.dp
  * below full width rather than leave less. */
 private val MIN_CONTENT = 160.dp
 
+/** In display order: first what is about the position on the board, then the
+ * lists of other games. */
 private enum class PortraitTab {
-    Moves, Engine, Explorer, AllGames, Ongoing, Explain;
+    Moves, Engine, Explorer, Explain, AllGames, Ongoing;
 
     /** The engine's place shows the game's controls on a live game. */
     fun title(live: Boolean) = when (this) {
         Moves -> "Moves"
         Engine -> if (live) "Play" else "Engine"
         Explorer -> "Explorer"
-        AllGames -> "All Games"
-        Ongoing -> "Ongoing"
         Explain -> "Explain"
+        AllGames -> "Finished games"
+        Ongoing -> "Ongoing games"
     }
 }
 

@@ -1052,9 +1052,10 @@ private fun moveLabel(node: Node): String {
     return if (before.sideToMove == Color.WHITE) "$number. ${node.san}" else "$number... ${node.san}"
 }
 
-/** In display order; Explain stays last as tabs are added. */
+/** In display order, as on the phone: first what is about the position on
+ * the board, then the lists of other games. */
 private enum class AnalysisTab(val title: String) {
-    Pgn("PGN"), Explorer("Explorer"), AllGames("All Games"), Ongoing("Ongoing"), Explain("Explain"),
+    Pgn("PGN"), Explorer("Explorer"), Explain("Explain"), AllGames("Finished games"), Ongoing("Ongoing games"),
 }
 
 /** The right side: tabs at full height. [scope] belongs to the whole

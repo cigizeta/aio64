@@ -5,8 +5,8 @@ done, checked on the phone and pushed by the developer. Missing sections:
 
 - **Accounts:** done 2026-12-19 (android-accounts-v1.md); the games
   database that uses them is next.
-- **Lichess Token:** code written 2026-12-19 (android-token-v1.md).
-- **Explain:** waits for Sign in with ChatGPT.
+- **Lichess Token:** done 2026-12-19 (android-token-v1.md).
+- **Explain:** next, with any keyless URL (explain-desiderata-v2.md).
 
 Portrait only (portrait-layout-v1.md,
 "Order of work").
@@ -21,7 +21,7 @@ Portrait only (portrait-layout-v1.md,
   not), one long page (accounts and text fields make it long).
 - **Only the sections that work are listed:** Engine now; Accounts and
   Lichess Token with their features. Explain is left out on Android until
-  Sign in with ChatGPT exists (a model on the same machine is for Windows).
+  it works there.
 - Landscape (later step): list on the left, section on the right, by
   window width, the same on Windows.
 

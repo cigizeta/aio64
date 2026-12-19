@@ -28,13 +28,22 @@ then the Windows pass.
 **In progress: settings on Android** (android-settings-v1.md). Done
 (2026-12-19): the navigation, the Engine section, and Accounts
 (android-accounts-v1.md). Lichess Token (android-token-v1.md): works,
-obtained from Lichess without copying. Missing: Explain (waits for Sign in
-with ChatGPT).
+obtained from Lichess without copying. Missing: Explain (next).
 
-**Next: the games database** that uses the accounts, design first (the
-desktop's database code does not run on Android as it is).
-Afterwards: playing on Lichess, Copying.txt in the APK
-(android-stockfish-v1.md).
+**Next (developer, 2026-12-19), in this order:**
+
+1. **Explain with any OpenAI-compatible URL, never a key**
+   (explain-desiderata-v2.md, feature 1). Start here: the Android checks
+   listed there, then the design, then the plan.
+2. "Share question" and "Copy question" (feature 2), small.
+3. **The games database on Android** that uses the accounts, design first
+   (the desktop's database code does not run there as it is). Suggested
+   steps: storage, sync, Finished games, Explorer. To ask the developer:
+   what it is for on the phone, how many games, sync by tap only or also at
+   start, what a row shows, everything offline.
+4. Playing on Lichess, Copying.txt in the APK (android-stockfish-v1.md).
+
+Sign in with ChatGPT is last, perhaps never (feature 3).
 
 **No desktop app checks until the Android work is complete (developer,
 2026-12-19).** Plans ask only for phone checks, `:shared:jvmTest` and
@@ -50,7 +59,9 @@ desktop afterwards:
   accounts are ordered by site, then name, there and in All Games
   (android-accounts-v1.md);
 - Settings > Lichess Token: the saved token still works; setting one uses
-  shared code now, and refuses extra permissions (android-token-v1.md).
+  shared code now, and refuses extra permissions (android-token-v1.md);
+- the tabs: PGN, Explorer, Explain, Finished games, Ongoing games; the
+  longer names must fit in a small window (portrait-layout-v1.md).
 
 **For the Windows pass:** "Get token from Lichess" on the desktop instead
 of pasting, with the browser answering to a local address; "Remove token"
@@ -206,9 +217,9 @@ how). Discussion only so far: no design, no plan yet.
   startup, and Explain accepts only a base URL on this machine
   (localhost, 127.0.0.1, [::1]); remote URLs are refused in Settings and
   on every request. Sign in with ChatGPT is still to come.
-- The Explain plan (mentes_explain_no_api_keys_plan.md) is paused: it
-  must be revised against R7 (ChatGPT on both platforms, a local
-  keyless model on Windows only) before the pending decisions 4 to 9.
+- The Explain plan (mentes_explain_no_api_keys_plan.md) is superseded by
+  explain-desiderata-v2.md (2026-12-19), except for Sign in with ChatGPT,
+  if it is ever done.
 - The SCID brainstorm (item 2 below) is dropped.
 - Desiderata settled (R1 to R18, Non-goals); deferred details are in
   its "Open questions" (caps, book format, review details, phone
