@@ -2,6 +2,7 @@ package io.github.cigizeta.aio64.explain
 
 import io.github.cigizeta.aio64.chess.Color
 import io.github.cigizeta.aio64.chess.Node
+import io.github.cigizeta.aio64.chess.START_FEN
 import io.github.cigizeta.aio64.chess.Status
 import io.github.cigizeta.aio64.engine.EngineResult
 import io.github.cigizeta.aio64.engine.Uci
@@ -50,10 +51,14 @@ object Explain {
      * The user message:
      * ```
      * Explain this position (after <move>).
+     * Start: <fen>
+     * Moves: 1. e4 e5 2. Nf3 ...
      * FEN: <fen>
      * <engine>, depth <n>
      * 1) +0.42  1. e4 e5 2. Nf3 ...
      * ```
+     * The moves are those that led to [node], none after it; none at the
+     * first position. Start only when the first position is not the usual.
      * When the game is over, the outcome replaces the engine block. Never
      * the board's name: for a played game it is the two players, and the
      * question may go to a server on the internet.
@@ -73,7 +78,24 @@ object Explain {
                 }
             }
         }
-        return listOf(head, "FEN: ${position.fen}", engine).filter { it.isNotEmpty() }.joinToString("\n")
+        return listOf(head, history(node), "FEN: ${position.fen}", engine).filter { it.isNotEmpty() }.joinToString("\n")
+    }
+
+    /** The whole question as one text, for another app: the instructions,
+     * then the [message]. */
+    fun question(node: Node, engineName: String, result: EngineResult?): String =
+        "$SYSTEM_PROMPT\n\n${message(node, engineName, result)}"
+
+    /** The "Start:" and "Moves:" lines of [message]; empty without moves. */
+    private fun history(node: Node): String {
+        val path = node.path()
+        val start = path.firstOrNull()?.parent?.position?.fen ?: return ""
+        val moves = path.withIndex().joinToString(" ") { (index, n) ->
+            // Black's moves have no number of their own, but for the first.
+            val blackMoved = n.position.sideToMove == Color.WHITE
+            if (blackMoved && index > 0) n.san.orEmpty() else move(n).orEmpty()
+        }
+        return (if (start == START_FEN) "" else "Start: $start\n") + "Moves: $moves"
     }
 
     /** Hides a leading <think>...</think> block (reasoning models); while

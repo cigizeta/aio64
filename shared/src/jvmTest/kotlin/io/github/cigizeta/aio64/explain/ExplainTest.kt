@@ -7,6 +7,7 @@ import io.github.cigizeta.aio64.engine.InfoLine
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
@@ -29,6 +30,7 @@ class ExplainTest {
         )
         val expected = """
             Explain this position (after 1. e4).
+            Moves: 1. e4
             FEN: rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1
             Stockfish 17.1, depth 21
             1) +0.25  1... c5 2. Nf3
@@ -44,6 +46,41 @@ class ExplainTest {
         assertEquals("Explain this position (after 1... c5).", head)
         t.first()
         assertEquals("Explain this position (the starting position).", Explain.message(t.current, "SF", null).lines().first())
+    }
+
+    private fun history(tree: GameTree) =
+        Explain.message(tree.current, "SF", null).lines().filter { it.startsWith("Start:") || it.startsWith("Moves:") }
+
+    @Test
+    fun theMovesThatLedToThePosition() {
+        val t = tree("e4", "e5", "Nf3", "Nc6")
+        assertEquals(listOf("Moves: 1. e4 e5 2. Nf3 Nc6"), history(t))
+        // None after the board's move; a variation is told as it was played.
+        t.back()
+        t.back()
+        assertEquals(listOf("Moves: 1. e4 e5"), history(t))
+        t.play(assertNotNull(t.current.position.moveFromSan("f4")))
+        assertEquals(listOf("Moves: 1. e4 e5 2. f4"), history(t))
+        t.first()
+        assertEquals(emptyList(), history(t))
+    }
+
+    @Test
+    fun movesFromAnUnusualStart() {
+        val fen = "4k3/8/8/8/8/8/4P3/4K3 b - - 0 30"
+        val t = GameTree(fen)
+        assertEquals(emptyList(), history(t))
+        for (san in listOf("Kd7", "e4")) t.play(assertNotNull(t.current.position.moveFromSan(san)))
+        assertEquals(listOf("Start: $fen", "Moves: 30... Kd7 31. e4"), history(t))
+    }
+
+    @Test
+    fun theQuestionHasTheInstructionsAndNoNames() {
+        val t = GameTree(headers = mapOf("White" to "Somebody", "Black" to "Another"))
+        t.play(assertNotNull(t.current.position.moveFromSan("e4")))
+        val question = Explain.question(t.current, "SF", null)
+        assertEquals("${Explain.SYSTEM_PROMPT}\n\n${Explain.message(t.current, "SF", null)}", question)
+        assertFalse("Somebody" in question || "Another" in question)
     }
 
     @Test

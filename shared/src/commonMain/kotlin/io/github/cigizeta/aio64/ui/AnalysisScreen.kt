@@ -89,6 +89,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -110,6 +113,10 @@ import androidx.compose.ui.unit.dp
 import io.github.cigizeta.aio64.chess.GameTree
 import io.github.cigizeta.aio64.chess.Pgn
 import io.github.cigizeta.aio64.chess.Node
+import io.github.cigizeta.aio64.ShareApp
+import io.github.cigizeta.aio64.aiApps
+import io.github.cigizeta.aio64.shareText
+import io.github.cigizeta.aio64.sharesText
 import io.github.cigizeta.aio64.supportsDrag
 import io.github.cigizeta.aio64.ui.board.Board
 import io.github.cigizeta.aio64.ui.board.BoardColors
@@ -916,6 +923,81 @@ internal fun CopyIcon() {
     }
 }
 
+/** "Share", as Android draws it: one dot joined to two others. */
+@Composable
+private fun ShareIcon() {
+    val color = LocalContentColor.current
+    Canvas(Modifier.size(16.dp)) {
+        val w = size.width
+        val from = Offset(w * 0.2f, w * 0.5f)
+        for (to in listOf(Offset(w * 0.8f, w * 0.17f), Offset(w * 0.8f, w * 0.83f))) {
+            drawLine(color, from, to, 1.5.dp.toPx())
+            drawCircle(color, w * 0.17f, to)
+        }
+        drawCircle(color, w * 0.17f, from)
+    }
+}
+
+/** Hands the question to another app. On the phone, a menu of the AI apps
+ * installed, then "Other app..." for Android's own Share menu (at once when
+ * there are none). On the desktop it is copied, and the check mark stays
+ * until another move. Never disabled: a small gray icon looks like an active
+ * one that does nothing, so a tap says why not instead. Smaller than
+ * Material's icon button: the row is narrow. */
+@Composable
+private fun ShareQuestion(state: AnalysisState) {
+    var copied by remember(state.tree.current) { mutableStateOf(false) }
+    var refusal by remember { mutableStateOf<String?>(null) }
+    // The apps outlast the menu: it still shows them while it fades out.
+    var apps by remember { mutableStateOf(emptyList<ShareApp>()) }
+    var choosing by remember { mutableStateOf(false) }
+
+    fun share(app: ShareApp?) {
+        choosing = false
+        state.questionHere()?.let { shareText(it, app) }
+    }
+
+    Box(
+        Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .clickable(role = Role.Button) {
+                refusal = state.shareRefusal()
+                if (refusal != null) return@clickable
+                if (sharesText) {
+                    apps = aiApps()
+                    if (apps.isEmpty()) share(null) else choosing = true
+                } else {
+                    state.questionHere()?.let { copyToClipboard(it) }
+                    copied = true
+                }
+            }
+            .semantics { contentDescription = if (sharesText) "Share question" else "Copy question" },
+        contentAlignment = Alignment.Center,
+    ) {
+        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.primary) {
+            if (sharesText) ShareIcon() else if (copied) CheckIcon() else CopyIcon()
+        }
+        DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
+            apps.forEach { app ->
+                DropdownMenuItem(
+                    text = { Text(app.name) },
+                    leadingIcon = { Image(app.icon, contentDescription = null, modifier = Modifier.size(24.dp)) },
+                    onClick = { share(app) },
+                )
+            }
+            DropdownMenuItem(text = { Text("Other app...") }, onClick = { share(null) })
+        }
+    }
+    refusal?.let {
+        AlertDialog(
+            onDismissRequest = { refusal = null },
+            confirmButton = { TextButton(onClick = { refusal = null }) { Text("OK") } },
+            text = { Text(it) },
+        )
+    }
+}
+
 /** A check mark: the FEN was copied. */
 @Composable
 private fun CheckIcon() {
@@ -1251,6 +1333,8 @@ internal fun ExplainPane(state: AnalysisState, modifier: Modifier) {
                 Button(onClick = state::explain, enabled = enabled) {
                     Text(if (enabled && answer?.complete == true) "Explain again" else "Explain")
                 }
+                // Not while a request runs: the counter needs the room.
+                ShareQuestion(state)
             }
         }
         if (running != null && !runningHere) {

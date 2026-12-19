@@ -386,6 +386,30 @@ class AnalysisState(val trees: Trees = Trees()) {
         }
     }
 
+    /** Why the question about the board's move cannot be handed to another
+     * app now, for the user; null when it can: the engine is deep enough
+     * (or the game is over), and never in a live game. Needs no address and
+     * no model. */
+    fun shareRefusal(): String? {
+        if (isLive) return "Not during a live game."
+        val position = tree.current.position
+        val depth = results[position.fen]?.depth ?: 0
+        return when {
+            position.legalMoves.isEmpty() || depth >= Explain.MIN_DEPTH -> null
+            engine == null -> engineStatus ?: NO_ENGINE
+            enginePaused -> "The engine is paused: resume it, and wait for depth ${Explain.MIN_DEPTH}."
+            else -> "Wait for the engine to reach depth ${Explain.MIN_DEPTH}."
+        }
+    }
+
+    /** The question Explain would ask about the board's move, as one text;
+     * null when it cannot be shared. */
+    fun questionHere(): String? {
+        if (shareRefusal() != null) return null
+        val node = tree.current
+        return Explain.question(node, engine?.name ?: "Engine", results[node.position.fen])
+    }
+
     /** Stops the one running request, whatever move the board shows. */
     fun stopExplain() {
         explainJob?.cancel()

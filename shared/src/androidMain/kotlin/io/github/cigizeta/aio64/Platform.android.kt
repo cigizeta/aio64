@@ -1,12 +1,19 @@
 package io.github.cigizeta.aio64
 
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.Drawable
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 
 // Tap only on the phone, as Platform.kt says.
 actual val supportsDrag: Boolean = false
@@ -42,6 +49,58 @@ actual val appVersion: String
 actual fun copyToClipboard(text: String) {
     val clipboard = AndroidPlatform.context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     clipboard.setPrimaryClip(ClipData.newPlainText("Aio64", text))
+}
+
+actual val sharesText: Boolean = true
+
+private fun sendIntent() = Intent(Intent.ACTION_SEND).setType("text/plain")
+
+/** ChatGPT, Claude, Gemini, Perplexity, DeepSeek, Mistral, Grok. Android has
+ * no category for AI apps, so they are listed; any other is under "Other
+ * app...". */
+private val AI_PACKAGES = setOf(
+    "com.openai.chatgpt",
+    "com.anthropic.claude",
+    "com.google.android.apps.bard",
+    "ai.perplexity.app.android",
+    "com.deepseek.chat",
+    "ai.mistral.chat",
+    "ai.x.grok",
+)
+
+// Other apps are visible only through the manifest's <queries>.
+actual fun aiApps(): List<ShareApp> {
+    val packages = AndroidPlatform.context.packageManager
+    return packages.queryIntentActivities(sendIntent(), 0)
+        .filter { it.activityInfo.exported && it.activityInfo.packageName in AI_PACKAGES }
+        .map { it.activityInfo.applicationInfo }
+        .distinctBy { it.packageName }
+        .map { ShareApp(it.packageName, it.loadLabel(packages).toString(), it.loadIcon(packages).toImage()) }
+        .sortedBy { it.name.lowercase() }
+}
+
+private fun Drawable.toImage(): ImageBitmap {
+    val size = 96
+    val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    setBounds(0, 0, size, size)
+    draw(Canvas(bitmap))
+    return bitmap.asImageBitmap()
+}
+
+actual fun shareText(text: String, app: ShareApp?) {
+    val send = sendIntent().putExtra(Intent.EXTRA_TEXT, text)
+    // The context is the application's, not an activity's: Android then
+    // requires a new task.
+    fun start(intent: Intent) = AndroidPlatform.context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    if (app != null) {
+        try {
+            start(Intent(send).setPackage(app.id))
+            return
+        } catch (e: ActivityNotFoundException) {
+            // Removed since the menu opened: the system's menu, then.
+        }
+    }
+    start(Intent.createChooser(send, null))
 }
 
 // Android shows no scroll bars.

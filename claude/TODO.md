@@ -37,8 +37,8 @@ Engine, Accounts (android-accounts-v1.md), Lichess Token
 **Next (developer, 2026-12-19), in this order:**
 
 1. **"Share question" and "Copy question"** (explain-desiderata-v2.md,
-   feature 2), small; start here, design first. It is the way to a frontier
-   model without a key.
+   feature 2), small; start here: share-question-v1.md, code written,
+   to be checked by the developer. It is the way to a frontier model without a key.
 2. **The games database on Android** that uses the accounts, design first
    (the desktop's database code does not run there as it is). Suggested
    steps: storage, sync, Finished games, Explorer. To ask the developer:

@@ -84,8 +84,9 @@ file from Stockfish's GitHub releases and checks it against a pinned SHA-256.
 
 Aio64 never accepts or sends an API key: no setting can run up a bill. Explain talks to any
 OpenAI-compatible server that answers without one, at the address you choose in Settings: on the
-same device, on your home network or on the internet. The question holds the position and the
-engine's lines, never the players' names.
+same device, on your home network or on the internet. The question holds the position, the
+moves that led to it and the engine's lines, never the players' names. The same question can also
+be shared with another app, such as ChatGPT, Claude or Gemini (copied, on Windows).
 
 To use Ollama on a PC from the phone, set `OLLAMA_HOST` to `0.0.0.0:11434` on the PC, restart
 Ollama, and let it through the firewall. It asks for no password, so do this only on a network you

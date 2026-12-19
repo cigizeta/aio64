@@ -8,6 +8,15 @@
          first time such an address is used. -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
 
+    <!-- "Share question" lists the AI apps installed: Android hides other apps unless the kind
+         looked for is declared here. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.SEND" />
+            <data android:mimeType="text/plain" />
+        </intent>
+    </queries>
+
     <!-- No backup: the app's files stay on the phone, never copied to a Google account. -->
     <application
         android:allowBackup="false"

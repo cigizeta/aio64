@@ -45,6 +45,12 @@ actual fun copyToClipboard(text: String) {
         .setContents(java.awt.datatransfer.StringSelection(text), null)
 }
 
+actual val sharesText: Boolean = false
+
+actual fun aiApps(): List<ShareApp> = emptyList()
+
+actual fun shareText(text: String, app: ShareApp?): Unit = throw UnsupportedOperationException("no Share menu on the desktop")
+
 @Composable
 actual fun VerticalScrollbarFor(state: ScrollState, modifier: Modifier) {
     VerticalScrollbar(rememberScrollbarAdapter(state), modifier)
