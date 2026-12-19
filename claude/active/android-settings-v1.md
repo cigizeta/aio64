@@ -3,7 +3,8 @@
 Status (2026-12-19): in progress. The navigation and the Engine section are
 done, checked on the phone and pushed by the developer. Missing sections:
 
-- **Accounts:** next, with the games database.
+- **Accounts:** done 2026-12-19 (android-accounts-v1.md); the games
+  database that uses them is next.
 - **Lichess Token:** with playing on Lichess.
 - **Explain:** waits for Sign in with ChatGPT.
 

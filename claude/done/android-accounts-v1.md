@@ -1,8 +1,8 @@
 # Settings > Accounts on Android, v1
 
-Status (2026-12-19): design approved by the developer; code written, to be
-built and checked on the phone. Until the games database arrives on
-Android, accounts are saved but nothing uses them.
+Status (2026-12-19): done, confirmed by the developer ("Perfect"). Until
+the games database arrives on Android, accounts are saved but nothing uses
+them.
 
 ## Design
 

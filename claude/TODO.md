@@ -26,13 +26,12 @@ then the Windows pass.
 (android-session-v1.md): the open trees saved and restored.
 
 **In progress: settings on Android** (android-settings-v1.md). Done
-(2026-12-19): the navigation and the Engine section. Missing: Accounts,
-Lichess Token, and Explain (waits for Sign in with ChatGPT).
+(2026-12-19): the navigation, the Engine section, and Accounts
+(android-accounts-v1.md). Missing: Lichess Token, and Explain (waits for
+Sign in with ChatGPT).
 
-**In progress: Settings > Accounts** (android-accounts-v1.md): code
-written, to be checked on the phone. **Then the games database** that uses
-the accounts, design first (the desktop's database code does not run on
-Android as it is).
+**Next: the games database** that uses the accounts, design first (the
+desktop's database code does not run on Android as it is).
 Afterwards: Lichess (network, token storage), Copying.txt in the APK
 (android-stockfish-v1.md).
 
