@@ -3,8 +3,8 @@
 Status (2026-11-24): step B done: code, docs, directories moved, tests
 pass, `aio64.ico` generated and `Aio64-26.11.0.msi` built. Windows
 icons done. Step A (old Aio64 to Mcp64) done in its
-repository. Open: only the Android icon check, once the Android module
-exists.
+repository. Android icon done (2026-12-19, android-icon-v1.md).
+Nothing open.
 
 Addition to step B: the Zobrist seed in Zobrist.kt spells "MentesZb".
 It stays, because changing it changes every position hash and
@@ -130,6 +130,9 @@ variants are derived from it.
   the installer, Start menu entry and installed app show the icon.
 
 ### Android adaptive icon (asset only)
+
+**Superseded (2026-12-19), see android-icon-v1.md:** the board moved to
+the background layer, and the foreground holds only the digits.
 
 There is no Android app module yet, so only the layers are prepared,
 for the module to use later as vector drawables.

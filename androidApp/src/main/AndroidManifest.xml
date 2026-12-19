@@ -3,6 +3,7 @@
 
     <application
         android:label="Aio64"
+        android:icon="@mipmap/ic_launcher"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
 
         <activity

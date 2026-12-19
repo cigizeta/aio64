@@ -5,8 +5,9 @@ pushed.**
 
 Done today: score badges (eval-badge-v1.md) and the evaluation bar
 (eval-bar-v1.md) on the desktop; Android restored (android-restore-v1.md:
-`./gradlew androidRun` installs on the phone if connected, else starts
-the emulator; `./gradlew emulator`); Stockfish on the phone
+`./gradlew :androidApp:installDebug` installs on the connected phone,
+`./gradlew emulator` starts the emulator; `androidRun` removed
+2026-12-19, unnecessary); Stockfish on the phone
 (android-stockfish-v1.md, done: the official ARM binary as
 libstockfish.so; the emulators have no engine, by decision); the portrait
 layout's first version (portrait-layout-v1.md, still active).
@@ -16,12 +17,14 @@ and Windows follows for free: one landscape layout shared by Windows and
 Android, differences by size not platform (portrait-layout-v1.md, "Order
 of work").
 
+**Done (2026-12-19): the launcher icon on Android**
+(android-icon-v1.md), and no border on the icon, on both platforms.
+
 **Next: persistence on Android.** Today Android loses every board when it
 closes the app. The desktop saves the session (SessionStore, DataDir) and
 restores it at startup; find Android's equivalent (the app's files
 folder), then a plan in `active/`. Afterwards: settings on Android, games
-database, Lichess (network, token storage), the pending Android icon
-check (rename-to-aio64-v1.md), Copying.txt in the APK
+database, Lichess (network, token storage), Copying.txt in the APK
 (android-stockfish-v1.md).
 
 Working with the phone: screenshots with
@@ -136,14 +139,15 @@ deprecated).**
   size 512 (the window loads it at that size and Windows only scales it
   down, staying sharp; other sizes are rendered from it). A 2x2 board with a slanted "6" and an
   accented "4", shapes only (Skia drops SVG text): beige board,
-  near-black 6, brown 4, and a 1-unit dark-brown (`#6b5a3e`) border
-  inset along the rounded tile, so the edge shows on a light taskbar.
+  near-black 6, brown 4. No border since 2026-12-19, to match Android,
+  where each launcher cuts the icon to its own shape.
 - The desktop window uses `aio64-icon.svg` (Main.kt);
   tried by the developer, better than the old logo, which was deleted.
 - Platform icons (2026-11-24, rename-to-aio64-v1.md, "Icons"): the
   installer's `aio64.ico` is rendered at build time by the `iconGen`
-  module (`generateIcons` task, as in alfiere), never committed; Android layers `aio64-icon-android-background.svg` and
-  `-foreground.svg` are prepared for the future Android module.
+  module (`generateIcons` task, as in alfiere), never committed; the Android layers `aio64-icon-android-background.svg`
+  and `-foreground.svg` are translated by hand into the Android module's
+  drawables (android-icon-v1.md).
 - Decided (2026-11-24): the light-theme icon (now `aio64-icon`)
   is used everywhere; it reads well on both the light and the dark
   taskbar, so the app does not follow the Windows theme. The dark

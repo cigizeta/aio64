@@ -66,20 +66,16 @@ tasks.register<FetchStockfish>("fetchStockfish") {
 }
 
 /**
- * Makes sure an Android device is ready for adb, without Android Studio. With [anyDevice] false
- * (the `emulator` task) that is an emulator; with true (for `androidRun`) a connected phone will
- * do too, and the emulator starts only when nothing is connected. The emulator starts detached
- * on port 5554 (so its serial is known), logs to build/emulator.log, and the task returns once
- * Android has finished booting. Safe to run again: a running device is reused.
+ * Starts the Android emulator without Android Studio. It starts detached on port 5554 (so its
+ * serial is known), logs to build/emulator.log, and the task returns once Android has finished
+ * booting. Safe to run again: a running emulator is reused.
  */
-abstract class EnsureDevice : DefaultTask() {
+abstract class StartEmulator : DefaultTask() {
     /** The Android SDK: sdk.dir from local.properties, else ANDROID_HOME. Empty when neither. */
     @get:Input abstract val sdkDir: Property<String>
 
     /** The AVD to start: -Pavd, else aio64.avd from local.properties, else the only one. */
     @get:Input abstract val avd: Property<String>
-
-    @get:Input abstract val anyDevice: Property<Boolean>
 
     @get:Internal abstract val logFile: RegularFileProperty
 
@@ -94,10 +90,10 @@ abstract class EnsureDevice : DefaultTask() {
 
         run(adb, "start-server")
         val devices = devices(adb)
+            .filter { it.first.startsWith("emulator-") }
         val ready = devices.filter { it.second == "device" }
-        val wanted = if (anyDevice.get()) ready else ready.filter { it.first.startsWith("emulator-") }
-        if (wanted.isNotEmpty()) {
-            logger.lifecycle("Already connected: ${wanted.joinToString { it.first }}")
+        if (ready.isNotEmpty()) {
+            logger.lifecycle("Already running: ${ready.joinToString { it.first }}")
             return
         }
         devices.filter { it.second == "unauthorized" }.forEach {
@@ -172,56 +168,10 @@ val androidSdk: String = localProps.getProperty("sdk.dir")
     ?: ""
 val chosenAvd: String = providers.gradleProperty("avd").orNull ?: localProps.getProperty("aio64.avd") ?: ""
 
-tasks.register<EnsureDevice>("emulator") {
+tasks.register<StartEmulator>("emulator") {
     group = "android"
     description = "Starts the Android emulator (aio64.avd or -Pavd) and waits until it has booted."
     sdkDir = androidSdk
     avd = chosenAvd
-    anyDevice = false
     logFile = layout.buildDirectory.file("emulator.log")
-}
-
-val androidDevice = tasks.register<EnsureDevice>("androidDevice") {
-    description = "Makes sure a device is connected: the phone if plugged in, else the emulator."
-    sdkDir = androidSdk
-    avd = chosenAvd
-    anyDevice = true
-    logFile = layout.buildDirectory.file("emulator.log")
-}
-
-/** Opens the installed app on every connected device. */
-abstract class LaunchApp : DefaultTask() {
-    @get:Input abstract val sdkDir: Property<String>
-    @get:Input abstract val component: Property<String>
-
-    @TaskAction
-    fun launch() {
-        val exe = if (System.getProperty("os.name").startsWith("Windows")) ".exe" else ""
-        val adb = File(sdkDir.get(), "platform-tools/adb$exe").path
-        val serials = ProcessBuilder(adb, "devices").redirectErrorStream(true).start()
-            .inputStream.bufferedReader().readLines().drop(1)
-            .map { it.trim().split(Regex("""\s+""")) }
-            .filter { it.size >= 2 && it[1] == "device" }
-            .map { it[0] }
-        serials.forEach { serial ->
-            val process = ProcessBuilder(adb, "-s", serial, "shell", "am", "start", "-n", component.get())
-                .redirectErrorStream(true).start()
-            process.inputStream.bufferedReader().readText()
-            process.waitFor(60, TimeUnit.SECONDS)
-            logger.lifecycle("Launched on $serial")
-        }
-    }
-}
-
-tasks.register<LaunchApp>("androidRun") {
-    group = "android"
-    description = "Installs Aio64 on the phone if connected, else on the emulator, and opens it."
-    sdkDir = androidSdk
-    component = "io.github.cigizeta.aio64/.MainActivity"
-    dependsOn(androidDevice, ":androidApp:installDebug")
-}
-
-// The device must be up before the APK is installed.
-project(":androidApp").tasks.matching { it.name == "installDebug" }.configureEach {
-    mustRunAfter(androidDevice)
 }

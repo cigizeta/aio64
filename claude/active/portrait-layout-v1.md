@@ -165,8 +165,8 @@ a played game's main line; with this rule it cannot.
 ## Verification
 
 - `./gradlew :shared:jvmTest`; `./gradlew :desktopApp:run` unchanged.
-- `./gradlew androidRun` on the phone emulator, and on the tablet held
-  upright: every tab, the ☰ menu, the four arrows, the bar moving (with
+- `./gradlew :androidApp:installDebug` on the phone emulator, and on the
+  tablet held upright: every tab, the ☰ menu, the four arrows, the bar moving (with
   the fake engine later; until then it rests at 50%).
 
 ## For the desktop pass, after the phone
