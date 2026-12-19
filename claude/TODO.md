@@ -33,8 +33,9 @@ obtained from Lichess without copying. Missing: Explain (next).
 **Next (developer, 2026-12-19), in this order:**
 
 1. **Explain with any OpenAI-compatible URL, never a key**
-   (explain-desiderata-v2.md, feature 1). Start here: the Android checks
-   listed there, then the design, then the plan.
+   (explain-desiderata-v2.md, feature 1). Android checks done, design
+   approved; start here: the plan in explain-any-url-v1.md, waiting for
+   approval.
 2. "Share question" and "Copy question" (feature 2), small.
 3. **The games database on Android** that uses the accounts, design first
    (the desktop's database code does not run there as it is). Suggested
@@ -60,6 +61,8 @@ desktop afterwards:
   (android-accounts-v1.md);
 - Settings > Lichess Token: the saved token still works; setting one uses
   shared code now, and refuses extra permissions (android-token-v1.md);
+- Settings > Explain: the same URL as on the phone, and an answer (shared
+  panel, explain-any-url-v1.md);
 - the tabs: PGN, Explorer, Explain, Finished games, Ongoing games; the
   longer names must fit in a small window (portrait-layout-v1.md).
 
