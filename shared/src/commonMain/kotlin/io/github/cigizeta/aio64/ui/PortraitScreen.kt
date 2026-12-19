@@ -89,13 +89,14 @@ private val MIN_CONTENT = 160.dp
 /** In display order: first what is about the position on the board, then the
  * lists of other games. */
 private enum class PortraitTab {
-    Moves, Engine, Explorer, Explain, AllGames, Ongoing;
+    Moves, Engine, Explorer, Wikibook, Explain, AllGames, Ongoing;
 
     /** The engine's place shows the game's controls on a live game. */
     fun title(live: Boolean) = when (this) {
         Moves -> "Moves"
         Engine -> if (live) "Play" else "Engine"
         Explorer -> "Explorer"
+        Wikibook -> "Wikibook"
         Explain -> "Explain"
         AllGames -> "Finished games"
         Ongoing -> "Ongoing games"
@@ -169,6 +170,12 @@ fun PortraitScreen(state: AnalysisState, modifier: Modifier = Modifier) {
                     PortraitTab.Moves -> PgnText(state, content, players = true, copyButton = false)
                     PortraitTab.Engine -> EngineTab(state, content)
                     PortraitTab.Explorer -> ExplorerTab(state, content)
+                    // Only the tab, to try a row of seven.
+                    PortraitTab.Wikibook -> Text(
+                        "The Wikibook is not implemented yet.",
+                        content.padding(horizontal = 12.dp, vertical = 8.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     PortraitTab.AllGames -> AllGamesTab(state, content)
                     PortraitTab.Ongoing -> OngoingTab(state, content)
                     PortraitTab.Explain -> ExplainPane(state, content)
@@ -254,7 +261,7 @@ private fun BoardsDialog(state: AnalysisState, onClose: () -> Unit) {
     if (confirmClose) CloseBoardDialog(state, onClose = { confirmClose = false })
 }
 
-/** Symbols, not words: six text labels do not fit a phone's width (as in
+/** Symbols, not words: seven text labels do not fit a phone's width (as in
  * Lichess's app). Drawn by hand like the app's other icons. */
 // PrimaryTabRow was experimental in some Material 3 releases.
 @OptIn(ExperimentalMaterial3Api::class)
@@ -374,6 +381,22 @@ private fun TabIcon(tab: PortraitTab, live: Boolean) {
                         close()
                     }
                     drawPath(page, color, style = line)
+                }
+            }
+            // A W with serifs, as a printed letter.
+            PortraitTab.Wikibook -> {
+                val top = w * 0.2f
+                val bottom = w * 0.82f
+                val letter = Path().apply {
+                    moveTo(w * 0.14f, top)
+                    lineTo(w * 0.32f, bottom)
+                    lineTo(w * 0.5f, top)
+                    lineTo(w * 0.68f, bottom)
+                    lineTo(w * 0.86f, top)
+                }
+                drawPath(letter, color, style = line)
+                listOf(0.14f, 0.5f, 0.86f).forEach { x ->
+                    drawLine(color, Offset(w * (x - 0.09f), top), Offset(w * (x + 0.09f), top), stroke, StrokeCap.Round)
                 }
             }
             // A database: a cylinder, its top and two bands.

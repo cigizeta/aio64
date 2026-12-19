@@ -48,10 +48,21 @@ once the games database is on the phone.
 Left: the Polyglot book tried with lichess-bot, when the developer has
 time.
 
+**Being discussed (2026-12-19): the Wikibook in Aio64, a new feature**
+(wikibook-desiderata-v1.md): desiderata only, nothing designed. Its tab, a
+W, is in portrait and empty ("not implemented yet"); seven symbols fit
+(developer, on the phone).
+
+**To resume:** ask the developer which comes first, the Wikibook's
+desiderata (its open points are in that document) or Finished games, whose
+first question is still open: what it is for on the phone, looking over a
+game just played, searching the whole history, or both. One question at a
+time.
+
 **Next, in this order:**
 
 1. **Finished games: the games database on Android** that uses the
-   accounts; start here, design first
+   accounts, design first
    (the desktop's database code does not run there as it is). Suggested
    steps: storage, sync, Finished games, the position filter. To ask the
    developer: what it is for on the phone, how many games, sync by tap only
