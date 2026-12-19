@@ -3,6 +3,9 @@
   Aio64's launcher icon, background layer: the 2x2 board, full bleed (the launcher applies its own
   mask). Translated by hand from assets/aio64-icon-android-background.svg: when that changes, update
   this file by hand.
+
+  Copyright (C) 2026-2027 Calogero Zarba. AGPL-3.0-only, with an additional term under its section
+  7(e): not to be used for a modified version of Aio64. See the README's License section.
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
