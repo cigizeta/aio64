@@ -15,23 +15,32 @@ layout's first version (portrait-layout-v1.md, still active).
 **Order settled** (developer): portrait first, then landscape on Android,
 and Windows follows for free: one landscape layout shared by Windows and
 Android, differences by size not platform (portrait-layout-v1.md, "Order
-of work").
+of work"). Three steps (2026-12-19): portrait only, with landscape disabled
+on the phone; then landscape, tested on the phone one feature at a time;
+then the Windows pass.
 
 **Done (2026-12-19): the launcher icon on Android**
 (android-icon-v1.md), and no border on the icon, on both platforms.
 
-**In progress (2026-12-19): the session on Android**
-(android-session-v1.md): the open trees saved and restored; installed, to
-be checked on the phone. Afterwards: settings on Android, games
+**Done (2026-12-19): the session on Android**
+(android-session-v1.md): the open trees saved and restored.
+
+**In progress (2026-12-19): settings on Android**
+(android-settings-v1.md): navigation and engine options; code written, to
+be checked on the phone. Afterwards: games
 database, Lichess (network, token storage), Copying.txt in the APK
 (android-stockfish-v1.md).
 
 **No desktop app checks until the Android work is complete (developer,
-2026-12-19).** Plans ask only for phone checks and `:shared:jvmTest`. To
-check on the desktop afterwards:
+2026-12-19).** Plans ask only for phone checks, `:shared:jvmTest` and
+`:desktopApp:compileKotlin` (compiles, opens nothing). To check on the
+desktop afterwards:
 
 - the session is still restored at startup (SessionStore moved to the code
-  shared with Android, android-session-v1.md).
+  shared with Android, android-session-v1.md);
+- Settings > Engine still works and settings are kept (the panel and
+  SettingsStore are now shared, android-settings-v1.md); unticking
+  Infinite returns to the previous depth.
 
 **Wanted, not scheduled (developer, 2026-12-19): a personal signing key**
 for Android, shared by Aio64 and alfiere, instead of the debug key. The

@@ -4,28 +4,40 @@ import android.content.Context
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import io.github.cigizeta.aio64.chess.Trees
 import io.github.cigizeta.aio64.engine.EngineException
 import io.github.cigizeta.aio64.engine.EngineProcess
+import io.github.cigizeta.aio64.settings.EngineOptions
 import io.github.cigizeta.aio64.settings.SessionStore
+import io.github.cigizeta.aio64.settings.Settings
+import io.github.cigizeta.aio64.settings.SettingsStore
 import io.github.cigizeta.aio64.ui.AnalysisState
+import io.github.cigizeta.aio64.ui.PortraitSettings
+import io.github.cigizeta.aio64.ui.SettingsSection
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import java.io.File
 import java.io.IOException
-import kotlin.concurrent.thread
+import java.util.concurrent.Executors
 
 /**
- * The analysis board with Stockfish and the saved session, for now without
- * settings, games or Lichess. The desktop wiring (desktopApp's main) comes over one service at
- * a time.
+ * The analysis board with Stockfish, the saved session and the engine's
+ * settings, for now without games or Lichess. The desktop wiring
+ * (desktopApp's main) comes over one service at a time.
  */
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -47,8 +59,20 @@ class MainActivity : ComponentActivity() {
                 }
             }
             App(state, settings = {
-                // Nothing to set on Android yet: Settings closes at once.
-                LaunchedEffect(Unit) { state.settingsOpen = false }
+                // The open section, or null for the list. The arrow and the
+                // system's Back both go one step back: section, list, board.
+                var section by rememberSaveable { mutableStateOf<SettingsSection?>(null) }
+                fun back() {
+                    if (section != null) section = null else state.settingsOpen = false
+                }
+                BackHandler(onBack = ::back)
+                PortraitSettings(
+                    section = section,
+                    onSection = { section = it },
+                    onBack = ::back,
+                    engine = AppState.settings.engineOptions(),
+                    onEngine = { AppState.setEngineOptions(this@MainActivity, it) },
+                )
             })
         }
     }
@@ -74,10 +98,36 @@ class MainActivity : ComponentActivity() {
 private object AppState {
     private var state: AnalysisState? = null
 
-    /** The state, with the saved trees when the process has just started. */
+    var settings by mutableStateOf(Settings())
+        private set
+
+    /** The state, with the saved trees and settings when the process has
+     * just started. */
     fun analysis(context: Context): AnalysisState = state ?: AnalysisState(savedTrees(context) ?: freshTrees()).also {
         state = it
+        settings = settingsStore(context).load()
         startEngine(context.applicationContext, it)
+    }
+
+    private fun settingsStore(context: Context) = SettingsStore(context.filesDir.toPath())
+
+    private val handler = Handler(Looper.getMainLooper())
+
+    /** Saves the new engine options at once, and restarts the engine with
+     * them shortly after the last tap, so several taps restart it once. */
+    fun setEngineOptions(context: Context, options: EngineOptions) {
+        val app = context.applicationContext
+        settings = settings.copy(engine = options)
+        try {
+            settingsStore(app).save(settings)
+        } catch (e: IOException) {
+            Log.w("Aio64", "The settings were not saved", e)
+        }
+        handler.removeCallbacksAndMessages(null)
+        handler.postDelayed({
+            val state = state
+            if (state != null && settings.engineOptions() != startedWith) startEngine(app, state)
+        }, 600)
     }
 
     // The app's private folder: kept by updates, deleted on uninstall.
@@ -97,6 +147,13 @@ private object AppState {
         }
     }
 
+    /** The options the engine was last started with. */
+    private var startedWith: EngineOptions? = null
+
+    // One thread starts engines in order, so quick option changes cannot
+    // race: the last options win.
+    private val engineStarter = Executors.newSingleThreadExecutor { Thread(it, "engine-start").apply { isDaemon = true } }
+
     /**
      * Stockfish from the app's native library folder, where Android put it at
      * install (packaged as libstockfish.so; see the build). Only the ARM
@@ -108,12 +165,13 @@ private object AppState {
             state.attachEngine(null, "No engine on this device.")
             return
         }
-        val options = defaultEngineOptions()
+        val options = settings.engineOptions()
+        startedWith = options
         state.engineRestarting()
         state.engineLines = options.lines
         val executable = File(context.applicationInfo.nativeLibraryDir, "libstockfish.so")
         // In the background, so the screen opens at once.
-        thread(isDaemon = true, name = "engine-start") {
+        engineStarter.execute {
             try {
                 state.attachEngine(EngineProcess.start(executable, options, state::onEngineLines))
             } catch (e: EngineException) {

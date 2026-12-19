@@ -61,7 +61,7 @@ fun main() {
     val sessionStore = SessionStore(DataDir.path)
     val saved = sessionStore.load()
 
-    val settingsStore = SettingsStore()
+    val settingsStore = SettingsStore(DataDir.path)
     val secretStore = CredentialStore()
 
     // The one Lichess token (for playing correspondence games) lives in the

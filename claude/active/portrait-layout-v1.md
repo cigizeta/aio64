@@ -20,7 +20,16 @@ current (desktop) layout is tried on the physical phone held sideways. If
 it is acceptable there, it is acceptable on a tablet too, and the tablet
 needs no debugging of its own; phones then rotate like tablets.
 
+(Ended 2026-12-19: the phone is locked to portrait again, see below.)
+
 ## Order of work (developer, 2026-12-02; settled)
+
+**Confirmed and made precise (developer, 2026-12-19), three steps:**
+1. Portrait only: landscape is disabled on the phone, and everything is
+   designed for portrait.
+2. Later, landscape is allowed again and tested on the phone, one feature
+   at a time.
+3. The Windows pass.
 
 1. **Portrait first,** the harder layout: phones and tablets held
    upright. The landscape layout is left as it is meanwhile.
@@ -182,6 +191,7 @@ so none is forgotten (the desktop is left alone until then):
   (the pause icon says it): the desktop still fades both.
 - The drawn navigation arrows (`ArrowIcon`): the desktop's controls are
   still the characters `|< < > >|`.
+- The border around the values in Settings > Engine.
 - The drawn flip icon (`FlipIcon`): the desktop's flip button is still
   the `⇅` character, barely visible on the phone.
 

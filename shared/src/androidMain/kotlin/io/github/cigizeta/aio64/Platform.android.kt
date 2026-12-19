@@ -15,8 +15,10 @@ actual val portraitLayouts: Boolean = true
 
 actual val cpuCores: Int = Runtime.getRuntime().availableProcessors()
 
+actual val maxHashMb: Int = 256
+
 actual fun defaultEngineOptions(): io.github.cigizeta.aio64.settings.EngineOptions =
-    io.github.cigizeta.aio64.settings.EngineOptions.phoneDefaults(cpuCores)
+    io.github.cigizeta.aio64.settings.EngineOptions.phoneDefaults()
 
 // The same java.time code as on the desktop (available on every supported API level).
 actual fun todayUtcMillis(): Long = java.time.LocalDate.now().toEpochDay() * 86_400_000L

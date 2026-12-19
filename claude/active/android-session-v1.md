@@ -1,8 +1,7 @@
 # The session on Android, v1
 
-Status (2026-12-19): design approved by the developer; built and installed.
-On the phone a move survived closing the app, and the engine runs. The
-other checks below are not reported yet.
+Status (2026-12-19): done, committed and pushed by the developer after the
+checks below, except the desktop one (postponed).
 
 ## Goal
 

@@ -4,7 +4,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,8 +13,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -37,7 +34,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.cigizeta.aio64.explain.ChatCompletions
 import io.github.cigizeta.aio64.explain.ExplainException
@@ -51,6 +47,7 @@ import io.github.cigizeta.aio64.settings.Account
 import io.github.cigizeta.aio64.settings.EngineOptions
 import io.github.cigizeta.aio64.settings.Settings
 import io.github.cigizeta.aio64.settings.Site
+import io.github.cigizeta.aio64.ui.EngineSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -179,7 +176,7 @@ fun SettingsScreen(
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             when (tab) {
-                                SettingsTab.Engine -> EngineTab(engine, onChange = { engine = it.normalized(cpuCores) })
+                                SettingsTab.Engine -> EngineSettings(engine, onChange = { engine = it })
 
                                 SettingsTab.Explain -> {
                                     Text(
@@ -383,77 +380,5 @@ fun SettingsScreen(
                 )
             }
         }
-    }
-}
-
-/** The engine tab: which engine, its four options, "Restore defaults". */
-@Composable
-private fun ColumnScope.EngineTab(options: EngineOptions, onChange: (EngineOptions) -> Unit) {
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    val defaults = defaultEngineOptions().normalized(cpuCores)
-    Text("Stockfish 19, embedded.", style = MaterialTheme.typography.bodySmall, color = muted)
-    Stepper(
-        label = "Lines",
-        value = options.lines.toString(),
-        canDown = options.lines > EngineOptions.LINES.first,
-        canUp = options.lines < EngineOptions.LINES.last,
-        onDown = { onChange(options.copy(lines = options.lines - 1)) },
-        onUp = { onChange(options.copy(lines = options.lines + 1)) },
-    )
-    val depth = options.depth
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Stepper(
-            label = "Depth",
-            value = depth?.toString() ?: "∞",
-            canDown = depth != null && depth > EngineOptions.DEPTHS.first,
-            canUp = depth != null && depth < EngineOptions.DEPTHS.last,
-            onDown = { if (depth != null) onChange(options.copy(depth = depth - 1)) },
-            onUp = { if (depth != null) onChange(options.copy(depth = depth + 1)) },
-        )
-        Row(
-            Modifier.padding(start = 16.dp).clickable {
-                onChange(options.copy(depth = if (depth == null) defaults.depth ?: EngineOptions.DEPTHS.last else null))
-            },
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Checkbox(checked = depth == null, onCheckedChange = null)
-            Text("Infinite")
-        }
-    }
-    Stepper(
-        label = "Threads",
-        value = options.threads.toString(),
-        canDown = options.threads > 1,
-        canUp = options.threads < cpuCores,
-        onDown = { onChange(options.copy(threads = options.threads - 1)) },
-        onUp = { onChange(options.copy(threads = options.threads + 1)) },
-    )
-    val hashIndex = EngineOptions.HASH_MB.indexOf(options.hashMb)
-    Stepper(
-        label = "Hash",
-        value = "${options.hashMb} MB",
-        canDown = hashIndex > 0,
-        canUp = hashIndex < EngineOptions.HASH_MB.lastIndex,
-        onDown = { onChange(options.copy(hashMb = EngineOptions.HASH_MB[hashIndex - 1])) },
-        onUp = { onChange(options.copy(hashMb = EngineOptions.HASH_MB[hashIndex + 1])) },
-    )
-    Button(onClick = { onChange(defaults) }) { Text("Restore defaults") }
-}
-
-/** One option: label, − value +. */
-@Composable
-private fun Stepper(
-    label: String,
-    value: String,
-    canDown: Boolean,
-    canUp: Boolean,
-    onDown: () -> Unit,
-    onUp: () -> Unit,
-) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.width(80.dp))
-        TextButton(onClick = onDown, enabled = canDown) { Text("−") }
-        Text(value, Modifier.width(72.dp), textAlign = TextAlign.Center)
-        TextButton(onClick = onUp, enabled = canUp) { Text("+") }
     }
 }

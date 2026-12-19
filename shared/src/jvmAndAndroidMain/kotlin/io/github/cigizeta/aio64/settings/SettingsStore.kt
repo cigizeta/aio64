@@ -7,14 +7,18 @@ import java.nio.file.Path
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 
-/** settings.json in the data folder, written atomically. */
-class SettingsStore(private val dir: Path = DataDir.path) {
+/**
+ * settings.json in [dir] (the desktop's data folder, or the Android app's
+ * private files folder), written atomically. Bytes, not Files.readString and
+ * writeString: those need Android 13, and the app supports Android 12.
+ */
+class SettingsStore(private val dir: Path) {
     private val file = dir.resolve("settings.json")
 
     fun load(): Settings {
         if (!Files.exists(file)) return Settings()
         return try {
-            json.decodeFromString(Settings.serializer(), Files.readString(file))
+            json.decodeFromString(Settings.serializer(), Files.readAllBytes(file).decodeToString())
         } catch (e: IllegalArgumentException) {
             // Unreadable: keep it aside for inspection and start from defaults.
             Files.move(file, dir.resolve("settings.json.bad"), REPLACE_EXISTING)
@@ -27,7 +31,7 @@ class SettingsStore(private val dir: Path = DataDir.path) {
     fun save(settings: Settings) {
         Files.createDirectories(dir)
         val tmp = dir.resolve("settings.json.tmp")
-        Files.writeString(tmp, json.encodeToString(Settings.serializer(), settings))
+        Files.write(tmp, json.encodeToString(Settings.serializer(), settings).encodeToByteArray())
         Files.move(tmp, file, ATOMIC_MOVE, REPLACE_EXISTING)
     }
 

@@ -13,6 +13,8 @@ actual val portraitLayouts: Boolean = false
 
 actual val cpuCores: Int = Runtime.getRuntime().availableProcessors()
 
+actual val maxHashMb: Int = 1024
+
 actual fun defaultEngineOptions(): io.github.cigizeta.aio64.settings.EngineOptions =
     io.github.cigizeta.aio64.settings.EngineOptions.desktopDefaults(cpuCores)
 

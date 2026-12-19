@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import io.github.cigizeta.aio64.ui.AnalysisScreen
 import io.github.cigizeta.aio64.ui.AnalysisState
@@ -14,7 +15,7 @@ import io.github.cigizeta.aio64.ui.AnalysisState
 /**
  * The window's content: the analysis screen, or [settings] in its place
  * while Settings is open (it has its own Back). Settings is given by the
- * desktop app, which owns the file picker and the stores.
+ * desktop or Android app, which owns the stores.
  */
 @Composable
 fun App(state: AnalysisState, settings: @Composable () -> Unit) {
@@ -23,10 +24,12 @@ fun App(state: AnalysisState, settings: @Composable () -> Unit) {
             // Android draws apps edge to edge, under the status and
             // navigation bars: the content keeps clear of them, while the
             // surface's color fills behind. No insets on the desktop.
+            // Keeps the portrait screen's open tab while Settings replaces it.
+            val saved = rememberSaveableStateHolder()
             BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
                 when {
                     state.settingsOpen -> settings()
-                    portraitLayouts && maxHeight > maxWidth -> PortraitScreen(state)
+                    portraitLayouts && maxHeight > maxWidth -> saved.SaveableStateProvider("portrait") { PortraitScreen(state) }
                     else -> AnalysisScreen(state)
                 }
             }

@@ -15,13 +15,24 @@ data class EngineOptions(
     val depth: Int?,
     val threads: Int,
     val hashMb: Int,
+    /** While [depth] is infinite, the depth it had before, to return to;
+     * null when unknown, and always while [depth] is a number. */
+    val previousDepth: Int? = null,
 ) {
-    /** The same options brought into the allowed ranges, for [cores] cores. */
-    fun normalized(cores: Int): EngineOptions = EngineOptions(
+    /** Infinite depth on or off. Off returns to the depth there was before,
+     * or to [default] when none is known. */
+    fun toggleInfinite(default: Int): EngineOptions =
+        if (depth != null) copy(depth = null, previousDepth = depth)
+        else copy(depth = previousDepth ?: default, previousDepth = null)
+
+    /** The same options brought into the allowed ranges, for [cores] cores
+     * and a hash of at most [maxHashMb]. */
+    fun normalized(cores: Int, maxHashMb: Int = HASH_MB.last()): EngineOptions = EngineOptions(
         lines = lines.coerceIn(LINES),
         depth = depth?.coerceIn(DEPTHS),
         threads = threads.coerceIn(1, cores.coerceAtLeast(1)),
-        hashMb = HASH_MB.minBy { kotlin.math.abs(it - hashMb) },
+        hashMb = HASH_MB.filter { it <= maxHashMb }.minBy { kotlin.math.abs(it - hashMb) },
+        previousDepth = if (depth == null) previousDepth?.coerceIn(DEPTHS) else null,
     )
 
     companion object {
@@ -29,7 +40,7 @@ data class EngineOptions(
         val DEPTHS = 20..40
         val HASH_MB = listOf(16, 32, 64, 128, 256, 512, 1024)
 
-        /** Windows defaults; the phone's (3, 22, 2, 64) come with Android. */
+        /** Windows defaults; the phone's are below. */
         fun desktopDefaults(cores: Int) = EngineOptions(
             lines = 3,
             depth = 30,
@@ -38,11 +49,12 @@ data class EngineOptions(
         )
 
         /** Lighter than the desktop's (developer): a phone heats up and
-         * drains its battery on long searches. */
-        fun phoneDefaults(cores: Int) = EngineOptions(
+         * drains its battery on long searches. One thread, whatever the
+         * cores. */
+        fun phoneDefaults() = EngineOptions(
             lines = 3,
             depth = 24,
-            threads = (cores / 2).coerceIn(1, 2),
+            threads = 1,
             hashMb = 64,
         )
     }
