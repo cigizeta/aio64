@@ -93,29 +93,20 @@ class ChatCompletions(
         }
     }
 
-    /** A plain message on whether the endpoint answers and lists [model]. */
-    suspend fun testConnection(): String = guarded {
+    /** The server's models in alphabetical order, or null when it answers
+     * but lists none: in practice the list is optional, and questions may
+     * work without it. Some may not chat: the protocol does not say which. */
+    suspend fun models(): List<String>? = guarded {
         val response = client.get("$base/models")
         val text = response.bodyAsText()
-        // The list is optional in practice: without it, questions may work.
-        if (response.status.value == 404) {
-            throw ExplainException(
-                "The server answers, but has no list of models at this address. Most addresses end in /v1; " +
-                    "if yours is right, Explain may work all the same.",
-            )
+        if (response.status.value != 404 && !response.status.isSuccess()) {
+            throw ExplainException(httpMessage(response.status.value, text))
         }
-        if (!response.status.isSuccess()) throw ExplainException(httpMessage(response.status.value, text))
-        val ids = runCatching {
+        runCatching {
             Json.parseToJsonElement(text).jsonObject["data"]!!.jsonArray.mapNotNull {
                 (it as? JsonObject)?.get("id")?.jsonPrimitive?.content
             }
-        }.getOrDefault(emptyList())
-        when {
-            ids.isEmpty() -> "Connected."
-            model.isBlank() -> "Connected: ${ids.size} models available."
-            ids.any { it == model || it.endsWith("/$model") } -> "Connected: model \"$model\" is available."
-            else -> "Connected, but \"$model\" is not in the endpoint's list of ${ids.size} models."
-        }
+        }.getOrDefault(emptyList()).distinct().sortedBy { it.lowercase() }.ifEmpty { null }
     }
 
     /** Runs [block] off the UI thread, where Android forbids any network

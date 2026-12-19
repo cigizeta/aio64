@@ -50,10 +50,8 @@ fun PortraitSettings(
     onBack: () -> Unit,
     engine: EngineOptions,
     onEngine: (EngineOptions) -> Unit,
-    explainUrl: String,
-    explainModel: String,
-    onExplain: (baseUrl: String, model: String) -> Unit,
-    testExplain: suspend (baseUrl: String, model: String) -> String,
+    /** Holds Explain's address and model, shared with the Explain tab. */
+    state: AnalysisState,
     accounts: List<Account>,
     /** Null if the account exists on its site, else a message. */
     checkAccount: suspend (Account) -> String?,
@@ -83,7 +81,7 @@ fun PortraitSettings(
                     SettingsSection.entries.forEach {
                         val value = when (it) {
                             SettingsSection.Engine -> summary(engine)
-                            SettingsSection.Explain -> if (explainUrl.isBlank() || explainModel.isBlank()) "Not set" else explainModel
+                            SettingsSection.Explain -> if (state.explainUrl.isEmpty() || state.explainModel.isEmpty()) "Not set" else state.explainModel
                             SettingsSection.Accounts -> when (accounts.size) {
                                 0 -> "No accounts yet"
                                 1 -> "1 account"
@@ -112,7 +110,7 @@ fun PortraitSettings(
                 }
 
                 SettingsSection.Explain -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-                    ExplainSettings(explainUrl, explainModel, onExplain, testExplain, onPhone = true)
+                    ExplainSettings(state, onPhone = true)
                 }
 
                 SettingsSection.Accounts -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {

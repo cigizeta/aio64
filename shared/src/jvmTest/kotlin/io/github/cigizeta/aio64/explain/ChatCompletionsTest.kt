@@ -8,7 +8,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertTrue
+import kotlin.test.assertNull
 
 /** Against a local server standing for any OpenAI-compatible one. */
 class ChatCompletionsTest {
@@ -23,7 +23,8 @@ class ChatCompletionsTest {
             exchange.requestHeaders["Authorization"]?.let { keys += it }
             exchange.requestBody.readBytes()
             val (status, body) = when (path) {
-                "/v1/models" -> 200 to """{"data":[{"id":"small"},{"id":"vendor/big"}]}"""
+                "/v1/models" -> 200 to """{"data":[{"id":"vendor/big"},{"id":"small"},{"id":"Medium"}]}"""
+                "/empty/models" -> 200 to """{"data":null}"""
                 "/v1/chat/completions" -> 200 to listOf(
                     """data: {"choices":[{"delta":{"reasoning":"hmm"}}]}""",
                     """data: {"choices":[{"delta":{"content":"Good "}}]}""",
@@ -62,30 +63,28 @@ class ChatCompletionsTest {
     }
 
     @Test
-    fun testsTheConnection() = withServer { server ->
-        suspend fun test(model: String) = ChatCompletions("$server/v1", model).testConnection()
-        assertEquals("Connected: model \"small\" is available.", test("small"))
-        assertEquals("Connected: model \"big\" is available.", test("big"))
-        assertEquals("Connected: 2 models available.", test(""))
-        assertEquals("Connected, but \"other\" is not in the endpoint's list of 2 models.", test("other"))
-        assertEquals("GET /v1/models", asked.first())
+    fun listsTheModelsInOrder() = withServer { server ->
+        suspend fun models(path: String) = ChatCompletions("$server/$path", "").models()
+        assertEquals(listOf("Medium", "small", "vendor/big"), models("v1"))
+        assertEquals(listOf("GET /v1/models"), asked.toList())
         assertEquals(emptyList(), keys.toList())
+        // No list, or an empty one: not a failure.
+        assertNull(models("other"))
+        assertNull(models("empty"))
     }
 
     @Test
     fun errorsAreExplained() = withServer { server ->
         val noKey = "The server asks for a key: Aio64 never uses one."
         assertEquals(noKey, assertFailsWith<ExplainException> { ask("$server/paid") }.message)
-        assertEquals(noKey, assertFailsWith<ExplainException> { ChatCompletions("$server/paid", "m").testConnection() }.message)
-        val noList = assertFailsWith<ExplainException> { ChatCompletions("$server/other", "m").testConnection() }.message.orEmpty()
-        assertTrue("Explain may work all the same" in noList, noList)
+        assertEquals(noKey, assertFailsWith<ExplainException> { ChatCompletions("$server/paid", "m").models() }.message)
         assertEquals("Not found: check the base URL and the model name.", assertFailsWith<ExplainException> { ask("$server/other") }.message)
     }
 
     @Test
     fun aRefusedAddressIsNeverContacted() = withServer { server ->
         assertFailsWith<ExplainException> { ask("$server/v1?key=abc") }
-        assertFailsWith<ExplainException> { ChatCompletions("$server/v1?key=abc", "m").testConnection() }
+        assertFailsWith<ExplainException> { ChatCompletions("$server/v1?key=abc", "m").models() }
         assertEquals(emptyList(), asked.toList())
     }
 }

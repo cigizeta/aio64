@@ -21,8 +21,6 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import io.github.cigizeta.aio64.engine.EngineException
 import io.github.cigizeta.aio64.engine.EngineProcess
-import io.github.cigizeta.aio64.explain.ChatCompletions
-import io.github.cigizeta.aio64.explain.EndpointUrl
 import io.github.cigizeta.aio64.games.LocalGames
 import io.github.cigizeta.aio64.games.MAX_ACCOUNTS
 import io.github.cigizeta.aio64.lichess.Correspondence
@@ -115,15 +113,7 @@ fun main() {
     // deleted from the Credential Manager.
     runCatching { secretStore.delete() }
 
-    // Explain needs an address and a model; no key, ever.
-    fun configureExplain(s: Settings) {
-        state.explainer = if (s.explainModel.isNotBlank() && EndpointUrl.refusal(s.explainBaseUrl) == null) {
-            ChatCompletions(s.explainBaseUrl, s.explainModel)
-        } else {
-            null
-        }
-    }
-    configureExplain(currentSettings)
+    state.configureExplain(currentSettings.explainBaseUrl, currentSettings.explainModel)
 
     val localGames = LocalGames(accounts = { currentSettings.accounts })
     state.games = localGames
@@ -201,6 +191,10 @@ fun main() {
             currentSettings = new
             settingsStore.save(new)
         }
+        // From Settings or from the Explain tab.
+        state.onExplainChanged = { url, model ->
+            updateSettings(currentSettings.copy(explainBaseUrl = url, explainModel = model))
+        }
 
         fun snapshot() = state.trees.toSession(windowState.toSaved(), state::realMoves)
 
@@ -238,12 +232,7 @@ fun main() {
                     updateSettings(settings.copy(engine = options))
                     startEngine(options)
                 },
-                testExplain = { url, model -> ChatCompletions(url, model).testConnection() },
-                onExplainChanged = { url, model ->
-                    val updated = settings.copy(explainBaseUrl = url, explainModel = model)
-                    updateSettings(updated)
-                    configureExplain(updated)
-                },
+                state = state,
                 accounts = settings.accounts,
                 checkAccount = { AccountCheck().check(it) },
                 onAddAccount = { account ->

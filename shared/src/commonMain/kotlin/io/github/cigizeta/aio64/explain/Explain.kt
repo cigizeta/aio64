@@ -39,12 +39,12 @@ object Explain {
             "the threats, and why the engine's best move is best. Ground every claim in the engine lines " +
             "given; never invent variations or evaluations. Be concise."
 
-    /** "after 12... Nf6", or "the starting position". */
-    fun where(node: Node): String = node.parent?.let { parent ->
+    /** The move that led to [node], e.g. "12... Nf6"; null at the start. */
+    fun move(node: Node): String? = node.parent?.let { parent ->
         val before = parent.position
         val number = if (before.sideToMove == Color.WHITE) "${before.fullmoveNumber}." else "${before.fullmoveNumber}..."
-        "after $number ${node.san}"
-    } ?: "the starting position"
+        "$number ${node.san}"
+    }
 
     /**
      * The user message:
@@ -60,7 +60,7 @@ object Explain {
      */
     fun message(node: Node, engineName: String, result: EngineResult?): String {
         val position = node.position
-        val head = "Explain this position (${where(node)})."
+        val head = "Explain this position (${move(node)?.let { "after $it" } ?: "the starting position"})."
         val engine = when (position.status) {
             Status.CHECKMATE -> if (position.sideToMove == Color.WHITE) "Checkmate: Black wins." else "Checkmate: White wins."
             Status.STALEMATE -> "Stalemate: draw."

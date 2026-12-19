@@ -49,7 +49,8 @@ that the list of models was not found, not that Explain cannot work.
    devices on your network: allow Nearby devices in Android's settings."
 5. **No player names in the question,** on both platforms: today the first
    line has the board's name, which for a played or pasted game is the two
-   players. The answer's title on the screen keeps it.
+   players. The answer has no title on the screen either (developer,
+   to save room on the phone).
 6. **A running answer survives opening Settings:** today it would stop,
    because it belongs to the screen that Settings replaces.
 
@@ -116,7 +117,6 @@ that the list of models was not found, not that Explain cannot work.
   works at once, also while the model is thinking.
 - [ ] While it streams: open Settings and come back, the answer is still
   arriving.
-- [ ] A finished game: the title has the players.
 - [ ] Force stop, reopen: URL and model are kept.
 - [ ] An ongoing game: Explain stays off.
 

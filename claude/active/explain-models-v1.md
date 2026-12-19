@@ -1,7 +1,7 @@
 # Explain: choosing the model from the server's list, v1
 
-Status (2026-12-19): design discussed with the developer; plan waiting for
-approval, **no code yet**. Follows explain-any-url-v1.md. Shared by the phone
+Status (2026-12-19): approved by the developer; **code written, not yet
+compiled, tested or checked on the phone** (see Checks). Follows explain-any-url-v1.md. Shared by the phone
 and the desktop.
 
 ## What is possible
@@ -9,7 +9,9 @@ and the desktop.
 `GET <base>/models` is part of the OpenAI-compatible protocol, and Test
 already reads it. Limits: some servers have no list, so typing a name stays
 possible; the list has names only and may include models that cannot chat
-(embedding models), which are not recognized or hidden.
+(embedding models). Those are listed like the others, and Explain shows the
+server's error if one is asked (developer). Not chosen: hiding them by name
+(a heuristic), or trying the chosen model with a tiny question.
 
 ## Design
 
@@ -61,6 +63,46 @@ under the field shows the right form.
    chosen by itself, a saved model kept, a late answer for an old address
    ignored, "Explain again" after changing the model, never on a live game.
 
+## Changes while implementing
+
+- **After Vesus's filters** (developer, after the first look: the bordered
+  row and the dialog were not liked): two filled fields of the full width,
+  label above the value, line below; the model's list drops down under its
+  field, as wide as it, the chosen model marked. No dialog any more. The
+  Explain tab drops the same list from the model's name.
+- **No "Type a name..." and no Connect** (developer): a name can be typed
+  only when the server has no list, in the same field; Done, or tapping the
+  model, connects. Retry stays.
+- **No model without an address** (developer): with the address empty or not
+  valid, the model's field is empty and gray; leaving the address empty
+  deletes the saved model too. Another valid address keeps it, with "Not on
+  this server" when it is missing there.
+- **The explanations belong to the board in view** (developer): another
+  board (selected, opened, pasted, or after closing one) drops them all and
+  stops the one arriving. Other moves of the same board, other tabs and
+  Settings keep them. To revisit if explanations are ever saved in the
+  database.
+- **One row above the answer** (developer, to save room on the phone): the
+  model, and "Explain" or "Stop"; no move (it is the one on the board), no
+  divider; "Answer by" only
+  when the model was changed since.
+- **The model's reasoning is not shown** (developer: as Claude Code in VS
+  Code, no longer as DeepSeek's chat). While a request runs, a pulsing
+  knight (the board's own; first a star) and a counter take the model's place in that row: "Thinking... 12s · 340
+  tokens", then "Answering...". Nothing is left of it at the end. The
+  tokens are the pieces of the stream, reasoning included.
+- **The answer never scrolls by itself** (developer; it followed the end
+  before), each answer keeps its scroll position across tabs, moves and
+  Settings, and no longer blinks while it arrives: the Markdown library went
+  back to an empty state at every token (`retainState` keeps the text).
+- **The button after an answer** (developer): disabled while the engine is at
+  the depth the question was asked with; "Explain again" once it is deeper
+  (or another model is chosen). After a stopped or failed answer: "Explain".
+- The address and the model live in `AnalysisState`, which both apps and
+  both places share; the apps only save them.
+- Not covered by a test: "Explain again" after changing the model (it needs
+  a complete answer, so an engine and a server); checked by hand.
+
 ## Checks (developer)
 
 - [ ] `./gradlew :shared:jvmTest`
@@ -70,6 +112,7 @@ under the field shows the right form.
   without touching anything.
 - [ ] Nothing happens while typing an address; Done connects.
 - [ ] Ollama stopped: the error, then Retry after starting it again.
-- [ ] The model's row lists the installed models; "Type a name..." works.
-- [ ] Explain tab: change the model, "Explain again" at once; the answer
-  names the new model.
+- [ ] The model's row lists the installed models.
+- [ ] Explain tab: after a complete answer, change the model: "Explain" is
+  available at once, and "Answer by" names the old model until then.
+- [ ] Another board and back: no explanation; one arriving is stopped.

@@ -26,9 +26,7 @@ import androidx.compose.runtime.snapshotFlow
 import io.github.cigizeta.aio64.chess.Trees
 import io.github.cigizeta.aio64.engine.EngineException
 import io.github.cigizeta.aio64.engine.EngineProcess
-import io.github.cigizeta.aio64.explain.ChatCompletions
 import io.github.cigizeta.aio64.explain.EndpointUrl
-import io.github.cigizeta.aio64.explain.ExplainException
 import io.github.cigizeta.aio64.games.AccountCheck
 import io.github.cigizeta.aio64.games.MAX_ACCOUNTS
 import io.github.cigizeta.aio64.lichess.HttpTokenApi
@@ -105,13 +103,7 @@ class MainActivity : ComponentActivity() {
                     onBack = ::back,
                     engine = AppState.settings.engineOptions(),
                     onEngine = { AppState.setEngineOptions(this@MainActivity, it) },
-                    explainUrl = AppState.settings.explainBaseUrl,
-                    explainModel = AppState.settings.explainModel,
-                    onExplain = { url, model -> AppState.setExplain(this@MainActivity, url, model) },
-                    testExplain = { url, model ->
-                        networkRefusal(url)?.let { throw ExplainException(it) }
-                        ChatCompletions(url, model).testConnection()
-                    },
+                    state = state,
                     accounts = AppState.settings.accounts,
                     checkAccount = { account -> withContext(Dispatchers.IO) { AccountCheck().check(account) } },
                     onAddAccount = { account ->
@@ -130,7 +122,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private val beforeExplain: suspend () -> String? = { networkRefusal(AppState.settings.explainBaseUrl) }
+    private val beforeExplain: suspend (String) -> String? = { networkRefusal(it) }
 
     private val askNetwork = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         AppState.networkAnswer?.complete(granted)
@@ -211,7 +203,11 @@ private object AppState {
         settings = settingsStore(context).load()
         checkTokenOwner(context)
         it.explainScope = scope
-        configureExplain(it)
+        it.configureExplain(settings.explainBaseUrl, settings.explainModel)
+        val app = context.applicationContext
+        it.onExplainChanged = { url, model ->
+            updateSettings(app, settings.copy(explainBaseUrl = url, explainModel = model))
+        }
         startEngine(context.applicationContext, it)
     }
 
@@ -232,21 +228,6 @@ private object AppState {
     /** The question about the home network under way, or null. Here, since
      * Android may recreate the activity while its dialog is open. */
     var networkAnswer: CompletableDeferred<Boolean>? = null
-
-    // Explain needs an address and a model; no key, ever.
-    private fun configureExplain(state: AnalysisState) {
-        val s = settings
-        state.explainer = if (s.explainModel.isNotBlank() && EndpointUrl.refusal(s.explainBaseUrl) == null) {
-            ChatCompletions(s.explainBaseUrl, s.explainModel)
-        } else {
-            null
-        }
-    }
-
-    fun setExplain(context: Context, baseUrl: String, model: String) {
-        updateSettings(context, settings.copy(explainBaseUrl = baseUrl, explainModel = model))
-        configureExplain(analysis(context))
-    }
 
     // The token itself is in its own encrypted store; the settings hold only
     // its owner's name.

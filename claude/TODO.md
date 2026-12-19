@@ -34,9 +34,9 @@ obtained from Lichess without copying. Missing: Explain (next).
 
 1. **Explain with any OpenAI-compatible URL, never a key**
    (explain-desiderata-v2.md, feature 1). Code written; start
-   here: the developer's checks in explain-any-url-v1.md, then the plan in
-   explain-models-v1.md (choosing the model from the server's list),
-   waiting for approval.
+   here: the developer's checks in explain-any-url-v1.md (pushed) and
+   explain-models-v1.md (choosing the model from the server's list, written,
+   not yet compiled).
 2. "Share question" and "Copy question" (feature 2), small.
 3. **The games database on Android** that uses the accounts, design first
    (the desktop's database code does not run there as it is). Suggested

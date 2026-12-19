@@ -6,6 +6,8 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import io.github.cigizeta.aio64.explain.ChatCompletions
+import io.github.cigizeta.aio64.explain.EndpointUrl
 import io.github.cigizeta.aio64.explain.Explain
 import io.github.cigizeta.aio64.games.GameRecord
 import io.github.cigizeta.aio64.games.GamesService
@@ -35,7 +37,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 import io.github.cigizeta.aio64.engine.Analyzer
 import io.github.cigizeta.aio64.engine.EngineResult
@@ -187,18 +188,75 @@ class AnalysisState(val trees: Trees = Trees()) {
     // --- Explain ---
 
     /** The configured endpoint, or null when Settings has none. */
-    var explainer: Explainer? = null
+    private var explainer: Explainer? = null
+
+    /** The address and the model in Settings; changed by [setExplain]. */
+    var explainUrl by mutableStateOf("")
+        private set
+    var explainModel by mutableStateOf("")
+        private set
+
+    /** Saves the address and the model; set by the app at startup. */
+    var onExplainChanged: (baseUrl: String, model: String) -> Unit = { _, _ -> }
+
+    /** The saved settings, at startup. Explain needs an address and a
+     * model; no key, ever. A model is one of a server's: without an address
+     * there is none. */
+    fun configureExplain(baseUrl: String, model: String) {
+        explainUrl = baseUrl.trim()
+        explainModel = if (explainUrl.isEmpty()) "" else model.trim()
+        explainer = if (explainModel.isNotEmpty() && EndpointUrl.refusal(explainUrl) == null) {
+            ChatCompletions(explainUrl, explainModel)
+        } else {
+            null
+        }
+    }
+
+    /** The user changed the address or the model: applied and saved. A
+     * request running goes on with the old ones. */
+    fun setExplain(baseUrl: String, model: String) {
+        if (baseUrl.trim() == explainUrl && model.trim() == explainModel) return
+        configureExplain(baseUrl, model)
+        onExplainChanged(explainUrl, explainModel)
+    }
+
+    /** What the server offers, for Settings and the Explain tab. */
+    val models = ExplainModels()
+
+    /** Reads a server's models; replaced in tests. */
+    internal var loadModels: suspend (baseUrl: String) -> List<String>? = { ChatCompletions(it, model = "").models() }
+
+    /** Connects to the server in Settings and reads its models, unless that
+     * was already tried; with [again], in any case. A server's only model is
+     * chosen by itself when none is yet. */
+    fun connectExplain(again: Boolean = false) {
+        val url = explainUrl
+        models.connect(
+            url,
+            explainScope,
+            again,
+            load = {
+                beforeExplain?.invoke(it)?.let { refusal -> throw ExplainException(refusal) }
+                loadModels(it)
+            },
+            onModels = { list ->
+                if (explainModel.isEmpty() && explainUrl == url) list.singleOrNull()?.let { setExplain(url, it) }
+            },
+        )
+    }
 
     /** Where requests run, on the UI thread; set by the app at startup. Not
      * a screen's scope: an answer keeps arriving while Settings is open. */
     lateinit var explainScope: CoroutineScope
 
-    /** Called before a request: null to go on, else why it cannot be sent.
-     * Android asks its permission to reach the home network here. */
-    var beforeExplain: (suspend () -> String?)? = null
+    /** Called before contacting an address: null to go on, else why it
+     * cannot be. Android asks its permission to reach the home network
+     * here. */
+    var beforeExplain: (suspend (baseUrl: String) -> String?)? = null
 
     /** The answers asked so far, one per move of a tree (by node identity,
-     * not by position), in memory only. Closing a tree drops its answers. */
+     * not by position), in memory only, and only of the tree on the board:
+     * another one drops them (see [dropOtherAnswers]). */
     private val answers = mutableStateMapOf<Node, ExplainAnswer>()
 
     /** The answer for the board's move, or null if it was never asked. */
@@ -222,11 +280,13 @@ class AnalysisState(val trees: Trees = Trees()) {
 
     /** Whether the board's move may be asked (again): never while a request
      * runs; always without a complete answer (none, stopped, failed);
-     * with one, only once the engine is deeper than when it was asked. */
+     * with one, only with another model, or once the engine is deeper than
+     * when it was asked. */
     fun canExplainHere(): Boolean {
         if (isLive || running != null) return false
         val answer = answerHere() ?: return true
         if (!answer.complete) return true
+        if (explainModel.isNotEmpty() && answer.model != explainModel) return true
         val asked = answer.depth ?: return false
         val now = results[tree.current.position.fen]?.depth ?: return false
         return now > asked
@@ -237,8 +297,8 @@ class AnalysisState(val trees: Trees = Trees()) {
     /**
      * Explains the board's move: waits until the engine reaches
      * [Explain.MIN_DEPTH] there (or uses a deeper known result), then streams
-     * the answer into that move's [ExplainAnswer], wherever the board goes
-     * meanwhile. Moving away before that depth drops the request: the engine
+     * the answer into that move's [ExplainAnswer], whatever move of the same
+     * tree the board shows meanwhile. Moving away before that depth drops the request: the engine
      * stops analysing a position the board has left.
      */
     fun explain() {
@@ -247,13 +307,15 @@ class AnalysisState(val trees: Trees = Trees()) {
         val position = node.position
         val fen = position.fen
         val gameOver = position.legalMoves.isEmpty()
-        // The board's name (often the players) is shown here only, never sent.
-        val answer = ExplainAnswer("${trees.label(trees.currentIndex)}, ${Explain.where(node)}")
+        // The title shows only on another move, while this answer arrives.
+        val answer = ExplainAnswer(Explain.move(node) ?: "Starting position")
         answers[node] = answer
         val ex = explainer ?: run {
             answer.status = "No AI endpoint: set the address and the model in Settings > Explain."
             return
         }
+        answer.model = ex.model
+        val url = explainUrl
         if (!gameOver && engine == null) {
             answer.status = engineStatus ?: NO_ENGINE
             return
@@ -268,7 +330,7 @@ class AnalysisState(val trees: Trees = Trees()) {
         running = answer
         explainJob = explainScope.launch {
             try {
-                beforeExplain?.invoke()?.let {
+                beforeExplain?.invoke(url)?.let {
                     answer.status = it
                     return@launch
                 }
@@ -287,39 +349,23 @@ class AnalysisState(val trees: Trees = Trees()) {
                 }
                 answer.depth = result?.depth
                 val message = Explain.message(node, engine?.name ?: "Engine", result)
-                answer.status = "Asking ${ex.model}..."
+                // From here on the running counter says how it goes.
+                answer.status = null
+                answer.sentAt = TimeSource.Monotonic.markNow()
                 var raw = ""
-                var reasoning = ""
-                var thinkingStart: TimeMark? = null
-                fun thinking() {
-                    if (thinkingStart == null) thinkingStart = TimeSource.Monotonic.markNow()
-                }
-                fun answering() {
-                    val start = thinkingStart
-                    if (start != null && answer.thinkingSeconds == null) {
-                        answer.thinkingSeconds = start.elapsedNow().inWholeSeconds.toInt().coerceAtLeast(1)
-                    }
-                }
                 val finish = ex.stream(
                     Explain.SYSTEM_PROMPT,
                     message,
                     onReasoning = { delta ->
-                        thinking()
-                        reasoning += delta
-                        answer.thinking = reasoning
-                        answer.status = null
+                        if (delta.isNotEmpty()) answer.tokens++
                     },
                     onDelta = { delta ->
-                        raw += delta
-                        // Some models think inline, in a leading <think> block.
-                        val (inline, text) = Explain.splitThink(raw)
-                        if (inline.isNotEmpty()) {
-                            thinking()
-                            answer.thinking = inline
+                        if (delta.isNotEmpty()) {
+                            answer.tokens++
+                            raw += delta
+                            // Some models think inline, in a leading <think> block.
+                            answer.text = Explain.stripThink(raw)
                         }
-                        answer.text = text
-                        if (text.isNotEmpty()) answering()
-                        if (inline.isNotEmpty() || text.isNotEmpty()) answer.status = null
                     },
                 )
                 answer.status = when {
@@ -334,7 +380,8 @@ class AnalysisState(val trees: Trees = Trees()) {
                 answer.status = "Stopped."
                 throw e
             } finally {
-                running = null
+                // Not a newer request's, asked from another board meanwhile.
+                if (running === answer) running = null
             }
         }
     }
@@ -344,9 +391,18 @@ class AnalysisState(val trees: Trees = Trees()) {
         explainJob?.cancel()
     }
 
-    /** Drops the answers of [closed]'s moves. */
-    private fun dropAnswers(closed: GameTree) {
-        answers.keys.filter { rootOf(it) === closed.root }.forEach { answers.remove(it) }
+    /** The answers belong to the board in view: those of any other are
+     * dropped, and a request running for one is stopped. Called at every
+     * change, so however the board was changed or closed. */
+    private fun dropOtherAnswers() {
+        val others = answers.filterKeys { rootOf(it) !== tree.root }
+        if (running != null && others.values.any { it === running }) {
+            stopExplain()
+            // At once: the new board may ask without waiting for the end of
+            // the old request.
+            running = null
+        }
+        others.keys.forEach { answers.remove(it) }
     }
 
     /** The engine is paused by the user (the depth square): it searches
@@ -803,6 +859,7 @@ class AnalysisState(val trees: Trees = Trees()) {
     private fun changed() {
         selected = null
         promotionChoices = emptyList()
+        dropOtherAnswers()
         revision++
         analyzeCurrent()
     }
@@ -901,17 +958,12 @@ class AnalysisState(val trees: Trees = Trees()) {
         trees.select(index)
         changed()
     }
-    /** Closes the current tree, dropping its answers; a request running
-     * for one of its moves is stopped (no one could ever see it). */
+    /** Closes the current tree. */
     fun closeTree() {
         if (!trees.canClose) return
         cancelMove()
         asking = null
-        val closed = tree
-        val runningClosed = running?.let { r -> answers.any { (node, a) -> a === r && rootOf(node) === closed.root } } == true
-        if (runningClosed) stopExplain()
         trees.close(trees.currentIndex)
-        dropAnswers(closed)
         changed()
     }
 

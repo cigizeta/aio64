@@ -1,10 +1,11 @@
 package io.github.cigizeta.aio64.ui
 
-import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import io.github.cigizeta.aio64.VerticalScrollbarFor
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.markdownTypography
+import com.mikepenz.markdown.model.rememberMarkdownState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
@@ -56,13 +57,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.CompositionLocalProvider
@@ -93,6 +99,8 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.window.DialogProperties
 import io.github.cigizeta.aio64.appVersion
 import io.github.cigizeta.aio64.chess.Color
+import io.github.cigizeta.aio64.chess.Piece
+import io.github.cigizeta.aio64.chess.PieceType
 import io.github.cigizeta.aio64.chess.Status
 import io.github.cigizeta.aio64.lichess.LiveSync
 import kotlinx.coroutines.delay
@@ -105,6 +113,7 @@ import io.github.cigizeta.aio64.chess.Node
 import io.github.cigizeta.aio64.supportsDrag
 import io.github.cigizeta.aio64.ui.board.Board
 import io.github.cigizeta.aio64.ui.board.BoardColors
+import io.github.cigizeta.aio64.ui.board.pieceIcon
 
 private val PADDING = 12.dp
 private val ROW_HEIGHT = 36.dp
@@ -141,8 +150,6 @@ private val RIGHT_MIN = 320.dp
 private val COMPACT = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
 /** Room on the right for a scroll bar. */
 private val SCROLLBAR_GAP = 12.dp
-/** Pixels from the bottom that still count as "at the bottom". */
-private const val FOLLOW_SLACK = 40
 
 /**
  * The analysis screen. Left: tree row, board (as tall as fits), engine
@@ -569,7 +576,7 @@ internal fun TreeRow(
 /** A solid downward triangle, the selector's "opens a list" mark, in the
  * button's color. */
 @Composable
-private fun DropTriangle() {
+internal fun DropTriangle() {
     val color = LocalContentColor.current
     Canvas(Modifier.size(width = 14.dp, height = 9.dp)) {
         val path = androidx.compose.ui.graphics.Path().apply {
@@ -1155,56 +1162,44 @@ private fun PgnFlow(state: AnalysisState, tokens: List<Pgn.Token>, current: Node
 }
 
 /**
- * Keeps [scroll] at the bottom as content grows (text being typed), as
- * long as it was at the bottom before: scrolling up to reread stops the
- * following, scrolling back down resumes it.
+ * How the running request goes, as Claude Code shows it: a pulsing knight,
+ * then what it waits for, or the time and the tokens so far, counting. The
+ * model's reasoning is not shown, only counted.
  */
 @Composable
-private fun FollowBottom(scroll: ScrollState) {
-    val lastMax = remember { intArrayOf(0) }
-    LaunchedEffect(scroll.maxValue) {
-        val wasAtBottom = scroll.value >= lastMax[0] - FOLLOW_SLACK
-        lastMax[0] = scroll.maxValue
-        if (wasAtBottom) scroll.scrollTo(scroll.maxValue)
+private fun ExplainProgress(answer: ExplainAnswer, modifier: Modifier) {
+    val sentAt = answer.sentAt
+    var seconds by remember(sentAt) { mutableStateOf(sentAt?.elapsedNow()?.inWholeSeconds ?: 0L) }
+    LaunchedEffect(sentAt) {
+        while (sentAt != null) {
+            seconds = sentAt.elapsedNow().inWholeSeconds
+            delay(200)
+        }
     }
-}
-
-/**
- * The model's reasoning, as DeepSeek's chat shows it: a clickable header
- * ("Thinking..." while it runs, then "Thought for N seconds") that folds
- * the block, and the text in smaller grey type behind a thin line on its
- * left. It stays above the answer.
- */
-@Composable
-private fun ThinkingBlock(answer: ExplainAnswer, arriving: Boolean) {
-    var expanded by remember { mutableStateOf(true) }
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    val line = MaterialTheme.colorScheme.outlineVariant
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        val seconds = answer.thinkingSeconds
-        val header = when {
-            seconds != null -> "Thought for $seconds second${if (seconds == 1) "" else "s"}"
-            arriving -> "Thinking..."
-            else -> "Thoughts"
-        }
-        Text(
-            "$header  ${if (expanded) "▴" else "▾"}",
-            Modifier.clickable { expanded = !expanded },
-            style = MaterialTheme.typography.labelMedium,
-            color = muted,
+    // Gently: much smaller, a knight is no longer a knight.
+    val pulse by rememberInfiniteTransition().animateFloat(
+        initialValue = 0.75f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(600), RepeatMode.Reverse),
+    )
+    Row(
+        modifier.padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        // The board's own piece; black, to stand out on the light screen.
+        Image(
+            rememberVectorPainter(pieceIcon(Piece(Color.BLACK, PieceType.KNIGHT))),
+            contentDescription = null,
+            modifier = Modifier.size(22.dp).scale(pulse),
         )
-        if (expanded) {
-            Text(
-                answer.thinking,
-                Modifier
-                    .drawBehind {
-                        drawLine(line, Offset(1.dp.toPx(), 0f), Offset(1.dp.toPx(), size.height), strokeWidth = 2.dp.toPx())
-                    }
-                    .padding(start = 12.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = muted,
-            )
-        }
+        Text(
+            answer.status ?: answer.progress(seconds),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -1218,21 +1213,43 @@ internal fun ExplainPane(state: AnalysisState, modifier: Modifier) {
     val answer = state.answerHere()
     val running = state.running
     val runningHere = state.runningHere()
+    var choosingModel by remember { mutableStateOf(false) }
     Column(modifier.padding(PADDING)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                answer?.title ?: "",
-                style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier.weight(1f),
-            )
-            when {
-                running != null -> OutlinedButton(onClick = state::stopExplain) { Text("Stop") }
-                // canExplainHere is false in a live game.
-                answer == null -> Button(onClick = state::explain, enabled = state.canExplainHere()) {
-                    Text("Explain this position")
+            // One row above the answer: room is scarce on a phone. No move
+            // either: the answer is always about the move on the board.
+            if (running != null) {
+                ExplainProgress(running, Modifier.weight(1f).padding(end = 8.dp))
+            } else Box(Modifier.weight(1f).padding(end = 8.dp)) {
+                // The model that will be asked; a tap changes it. Not
+                // without an address to ask.
+                if (state.explainUrl.isNotEmpty() && !state.isLive) {
+                    ModelMenu(state, choosingModel, onClose = { choosingModel = false })
+                    Row(
+                        Modifier.clickable { choosingModel = true }.padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            state.explainModel.ifEmpty { "Choose a model" },
+                            Modifier.weight(1f, fill = false),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.primary) { DropTriangle() }
+                    }
                 }
-                else -> Button(onClick = state::explain, enabled = state.canExplainHere()) {
-                    Text("Explain again")
+            }
+            if (running != null) {
+                OutlinedButton(onClick = state::stopExplain) { Text("Stop") }
+            } else {
+                // Disabled in a live game, and after an answer until asking
+                // again can add something: a deeper engine, another model.
+                val enabled = state.canExplainHere()
+                Button(onClick = state::explain, enabled = enabled) {
+                    Text(if (enabled && answer?.complete == true) "Explain again" else "Explain")
                 }
             }
         }
@@ -1244,19 +1261,30 @@ internal fun ExplainPane(state: AnalysisState, modifier: Modifier) {
                 color = muted,
             )
         }
-        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+        Spacer(Modifier.height(4.dp))
         // Never asked: the button above says it all.
         if (answer == null) return@Column
-        answer.status?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = muted) }
-        // A fresh scroll per answer: another move starts at the top.
+        // While it runs, the row above says it.
+        if (!runningHere) answer.status?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = muted) }
+        // Who wrote it, only when the model above was changed since.
+        if (answer.model != state.explainModel && answer.text.isNotEmpty()) {
+            answer.model?.let { Text("Answer by $it", style = MaterialTheme.typography.bodySmall, color = muted) }
+        }
         key(answer) {
-            val scroll = rememberScrollState()
-            FollowBottom(scroll)
+            // Never scrolled by itself: the answer is read from its start
+            // while the rest arrives below. Each answer keeps its own place.
+            val scroll = answer.scroll
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 SelectionContainer(Modifier.fillMaxSize().padding(end = SCROLLBAR_GAP).verticalScroll(scroll)) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (answer.thinking.isNotEmpty()) ThinkingBlock(answer, arriving = runningHere)
-                        if (answer.text.isNotEmpty()) Markdown(answer.text, typography = explainTypography())
+                    if (answer.text.isNotEmpty()) {
+                        // retainState: what is shown stays while the longer
+                        // text is parsed; otherwise every token blanks it.
+                        // immediate: the first text is there at once, since an
+                        // empty first frame would reset the scroll to the top.
+                        Markdown(
+                            markdownState = rememberMarkdownState(answer.text, retainState = true, immediate = true),
+                            typography = explainTypography(),
+                        )
                     }
                 }
                 VerticalScrollbarFor(scroll, Modifier.align(Alignment.CenterEnd).fillMaxHeight())

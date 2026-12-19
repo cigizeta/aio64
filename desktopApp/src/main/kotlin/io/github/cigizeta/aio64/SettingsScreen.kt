@@ -46,6 +46,7 @@ import io.github.cigizeta.aio64.settings.Account
 import io.github.cigizeta.aio64.settings.EngineOptions
 import io.github.cigizeta.aio64.settings.Settings
 import io.github.cigizeta.aio64.settings.Site
+import io.github.cigizeta.aio64.ui.AnalysisState
 import io.github.cigizeta.aio64.ui.EngineSettings
 import io.github.cigizeta.aio64.ui.ExplainSettings
 import kotlinx.coroutines.Dispatchers
@@ -75,8 +76,8 @@ private const val APPLY_DELAY_MS = 600L
 fun SettingsScreen(
     settings: Settings,
     onEngineOptions: (EngineOptions) -> Unit,
-    testExplain: suspend (baseUrl: String, model: String) -> String,
-    onExplainChanged: (baseUrl: String, model: String) -> Unit,
+    /** Holds Explain's address and model, shared with the Explain tab. */
+    state: AnalysisState,
     accounts: List<Account>,
     /** Null if the account exists on its site, else a message. Blocking. */
     checkAccount: (Account) -> String?,
@@ -161,8 +162,7 @@ fun SettingsScreen(
                             when (tab) {
                                 SettingsTab.Engine -> EngineSettings(engine, onChange = { engine = it })
 
-                                SettingsTab.Explain ->
-                                    ExplainSettings(settings.explainBaseUrl, settings.explainModel, onExplainChanged, testExplain)
+                                SettingsTab.Explain -> ExplainSettings(state)
 
                                 SettingsTab.Accounts -> {
                                     Text(
