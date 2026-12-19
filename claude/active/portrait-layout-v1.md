@@ -178,6 +178,28 @@ it would take a played game's moves' place; Delete keeps its rules. Raise
 was removed on 2026-11-24 (mentes-v1-design.md) because it could change
 a played game's main line; with this rule it cannot.
 
+## Moves tab, reviewed (developer, 2026-12-19)
+
+- The moves never scroll by themselves when the board's move changes.
+- No opening name here: it belongs to the Explorer. The empty line kept for
+  it is gone.
+- The space between moves and the look of variations (main line semi-bold,
+  variations normal, as on Lichess) stay as they are.
+- New: a finished game's result (1-0, 0-1, ½-½), centered on its own line
+  below all the moves, as on Lichess, since your own moves may follow the
+  game's. With how it ended: "1-0 · Black resigned". A played game always
+  knows it. **A pasted PGN rules** (developer): its Result and Termination
+  are shown as written, and nothing is detected from the moves. New boards,
+  boards from a FEN and ongoing games show nothing.
+
+## Engine tab, under review (developer, 2026-12-19)
+
+- A tap anywhere on an engine line plays its first move. Not the move
+  touched: the text is too small for a finger.
+- Each line takes exactly two rows, cut with "..." when longer, so the
+  evaluations stay in place (before: wrapped over as many rows as needed,
+  which moved them up and down).
+
 ## Verification
 
 - `./gradlew :shared:jvmTest`; `./gradlew :desktopApp:run` unchanged.
@@ -190,6 +212,8 @@ a played game's main line; with this rule it cannot.
 Portrait-only changes the developer may want on the desktop too, listed
 so none is forgotten (the desktop is left alone until then):
 
+- The PGN tab without the opening's name, and with the result below the
+  moves (see "Moves tab, reviewed").
 - The selector's drawn triangle (`DropTriangle`), larger than the `▾`
   character, which strained the eye.
 - The selector's larger font (`titleMedium`), and the top bar as a

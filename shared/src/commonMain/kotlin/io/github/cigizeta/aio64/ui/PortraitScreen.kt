@@ -408,8 +408,8 @@ private fun TabIcon(tab: PortraitTab, live: Boolean) {
     }
 }
 
-/** All the engine's lines, wrapped, with the depth square (tap to pause);
- * on a live game, the game's controls instead. */
+/** All the engine's lines, two rows each; on a live game, the game's
+ * controls instead. */
 @Composable
 private fun EngineTab(state: AnalysisState, modifier: Modifier) {
     Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp)) {

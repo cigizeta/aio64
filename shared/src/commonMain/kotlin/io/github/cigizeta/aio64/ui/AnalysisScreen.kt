@@ -286,7 +286,7 @@ internal fun EvalBar(state: AnalysisState, modifier: Modifier, dimWhenPaused: Bo
 
 /** The engine's lines (1 to 5, from Settings): White-side score and the
  * line in SAN. Game over or no engine: a one-line message instead.
- * [full] (portrait's Engine tab): longer lines, wrapped instead of cut. */
+ * [full] (portrait's Engine tab): two rows per line instead of one. */
 @Composable
 internal fun EngineLines(state: AnalysisState, modifier: Modifier, full: Boolean = false) {
     state.revision
@@ -350,9 +350,13 @@ internal fun EngineLines(state: AnalysisState, modifier: Modifier, full: Boolean
             with(density) { measurer.measure("-00.00", badgeStyle).size.width.toDp() } + 8.dp
         }
         result.lines.sortedBy { it.multipv }.take(state.engineLines).forEach { line ->
+            // Portrait: a tap anywhere on a line plays its first move. Not the
+            // move touched: they are too small for a finger.
+            val first = if (full) line.pv.firstOrNull()?.let(position::moveFromUci) else null
             // Vertical padding keeps the badges of adjacent lines apart.
             Row(
-                Modifier.padding(vertical = if (full) 4.dp else 2.dp),
+                (if (first != null) Modifier.fillMaxWidth().clickable { state.play(first) } else Modifier)
+                    .padding(vertical = if (full) 4.dp else 2.dp),
                 verticalAlignment = if (full) Alignment.Top else Alignment.CenterVertically,
             ) {
                 // Inverted colors: a light grey badge when White is at least
@@ -379,7 +383,10 @@ internal fun EngineLines(state: AnalysisState, modifier: Modifier, full: Boolean
                     Uci.pvSan(position, line.pv, maxPlies = if (full) 30 else 12),
                     Modifier.weight(1f),
                     style = small,
-                    maxLines = if (full) Int.MAX_VALUE else 1,
+                    // Portrait: always two rows, even for a short line, so the
+                    // scores stay in place while the engine thinks.
+                    minLines = if (full) 2 else 1,
+                    maxLines = if (full) 2 else 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -1180,7 +1187,9 @@ internal fun PgnText(state: AnalysisState, modifier: Modifier, players: Boolean 
         // next to it, at the Android milestone.
         val pgn = Pgn.write(tree)
         var copied by remember(pgn) { mutableStateOf(false) }
-        Row(Modifier.fillMaxWidth().padding(end = SCROLLBAR_GAP), verticalAlignment = Alignment.CenterVertically) {
+        // Portrait has neither: the opening's name belongs to the Explorer
+        // (developer), and Copy PGN is in its ☰ menu.
+        if (copyButton) Row(Modifier.fillMaxWidth().padding(end = SCROLLBAR_GAP), verticalAlignment = Alignment.CenterVertically) {
             // The opening of the board's position, as in the Explorer; its
             // name is no help in a live game, so it shows there too.
             Text(
@@ -1190,23 +1199,21 @@ internal fun PgnText(state: AnalysisState, modifier: Modifier, players: Boolean 
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            // Portrait has Copy PGN in its ☰ menu instead.
-            if (copyButton) {
-                TextButton(
-                    onClick = {
-                        copyToClipboard(pgn)
-                        copied = true
-                    },
-                    // Never in a live game: one click from an outside engine.
-                    enabled = !state.isLive,
-                    contentPadding = COMPACT,
-                ) { if (copied) CheckIcon() else CopyIcon() }
-            }
+            TextButton(
+                onClick = {
+                    copyToClipboard(pgn)
+                    copied = true
+                },
+                // Never in a live game: one click from an outside engine.
+                enabled = !state.isLive,
+                contentPadding = COMPACT,
+            ) { if (copied) CheckIcon() else CopyIcon() }
         }
-        // Portrait: the players, which have no strips there.
-        if (players) PlayersLine(state, Modifier.fillMaxWidth().padding(horizontal = PADDING))
+        // Portrait: the players and the result, which have no strips there.
+        if (players) PlayersLine(state, Modifier.fillMaxWidth().padding(start = PADDING, top = 8.dp, end = PADDING))
+        val result = if (players) gameEnd(tree) else null
         Box(Modifier.fillMaxWidth().weight(1f)) {
-            PgnFlow(state, tokens, tree.current, Modifier.fillMaxSize().padding(end = SCROLLBAR_GAP).verticalScroll(scroll).padding(PADDING))
+            PgnFlow(state, tokens, tree.current, result, Modifier.fillMaxSize().padding(end = SCROLLBAR_GAP).verticalScroll(scroll).padding(PADDING))
             VerticalScrollbarFor(scroll, Modifier.align(Alignment.CenterEnd).fillMaxHeight())
         }
     }
@@ -1214,11 +1221,11 @@ internal fun PgnText(state: AnalysisState, modifier: Modifier, players: Boolean 
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PgnFlow(state: AnalysisState, tokens: List<Pgn.Token>, current: Node, modifier: Modifier) {
+private fun PgnFlow(state: AnalysisState, tokens: List<Pgn.Token>, current: Node, result: String?, modifier: Modifier) {
     // [current] is a parameter, not read from the tree here: navigating
     // leaves the tokens equal, and Compose then skipped this function, so the
     // highlight stayed on the previous move.
-    Box(modifier) {
+    Column(modifier) {
         if (tokens.isEmpty()) {
             Text("Play a move on the board.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -1239,6 +1246,16 @@ private fun PgnFlow(state: AnalysisState, tokens: List<Pgn.Token>, current: Node
                     fontWeight = if (node.isMainLine) FontWeight.SemiBold else FontWeight.Normal,
                 )
             }
+        }
+        // On its own line below everything, not after the last move: your own
+        // moves may follow the game's.
+        if (result != null) {
+            Text(
+                result,
+                Modifier.fillMaxWidth().padding(top = 12.dp),
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }
