@@ -1,12 +1,12 @@
 # Settings on Android, v1: navigation and engine options
 
-Status (2026-12-19): in progress. The navigation and the Engine section are
-done, checked on the phone and pushed by the developer. Missing sections:
+Status (2026-12-19): **done**, every section checked on the phone and pushed
+by the developer. The other sections have their own documents:
 
-- **Accounts:** done 2026-12-19 (android-accounts-v1.md); the games
-  database that uses them is next.
-- **Lichess Token:** done 2026-12-19 (android-token-v1.md).
-- **Explain:** next, with any keyless URL (explain-desiderata-v2.md).
+- **Accounts:** android-accounts-v1.md; the games database that uses them
+  comes later (TODO.md).
+- **Lichess Token:** android-token-v1.md.
+- **Explain:** explain-any-url-v1.md and explain-models-v1.md.
 
 Portrait only (portrait-layout-v1.md,
 "Order of work").

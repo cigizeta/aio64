@@ -25,25 +25,26 @@ then the Windows pass.
 **Done (2026-12-19): the session on Android**
 (android-session-v1.md): the open trees saved and restored.
 
-**In progress: settings on Android** (android-settings-v1.md). Done
-(2026-12-19): the navigation, the Engine section, and Accounts
-(android-accounts-v1.md). Lichess Token (android-token-v1.md): works,
-obtained from Lichess without copying. Missing: Explain (next).
+**Done (2026-12-19): settings on Android** (android-settings-v1.md):
+Engine, Accounts (android-accounts-v1.md), Lichess Token
+(android-token-v1.md) and Explain.
+
+**Done (2026-12-19): Explain with any OpenAI-compatible URL, never a key**
+(explain-any-url-v1.md), the model chosen from the server's list
+(explain-models-v1.md). The experience is right; a small local model
+(Qwen3) does not understand chess, only a frontier model would.
 
 **Next (developer, 2026-12-19), in this order:**
 
-1. **Explain with any OpenAI-compatible URL, never a key**
-   (explain-desiderata-v2.md, feature 1). Code written; start
-   here: the developer's checks in explain-any-url-v1.md (pushed) and
-   explain-models-v1.md (choosing the model from the server's list, written,
-   not yet compiled).
-2. "Share question" and "Copy question" (feature 2), small.
-3. **The games database on Android** that uses the accounts, design first
+1. **"Share question" and "Copy question"** (explain-desiderata-v2.md,
+   feature 2), small; start here, design first. It is the way to a frontier
+   model without a key.
+2. **The games database on Android** that uses the accounts, design first
    (the desktop's database code does not run there as it is). Suggested
    steps: storage, sync, Finished games, Explorer. To ask the developer:
    what it is for on the phone, how many games, sync by tap only or also at
    start, what a row shows, everything offline.
-4. Playing on Lichess, Copying.txt in the APK (android-stockfish-v1.md).
+3. Playing on Lichess, Copying.txt in the APK (android-stockfish-v1.md).
 
 Sign in with ChatGPT is last, perhaps never (feature 3).
 

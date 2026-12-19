@@ -1,8 +1,7 @@
 # Explain with any URL, never a key: design and plan, v1
 
-Status (2026-12-19): design and plan approved by the developer; **code
-written, not yet compiled, tested or checked on the phone** (see Checks).
-Feature 1 of explain-desiderata-v2.md. Phone and
+Status (2026-12-19): **done**, checked on the phone and pushed by the
+developer; the desktop is checked in the Windows pass (TODO.md). Feature 1 of explain-desiderata-v2.md. Phone and
 desktop share the code; the new screen is the phone's, portrait only.
 
 ## Protocol: OpenAI-compatible, nothing else

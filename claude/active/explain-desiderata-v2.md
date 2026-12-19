@@ -1,8 +1,15 @@
 # Explain: desiderata, v2
 
 Status (2026-12-19): desiderata agreed with the developer. Feature 1 is
-written, not yet checked (explain-any-url-v1.md); features 2 and 3 have no
-design yet. Where they disagree, this replaces
+done (explain-any-url-v1.md, explain-models-v1.md); features 2 and 3 have no
+design yet.
+
+Found while using feature 1 (developer, 2026-12-19): the experience is
+right, but a small local model (Qwen3) does not understand chess; only a
+frontier model is up to this. Those need a key or a subscription, so
+feature 2 is the way to reach one without a key.
+
+Where they disagree, this replaces
 mentes_zero_api_key_authentication_llm_integration_spec.md and
 mentes_explain_no_api_keys_plan.md: "this machine only" is dropped, and
 ChatGPT comes last, not first. "Never an API key" stays.
@@ -62,5 +69,4 @@ that.
 
 ## Open
 
-- Whether the Explain tab stays visible on the phone until feature 1 works.
-  Claude: leave it, since feature 1 is next.
+Nothing.

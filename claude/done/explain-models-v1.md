@@ -1,8 +1,8 @@
 # Explain: choosing the model from the server's list, v1
 
-Status (2026-12-19): approved by the developer; **code written, not yet
-compiled, tested or checked on the phone** (see Checks). Follows explain-any-url-v1.md. Shared by the phone
-and the desktop.
+Status (2026-12-19): **done**, checked on the phone and pushed by the
+developer; the desktop is checked in the Windows pass (TODO.md). Follows
+explain-any-url-v1.md. Shared by the phone and the desktop.
 
 ## What is possible
 
