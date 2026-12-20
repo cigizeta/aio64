@@ -44,8 +44,7 @@ import kotlinx.coroutines.withContext
 /**
  * The Explorer, one screen: the opening's name; the moves people played from
  * the board's position, from the book of games, the most played first, each
- * with its games, results and average rating (a click plays the move), and
- * their sum. Never your own games: they belong to Finished games (developer).
+ * with its games and results (a click plays the move), and their sum. Never your own games: they belong to Finished games (developer).
  * No engine: its tab has it, live.
  */
 @Composable
@@ -157,7 +156,6 @@ internal class Played(val move: Move, val san: String, val counts: MoveCounts)
 // The columns; the results' bar takes the rest.
 private val MOVE_WIDTH = 64.dp
 private val GAMES_WIDTH = 64.dp
-private val RATING_WIDTH = 48.dp
 private val BAR_MARGIN = 10.dp
 
 /** A move of the book, or the sum of all. No column names above the rows:
@@ -171,14 +169,7 @@ private fun BookRow(label: String, counts: MoveCounts, modifier: Modifier) {
     Row(modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.width(MOVE_WIDTH), fontWeight = FontWeight.SemiBold, maxLines = 1)
         Text(grouped(counts.games), Modifier.width(GAMES_WIDTH), style = small, textAlign = TextAlign.End, maxLines = 1)
-        ResultsBar(counts, Modifier.weight(1f).padding(horizontal = BAR_MARGIN))
-        Text(
-            if (counts.rated == 0) "" else "${counts.rating}",
-            Modifier.width(RATING_WIDTH),
-            style = small,
-            textAlign = TextAlign.End,
-            maxLines = 1,
-        )
+        ResultsBar(counts, Modifier.weight(1f).padding(start = BAR_MARGIN))
     }
 }
 

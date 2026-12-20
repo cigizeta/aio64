@@ -57,7 +57,8 @@ phone (developer; first noted "for later", then taken up the same day).
   Compress, XZ for Java) are in the book tool only, never in the app.
 - **The Explorer's row for each move, hence our own format** (developer):
   the move; the count of games, not a share; wins, draws and losses in
-  percent; the average rating of those who played the move. No year. At the
+  percent; the average rating of those who played the move (dropped
+  on 2026-12-20, developer, from the file too). No year. At the
   bottom, the sum. Both books come from one count, with the same minimum.
 - **Results are White, draw, Black, always in this order** (developer),
   whoever is to move, drawn as a white, gray and black bar. A first attempt,

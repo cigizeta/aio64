@@ -45,6 +45,7 @@ import io.github.cigizeta.aio64.chess.Move
 import io.github.cigizeta.aio64.chess.Node
 import io.github.cigizeta.aio64.chess.Trees
 import io.github.cigizeta.aio64.chess.Paste
+import io.github.cigizeta.aio64.wikibook.WikiReader
 
 /**
  * The analysis screen's state. The trees are plain mutable objects; every
@@ -113,6 +114,10 @@ class AnalysisState(val trees: Trees = Trees()) {
     /** Reads the Explorer's book of games, null when this build has none; set
      * by the app at startup. Slow the first time: not on the UI's thread. */
     var book: () -> GameBook? = { null }
+
+    /** Wikibooks' opening book, for its tab; set by the app at startup, null
+     * where there is no such tab. */
+    var wikibook: WikiReader? = null
 
     /** Opening names by position; set by the app at startup. */
     var openings: OpeningBook? = null

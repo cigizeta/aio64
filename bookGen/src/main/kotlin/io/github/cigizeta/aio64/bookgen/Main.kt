@@ -42,8 +42,8 @@ class Options(val file: String, val minGames: Int) {
 /**
  * Counts the moves of a PGN collection and writes two books of them into the
  * book folder: `<name>-n10.bin` in Polyglot format, each move weighted by its
- * number of games, and `<name>-n10.a64` in Aio64's own, with results and
- * ratings. 10 is the minimum of games for a move to enter.
+ * number of games, and `<name>-n10.a64` in Aio64's own, with
+ * results. 10 is the minimum of games for a move to enter.
  */
 fun main(args: Array<String>) {
     try {

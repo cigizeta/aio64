@@ -43,6 +43,9 @@ import io.github.cigizeta.aio64.settings.SettingsStore
 import io.github.cigizeta.aio64.ui.AnalysisState
 import io.github.cigizeta.aio64.ui.PortraitSettings
 import io.github.cigizeta.aio64.ui.SettingsSection
+import io.github.cigizeta.aio64.wikibook.StoredWikibook
+import io.github.cigizeta.aio64.wikibook.WikiReader
+import io.github.cigizeta.aio64.wikibook.WikiStore
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
@@ -213,6 +216,7 @@ private object AppState {
         }
         it.book = { ResourceBook.book }
         it.openings = ResourceOpenings
+        it.wikibook = WikiReader(StoredWikibook(WikiStore(File(context.filesDir, "wikibook"))))
         // Both read ahead in the background, at once. At normal priority: at a
         // low one, Stockfish's search would leave them almost no processor time.
         thread(isDaemon = true, name = "opening-names") { ResourceOpenings.name(0) }

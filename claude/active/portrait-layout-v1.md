@@ -87,7 +87,8 @@ below it, navigation at the bottom.
    pauses or resumes the engine, so the Engine tab has no depth square; Play on live games: a triangle in a circle),
    Explorer (an open book; first a compass), All Games (a database cylinder), Ongoing (the
    back of a postcard, since 2026-12-20; first a clock), Explain (a speech bubble). Drawn by hand; the names stay as
-   screen reader descriptions. Below it, the selected tab fills the rest of the
+   screen reader descriptions. A line below the symbol, in the symbols' own
+   color, marks the shown tab (developer, 2026-12-20; blue tried first). Below the row, the selected tab fills the rest of the
    screen.
    - **Order and names (developer, 2026-12-19), on both platforms:** Moves
      (PGN on the desktop), Engine, Explorer, Explain, Finished games (was

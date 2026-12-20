@@ -34,7 +34,9 @@ Windows and Android. There are no releases and no support: if you want it, build
   every move confirmed, with no engine or other help while a game runs. Player names open
   their profile, with a Challenge button on Lichess.
 - **Explorer:** for the current position, the moves people played, from a book you make out of any
-  PGN collection (see Opening books): each with its games, results and average rating.
+  PGN collection (see Opening books): each with its games and results.
+- **Wikibook** (Android): what Wikibooks' "Chess Opening Theory" says about the current position,
+  read online and kept on the device.
 
 ## Requirements
 
@@ -44,17 +46,43 @@ Windows and Android. There are no releases and no support: if you want it, build
 
 The build downloads the official Stockfish release it embeds (see below), about 80 MB, once.
 
+For Android, also:
+
+- The Android SDK, named by `sdk.dir` in `local.properties` or by the `ANDROID_HOME` variable.
+- A 64-bit ARM phone or tablet with Android 12 or later and USB debugging turned on, or an emulator.
+
 ## Build and run
 
 Run every command from the repository root, always through the Gradle wrapper.
+
+The desktop app:
 
 ```bash
 ./gradlew :desktopApp:run
 ```
 
+The tests:
+
 ```bash
 ./gradlew :shared:jvmTest
 ```
+
+### Android
+
+Install the app on every connected device, then open it by hand:
+
+```bash
+./gradlew :androidApp:installDebug
+```
+
+Start an emulator, without Android Studio:
+
+```bash
+./gradlew emulator
+```
+
+With more than one virtual device, choose it with `aio64.avd=<name>` in `local.properties`, or with
+`-Pavd=<name>` for once. The engine runs only on ARM devices, so most emulators have none.
 
 ## Opening books
 
@@ -71,7 +99,7 @@ Two files are written into the folder named by `aio64.bookDir` in `local.propert
 
 - `<name>-n10.bin`, in Polyglot format, for chess engines and bots. A move's weight is the number
   of games that played it.
-- `<name>-n10.a64`, in Aio64's own format, with each move's games, results and average rating.
+- `<name>-n10.a64`, in Aio64's own format, with each move's games and results.
 
 The Explorer shows the second one. Name it in `local.properties`, beside the folder, and the next
 build embeds it in the app:
@@ -81,7 +109,9 @@ aio64.bookDir=<folder>
 aio64.book=<name>-n10.a64
 ```
 
-Without it, Aio64 still builds and runs, without the book's moves.
+Without it, Aio64 still builds and runs, without the book's moves. When the book's format changes,
+the app ignores a book made before, and the Explorer says "No book in this build": make the book
+again, then build the app again.
 
 ## Stockfish
 
@@ -127,4 +157,7 @@ Unmodified copies of this repository and of its releases may of course keep both
 
 Stockfish, embedded as a separate program, is under the GNU General Public License, version 3. The
 opening names come from [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings)
-(public domain), and the pieces are the cburnett set by Colin M.L. Burnett (GPLv2 or later).
+(public domain), and the pieces are the cburnett set by Colin M.L. Burnett (GPLv2 or later). The
+Wikibook's texts, downloaded by the app and shown shortened, come from
+[Chess Opening Theory](https://en.wikibooks.org/wiki/Chess_Opening_Theory) on Wikibooks, under
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).

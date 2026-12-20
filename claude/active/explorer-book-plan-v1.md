@@ -15,6 +15,12 @@ that all have 9 games, plies after the 60th, games without a result, moves
 that repeat a position, moves that lost every game. How much each accounts
 for was not measured. The tests compare the counting with a plain count.
 
+**No ratings since 2026-12-20 (developer):** the Explorer does not show
+them, so the book no longer has them, nor does `bookGen` read them. Format
+version 3, 26 bytes per entry instead of 32: about 4.6 MB instead of 5.7.
+Where the steps below mention ratings, this replaces them. A book of
+version 2 is refused ("No book in this build"): it must be built again.
+
 Two parts. Part A builds the books and touches nothing in the app. Part B
 puts Aio64's own book in the app and shows it in the Explorer. Each part is
 tried by the developer before going on.
@@ -162,16 +168,21 @@ for a moment at every start.
 - One row per move, the most played first: move, games, a bar white, gray
   and black (White, draws, Black, always in this order) with the
   percentages inside where they fit (measured, with their "%"; a number
-  that does not fit is left out, developer), average rating. A tap plays
-  the move.
+  that does not fit is left out, developer). A tap plays the move. The
+  average rating, first a last column, was dropped (developer,
+  2026-12-20): not needed, and the bar gets its room.
 - The opening's name takes two lines when it needs them, never cropped
   (developer).
 - No column names above the rows: they take room (developer).
-- The last row is the sum of the rows above it: games, bar, average. Moves
+- The last row is the sum of the rows above it: games and bar. Moves
   below the minimum are not in the book, so they are not in the sum.
 - Read from the app's start and after every move, whichever tab is open,
   and never forgotten on leaving the tab (developer).
 - Still off during live games.
+- Considered and dropped (developer, 2026-12-20), as neither fits with
+  variations: marking the row of the move played next (a position may have
+  several next moves); saying where the book ended, "Last book move: ..."
+  (each line leaves the book at its own point).
 - The engine book's code and tests deleted.
 
 The look is a first attempt, to be refined on the phone.

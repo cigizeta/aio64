@@ -812,6 +812,15 @@ internal fun AboutDialog(onClose: () -> Unit, widthShare: Float? = null) {
                         append(", public domain (CC0).")
                     },
                 )
+                Text(
+                    buildAnnotatedString {
+                        append("Wikibook: texts of ")
+                        url("Chess Opening Theory", "https://en.wikibooks.org/wiki/Chess_Opening_Theory")
+                        append(" on Wikibooks, shortened, under ")
+                        url("CC BY-SA 4.0", CC_BY_SA)
+                        append(".")
+                    },
+                )
                 Text("Pieces: cburnett set by Colin M.L. Burnett, GPLv2 or later.")
                 Text("Built in Kotlin with Compose Multiplatform.")
             }

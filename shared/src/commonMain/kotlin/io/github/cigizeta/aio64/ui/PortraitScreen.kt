@@ -31,9 +31,12 @@ import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.semantics.contentDescription
@@ -170,12 +173,7 @@ fun PortraitScreen(state: AnalysisState, modifier: Modifier = Modifier) {
                     PortraitTab.Moves -> PgnText(state, content, players = true, copyButton = false)
                     PortraitTab.Engine -> EngineTab(state, content)
                     PortraitTab.Explorer -> ExplorerTab(state, content)
-                    // Only the tab, to try a row of seven.
-                    PortraitTab.Wikibook -> Text(
-                        "The Wikibook is not implemented yet.",
-                        content.padding(horizontal = 12.dp, vertical = 8.dp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    PortraitTab.Wikibook -> WikibookTab(state, content)
                     PortraitTab.AllGames -> AllGamesTab(state, content)
                     PortraitTab.Ongoing -> OngoingTab(state, content)
                     PortraitTab.Explain -> ExplainPane(state, content)
@@ -267,7 +265,9 @@ private fun BoardsDialog(state: AnalysisState, onClose: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PortraitTabs(state: AnalysisState, tab: PortraitTab, live: Boolean, onSelect: (PortraitTab) -> Unit, modifier: Modifier) {
-    PrimaryTabRow(selectedTabIndex = tab.ordinal, modifier = modifier) {
+    // Material's own indicator did not show on the phone: ours is drawn with
+    // the symbol, below it.
+    PrimaryTabRow(selectedTabIndex = tab.ordinal, modifier = modifier, indicator = {}) {
         PortraitTab.entries.forEach {
             // The names stay, for screen readers.
             Tab(
@@ -279,11 +279,22 @@ private fun PortraitTabs(state: AnalysisState, tab: PortraitTab, live: Boolean, 
                 },
                 modifier = Modifier.semantics { contentDescription = it.title(live) },
                 icon = {
-                    if (it == PortraitTab.Engine && !live) EngineTabIcon(state) else TabIcon(it, live)
+                    val color = LocalContentColor.current
+                    Box(if (tab == it) Modifier.drawBehind { underline(color) } else Modifier) {
+                        if (it == PortraitTab.Engine && !live) EngineTabIcon(state) else TabIcon(it, live)
+                    }
                 },
             )
         }
     }
+}
+
+/** The shown tab's mark, in the symbols' own color. Measured from the symbol's center, so that it stays
+ * at one height and width though the engine's chip is larger than the rest. */
+private fun DrawScope.underline(color: Color) {
+    val half = 16.dp.toPx()
+    val y = center.y + 20.5.dp.toPx()
+    drawLine(color,Offset(center.x - half, y), Offset(center.x + half, y), 3.dp.toPx(), StrokeCap.Round)
 }
 
 /**

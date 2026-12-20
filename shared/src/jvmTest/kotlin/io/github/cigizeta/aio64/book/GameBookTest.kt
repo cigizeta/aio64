@@ -12,7 +12,7 @@ class GameBookTest {
     private fun counts(position: Position, uci: String, games: Int) = MoveCounts(
         key = Polyglot.key(position),
         move = Polyglot.encodeMove(position, position.moveFromUci(uci)!!),
-        games = games, white = games / 2, draws = 3, black = 2, rated = games - 1, rating = 2478,
+        games = games, white = games / 2, draws = 3, black = 2,
     )
 
     private val d4 = counts(start, "d2d4", 400)
@@ -33,8 +33,8 @@ class GameBookTest {
         assertEquals(emptyList(), GameBook(GameBook.write(10, 0, emptyList())).moves(start))
     }
 
-    private fun results(white: Int, draws: Int, black: Int, rated: Int = 0, rating: Int = 0) =
-        MoveCounts(0, 0, white + draws + black, white, draws, black, rated, rating)
+    private fun results(white: Int, draws: Int, black: Int) =
+        MoveCounts(0, 0, white + draws + black, white, draws, black)
 
     @Test
     fun percentsAlwaysAddUpTo100() {
@@ -46,9 +46,9 @@ class GameBookTest {
     }
 
     @Test
-    fun theTotalWeighsRatingsByTheirGames() {
-        val total = listOf(results(3, 2, 1, rated = 3, rating = 2500), results(1, 0, 0, rated = 1, rating = 2300), results(0, 1, 0)).total()
-        assertEquals(results(4, 3, 1, rated = 4, rating = 2450), total)
+    fun theTotalAddsUpGamesAndResults() {
+        val total = listOf(results(3, 2, 1), results(1, 0, 0), results(0, 1, 0)).total()
+        assertEquals(results(4, 3, 1), total)
         assertEquals(0, emptyList<MoveCounts>().total().games)
     }
 
@@ -62,7 +62,7 @@ class GameBookTest {
         assertFailsWith<BookFormatException> { GameBook("no".encodeToByteArray()) }
         assertFailsWith<BookFormatException> { GameBook("NOPE and more bytes than a header".encodeToByteArray()) }
         assertFailsWith<BookFormatException> { GameBook(bytes.copyOf(bytes.size - 1)) }
-        // The engine book's version.
-        assertFailsWith<BookFormatException> { GameBook(bytes.copyOf().also { it[4] = 1 }) }
+        // The versions before: the engine book's, and the one with ratings.
+        for (old in 1..2) assertFailsWith<BookFormatException> { GameBook(bytes.copyOf().also { it[4] = old.toByte() }) }
     }
 }

@@ -81,7 +81,7 @@ class PolyglotTest {
 
     @Test
     fun entriesAre16BytesBigEndianSortedByUnsignedKey() {
-        fun counts(key: Long, move: Int, games: Int) = MoveCounts(key, move, games, 0, 0, 0, 0, 0)
+        fun counts(key: Long, move: Int, games: Int) = MoveCounts(key, move, games, 0, 0, 0)
         val moves = listOf(counts(-1, 1, 9), counts(2, 7, 3), counts(2, 5, 300)).sortedWith(BOOK_ORDER)
         assertContentEquals(
             byteArrayOf(

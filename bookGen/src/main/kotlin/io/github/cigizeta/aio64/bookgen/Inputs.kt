@@ -33,7 +33,7 @@ class Collection(private val file: File) {
         forEachStream { stream ->
             found = true
             // Byte by byte: PGN files come in several encodings, and what is
-            // needed here (moves, results, ratings) is the same in all.
+            // needed here (moves, results) is the same in all.
             val games = PgnStream(stream.reader(Charsets.ISO_8859_1))
             while (true) action(games.next() ?: break)
         }

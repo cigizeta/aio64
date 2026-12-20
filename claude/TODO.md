@@ -57,16 +57,17 @@ the phone.
 "e4" in calligraphy; "Share PGN" in place of Copy PGN in the ☰ menu is
 decided, not implemented. User comments were considered again and not
 planned: first they would need a place to be kept. Ongoing games' symbol
-is now a postcard. Next: the Engine tab.
+is now a postcard. The Engine tab: nothing to change. The Explorer: the
+average rating dropped, from the book's format too; nothing to add. The
+Wikibook: implemented (wikibook-plan-v1.md), to be tested and judged on
+the phone. After it: Explain.
 
-**Being discussed (2026-12-19): the Wikibook in Aio64, a new feature**
-(wikibook-desiderata-v1.md): desiderata only, nothing designed. Its tab, a
-W, is in portrait and empty ("not implemented yet"); seven symbols fit
-(developer, on the phone).
+**To check (2026-12-20): the Wikibook in Aio64, a new feature**
+(wikibook-desiderata-v1.md, wikibook-plan-v1.md, "To check on the phone"),
+in portrait only.
 
-**To resume:** ask the developer which comes first, the Wikibook's
-desiderata (its open points are in that document) or Finished games, whose
-first question is still open: what it is for on the phone, looking over a
+**To resume:** the Wikibook's checks, if not done yet; then the rest of the tour, up to Finished games, whose first question is
+still open: what it is for on the phone, looking over a
 game just played, searching the whole history, or both. One question at a
 time.
 

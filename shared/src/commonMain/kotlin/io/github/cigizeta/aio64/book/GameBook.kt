@@ -6,9 +6,7 @@ import io.github.cigizeta.aio64.chess.Position
 /**
  * How people played one move from one position. [key] and [move] are
  * Polyglot's ([Polyglot.key], [Polyglot.encodeMove]). [games] counts every
- * game; [white], [draws] and [black] only those with a result, [rated] only
- * those where the player who moved has a rating, whose average is [rating]
- * (0 when there is none).
+ * game; [white], [draws] and [black] only those with a result.
  */
 data class MoveCounts(
     val key: Long,
@@ -17,8 +15,6 @@ data class MoveCounts(
     val white: Int,
     val draws: Int,
     val black: Int,
-    val rated: Int,
-    val rating: Int,
 ) {
     /** White's wins, draws and Black's wins in percent of the games with a
      * result, adding up to exactly 100; empty when no game has one. */
@@ -36,20 +32,15 @@ data class MoveCounts(
 }
 
 /** The sum of a position's moves, in the shape of one ([MoveCounts.move] is
- * meaningless): the rating is the average over all their rated games. */
-fun List<MoveCounts>.total(): MoveCounts {
-    val rated = sumOf { it.rated }
-    return MoveCounts(
-        key = firstOrNull()?.key ?: 0,
-        move = 0,
-        games = sumOf { it.games },
-        white = sumOf { it.white },
-        draws = sumOf { it.draws },
-        black = sumOf { it.black },
-        rated = rated,
-        rating = if (rated == 0) 0 else ((sumOf { it.rating.toLong() * it.rated } + rated / 2) / rated).toInt(),
-    )
-}
+ * meaningless). */
+fun List<MoveCounts>.total() = MoveCounts(
+    key = firstOrNull()?.key ?: 0,
+    move = 0,
+    games = sumOf { it.games },
+    white = sumOf { it.white },
+    draws = sumOf { it.draws },
+    black = sumOf { it.black },
+)
 
 /** "863,790". */
 fun grouped(number: Int): String = number.toString().reversed().chunked(3).joinToString(",").reversed()
@@ -70,12 +61,12 @@ internal fun bookSize(header: Int, entries: Int, entrySize: Int): Int {
 
 /**
  * Aio64's own book of games, read from [data] (a whole file). The same moves
- * as the Polyglot book made with it, with results and ratings.
+ * as the Polyglot book made with it, with results.
  *
  * Little-endian. Header: magic "A64B" (4), format version (2), reserved (2),
  * minimum of games for a move to enter (4), games counted (4), number of
- * entries (4). Entry, in [BOOK_ORDER]: key (8), move (2), average rating (2),
- * games (4), White's wins (4), draws (4), Black's wins (4), rated games (4).
+ * entries (4). Entry, in [BOOK_ORDER]: key (8), move (2), games (4), White's
+ * wins (4), draws (4), Black's wins (4).
  */
 class GameBook(private val data: ByteArray) {
     private val entries: Int
@@ -126,12 +117,10 @@ class GameBook(private val data: ByteArray) {
         return MoveCounts(
             key = keyAt(index),
             move = int(8, 2),
-            rating = int(10, 2),
-            games = int(12),
-            white = int(16),
-            draws = int(20),
-            black = int(24),
-            rated = int(28),
+            games = int(10),
+            white = int(14),
+            draws = int(18),
+            black = int(22),
         )
     }
 
@@ -142,10 +131,10 @@ class GameBook(private val data: ByteArray) {
     }
 
     companion object {
-        /** 1 was the engine book's. */
-        const val FORMAT_VERSION = 2
+        /** 1 was the engine book's, 2 had the players' average rating. */
+        const val FORMAT_VERSION = 3
         private const val HEADER_SIZE = 20
-        private const val ENTRY_SIZE = 32
+        private const val ENTRY_SIZE = 26
         private val MAGIC = "A64B".encodeToByteArray()
 
         /** The file's bytes. [moves] must be in [BOOK_ORDER]. */
@@ -165,12 +154,10 @@ class GameBook(private val data: ByteArray) {
             for (m in moves) {
                 put(m.key, 8)
                 put(m.move.toLong(), 2)
-                put(m.rating.toLong(), 2)
                 int(m.games)
                 int(m.white)
                 int(m.draws)
                 int(m.black)
-                int(m.rated)
             }
             return out
         }

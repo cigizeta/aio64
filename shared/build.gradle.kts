@@ -61,6 +61,13 @@ kotlin {
             // Explain answers are Markdown (Apache-2.0).
             implementation(libs.markdown.renderer.m3)
         }
+        // The group declared above has no accessor of its own.
+        matching { it.name == "jvmAndAndroidMain" }.configureEach {
+            dependencies {
+                // Reads and cleans the Wikibook's HTML (MIT).
+                implementation(libs.jsoup)
+            }
+        }
         androidMain.dependencies {
             // Ktor's engine for Explain (Apache-2.0): Android has no
             // java.net.http, which the desktop's engine needs.

@@ -15,8 +15,6 @@ class RawGame(val tags: Map<String, String>, val moves: List<String>) {
         "0-1" -> Result.BLACK
         else -> null
     }
-    val whiteElo: Int? = elo("WhiteElo")
-    val blackElo: Int? = elo("BlackElo")
 
     /** Played by other rules than standard chess. */
     val isVariant: Boolean
@@ -28,9 +26,6 @@ class RawGame(val tags: Map<String, String>, val moves: List<String>) {
             val fen = tags["FEN"]?.takeIf { tags["SetUp"] != "0" } ?: return false
             return fen.trim().split(SPACES).take(4) != START_FEN.split(' ').take(4)
         }
-
-    // Two bytes hold a rating in the book.
-    private fun elo(tag: String): Int? = tags[tag]?.trim()?.toIntOrNull()?.takeIf { it in 1..0xFFFF }
 
     private companion object {
         val SPACES = Regex("\\s+")

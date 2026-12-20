@@ -25,15 +25,8 @@ class BookGenTest {
         return generateSequence { stream.next() }.toList()
     }
 
-    private fun game(moves: String, result: String = "1-0", whiteElo: Int? = null, blackElo: Int? = null): RawGame =
-        RawGame(
-            buildMap {
-                put("Result", result)
-                whiteElo?.let { put("WhiteElo", "$it") }
-                blackElo?.let { put("BlackElo", "$it") }
-            },
-            moves.split(' ').filter { it.isNotEmpty() },
-        )
+    private fun game(moves: String, result: String = "1-0"): RawGame =
+        RawGame(mapOf("Result" to result), moves.split(' ').filter { it.isNotEmpty() })
 
     /** A small table: no need for 256 MB here. */
     private fun counted(games: List<RawGame>, minGames: Int = 1, tableBits: Int = 16) =
@@ -53,7 +46,6 @@ class BookGenTest {
         val games = read(
             """
             [Event "A \"quoted\" name [with brackets]"]
-            [WhiteElo "2500"]
             [Result "1/2-1/2"]
 
             1. e4 {a comment with [Event "x"] and (more)} e5 (1... c5 2. Nf3 (2. c3 d5) 2... d6 1-0) 2.Nf3 $1 Nc6!? ; to the end
@@ -65,8 +57,6 @@ class BookGenTest {
         assertEquals(listOf("e4", "e5", "Nf3", "Nc6!?", "Bb5", "a6"), game.moves)
         assertEquals("A \"quoted\" name [with brackets]", game.tags["Event"])
         assertEquals(Result.DRAW, game.result)
-        assertEquals(2500, game.whiteElo)
-        assertEquals(null, game.blackElo)
     }
 
     @Test
@@ -140,22 +130,17 @@ class BookGenTest {
     // Counting
 
     @Test
-    fun resultsAndTheMoversRatingsAreCounted() {
+    fun gamesAndResultsAreCounted() {
         val counted = counted(
-            listOf(
-                game("e4 c5", "1-0", whiteElo = 2400, blackElo = 2600),
-                game("e4 c5", "1/2-1/2", whiteElo = 2501),
-                game("e4 e5", "0-1", blackElo = 2700),
-                game("d4", "*"),
-            ),
+            listOf(game("e4 c5", "1-0"), game("e4 c5", "1/2-1/2"), game("e4 e5", "0-1"), game("d4", "*")),
         )
         val start = counted.at()
         val e4 = start.getValue("e2e4")
-        assertEquals(listOf(3, 1, 1, 1, 2, 2451), listOf(e4.games, e4.white, e4.draws, e4.black, e4.rated, e4.rating))
+        assertEquals(listOf(3, 1, 1, 1), listOf(e4.games, e4.white, e4.draws, e4.black))
         val c5 = counted.at("e2e4").getValue("c7c5")
-        assertEquals(listOf(2, 1, 1, 0, 1, 2600), listOf(c5.games, c5.white, c5.draws, c5.black, c5.rated, c5.rating))
+        assertEquals(listOf(2, 1, 1, 0), listOf(c5.games, c5.white, c5.draws, c5.black))
         val d4 = start.getValue("d2d4")
-        assertEquals(listOf(1, 0, 0, 0, 0, 0), listOf(d4.games, d4.white, d4.draws, d4.black, d4.rated, d4.rating))
+        assertEquals(listOf(1, 0, 0, 0), listOf(d4.games, d4.white, d4.draws, d4.black))
     }
 
     @Test

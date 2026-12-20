@@ -3,7 +3,6 @@ package io.github.cigizeta.aio64.bookgen
 import io.github.cigizeta.aio64.book.BOOK_ORDER
 import io.github.cigizeta.aio64.book.MoveCounts
 import io.github.cigizeta.aio64.book.Polyglot
-import io.github.cigizeta.aio64.chess.Color
 import io.github.cigizeta.aio64.chess.Position
 import io.github.cigizeta.aio64.chess.moveFromSan
 import java.util.concurrent.ConcurrentHashMap
@@ -50,7 +49,7 @@ fun count(
 ): Counted {
     val table = SmallCounters(tableBits)
     val read = inParallel(games, { progress(1, it) }) { game ->
-        if (!game.isVariant && !game.isOtherStart) follow(game) { move, _ -> table.add(move.hash) }
+        if (!game.isVariant && !game.isOtherStart) follow(game) { table.add(it.hash) }
     }
     finished(1, read)
 
@@ -66,11 +65,8 @@ fun count(
             game.isOtherStart -> otherStart.incrementAndGet()
             else -> {
                 counted.incrementAndGet()
-                val whole = follow(game) { move, mover ->
-                    if (table[move.hash] >= enough) {
-                        tallies.computeIfAbsent(move) { Tally() }
-                            .add(game.result, if (mover == Color.WHITE) game.whiteElo else game.blackElo)
-                    }
+                val whole = follow(game) { move ->
+                    if (table[move.hash] >= enough) tallies.computeIfAbsent(move) { Tally() }.add(game.result)
                 }
                 if (!whole) cut.incrementAndGet()
             }
@@ -97,11 +93,9 @@ private class Tally {
     private var white = 0
     private var draws = 0
     private var black = 0
-    private var rated = 0
-    private var ratings = 0L
 
     @Synchronized
-    fun add(result: Result?, rating: Int?) {
+    fun add(result: Result?) {
         games++
         when (result) {
             Result.WHITE -> white++
@@ -109,16 +103,9 @@ private class Tally {
             Result.BLACK -> black++
             null -> {}
         }
-        if (rating != null) {
-            rated++
-            ratings += rating
-        }
     }
 
-    fun of(move: PlayedMove) = MoveCounts(
-        move.key, move.move, games, white, draws, black, rated,
-        rating = if (rated == 0) 0 else ((ratings + rated / 2) / rated).toInt(),
-    )
+    fun of(move: PlayedMove) = MoveCounts(move.key, move.move, games, white, draws, black)
 }
 
 /** Byte-sized counters that stop at [MAX], safe to increment from several
@@ -151,15 +138,15 @@ private class SmallCounters(bits: Int) {
 }
 
 /** Plays the game, calling [visit] once for each different move from each
- * position, with the side that played it. False when it stopped at a move
- * that cannot be read or is illegal. */
-private fun follow(game: RawGame, visit: (PlayedMove, Color) -> Unit): Boolean {
+ * position. False when it stopped at a move that cannot be read or is
+ * illegal. */
+private fun follow(game: RawGame, visit: (PlayedMove) -> Unit): Boolean {
     val seen = HashSet<PlayedMove>()
     var position = START
     for (san in game.moves) {
         val move = position.moveFromSan(san) ?: return false
         val played = PlayedMove(Polyglot.key(position), Polyglot.encodeMove(position, move))
-        if (seen.add(played)) visit(played, position.sideToMove)
+        if (seen.add(played)) visit(played)
         position = position.play(move)
     }
     return true
