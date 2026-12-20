@@ -86,7 +86,7 @@ below it, navigation at the bottom.
    paused, as Lichess's app does; tapped again once its tab is shown, it
    pauses or resumes the engine, so the Engine tab has no depth square; Play on live games: a triangle in a circle),
    Explorer (an open book; first a compass), All Games (a database cylinder), Ongoing (the
-   back of a postcard, since 2026-12-20; first a clock), Explain (a speech bubble). Drawn by hand; the names stay as
+   back of a postcard, since 2026-12-20; first a clock), Ask AI (a robot's head; first a speech bubble, then sparkles). Drawn by hand; the names stay as
    screen reader descriptions. A line below the symbol, in the symbols' own
    color, marks the shown tab (developer, 2026-12-20; blue tried first). Below the row, the selected tab fills the rest of the
    screen.

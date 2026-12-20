@@ -12,8 +12,6 @@ import kotlinx.serialization.Serializable
 data class Settings(
     /** The engine options, or null for the platform defaults. */
     val engine: EngineOptions? = null,
-    /** What Ask AI sends when no question is typed, or null for the original. */
-    val defaultPrompt: String? = null,
     /** The AI app chosen last, by the system's name for it. */
     val aiApp: String? = null,
     val accounts: List<Account> = emptyList(),

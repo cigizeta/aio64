@@ -26,14 +26,12 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import io.github.cigizeta.aio64.prompt.Prompt
 import io.github.cigizeta.aio64.settings.Account
 import io.github.cigizeta.aio64.settings.EngineOptions
 
 /** The sections of the portrait Settings: only those that work on the phone. */
 enum class SettingsSection(val title: String) {
     Engine("Engine"),
-    AskAi("Ask AI"),
     Accounts("Accounts"),
     LichessToken("Lichess Token"),
 }
@@ -51,8 +49,6 @@ fun PortraitSettings(
     onBack: () -> Unit,
     engine: EngineOptions,
     onEngine: (EngineOptions) -> Unit,
-    /** Holds the prompts, shared with the Ask AI tab. */
-    state: AnalysisState,
     accounts: List<Account>,
     /** Null if the account exists on its site, else a message. */
     checkAccount: suspend (Account) -> String?,
@@ -82,7 +78,6 @@ fun PortraitSettings(
                     SettingsSection.entries.forEach {
                         val value = when (it) {
                             SettingsSection.Engine -> summary(engine)
-                            SettingsSection.AskAi -> if (state.defaultPrompt == Prompt.ORIGINAL) "The original prompt" else "Your own prompt"
                             SettingsSection.Accounts -> when (accounts.size) {
                                 0 -> "No accounts yet"
                                 1 -> "1 account"
@@ -108,10 +103,6 @@ fun PortraitSettings(
 
                 SettingsSection.Engine -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
                     EngineSettings(engine, onEngine, narrow = true)
-                }
-
-                SettingsSection.AskAi -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-                    PromptSettings(state)
                 }
 
                 SettingsSection.Accounts -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {

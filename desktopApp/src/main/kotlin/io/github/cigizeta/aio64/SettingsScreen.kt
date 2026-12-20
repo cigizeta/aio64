@@ -46,16 +46,14 @@ import io.github.cigizeta.aio64.settings.Account
 import io.github.cigizeta.aio64.settings.EngineOptions
 import io.github.cigizeta.aio64.settings.Settings
 import io.github.cigizeta.aio64.settings.Site
-import io.github.cigizeta.aio64.ui.AnalysisState
 import io.github.cigizeta.aio64.ui.EngineSettings
-import io.github.cigizeta.aio64.ui.PromptSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private enum class SettingsTab(val title: String) {
-    Engine("Engine"), AskAi("Ask AI"), Accounts("Accounts"),
+    Engine("Engine"), Accounts("Accounts"),
     // Apart from Accounts: accounts are synced (public, read-only, up to
     // 10, both sites); the token plays (one, private, Lichess only).
     LichessToken("Lichess Token"),
@@ -67,17 +65,14 @@ private const val APPLY_DELAY_MS = 600L
 /**
  * Settings, sections listed on the left. Every change applies at once; there is no
  * Save. Engine: the bundled Stockfish's four options, applied shortly after
- * the last click (the engine restarts with them). Ask AI: the panel shared
- * with the phone. Accounts: add checks the site; delete asks
- * first.
+ * the last click (the engine restarts with them). Accounts: add checks the
+ * site; delete asks first.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     settings: Settings,
     onEngineOptions: (EngineOptions) -> Unit,
-    /** Holds the prompts, shared with the Ask AI tab. */
-    state: AnalysisState,
     accounts: List<Account>,
     /** Null if the account exists on its site, else a message. Blocking. */
     checkAccount: (Account) -> String?,
@@ -119,7 +114,7 @@ fun SettingsScreen(
         val error = MaterialTheme.colorScheme.error
 
         /** Back to the analysis; engine options not yet applied are applied
-         * first (the prompt's panel does the same). */
+         * first. */
         fun back() {
             if (engine != appliedEngine) onEngineOptions(engine)
             onBack()
@@ -161,8 +156,6 @@ fun SettingsScreen(
                         ) {
                             when (tab) {
                                 SettingsTab.Engine -> EngineSettings(engine, onChange = { engine = it })
-
-                                SettingsTab.AskAi -> PromptSettings(state)
 
                                 SettingsTab.Accounts -> {
                                     Text(

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -133,6 +134,11 @@ fun PortraitScreen(state: AnalysisState, modifier: Modifier = Modifier) {
         (WindowInsets.ime.getBottom(density) - WindowInsets.navigationBars.getBottom(density)).coerceAtLeast(0).toDp()
     }
     val writing = tab == PortraitTab.AskAi && state.typing && keyboard > BOTTOM_BAR
+    // Closing the keyboard leaves the focus, and a blinking cursor, in the
+    // field: it ends the typing too.
+    val focus = LocalFocusManager.current
+    val keyboardOpen = keyboard > 0.dp
+    LaunchedEffect(keyboardOpen) { if (!keyboardOpen && state.typing) focus.clearFocus() }
 
     BoxWithConstraints(modifier.fillMaxSize().then(room)) {
         val fixed = TOP_BAR + SIDE * 2 + TAB_ROW + BOTTOM_BAR + MIN_CONTENT
@@ -180,7 +186,12 @@ fun PortraitScreen(state: AnalysisState, modifier: Modifier = Modifier) {
             Spacer(Modifier.height(SIDE))
             // Under the risen field only their tops would show.
             val tabs = Modifier.fillMaxWidth().height(TAB_ROW).alpha(if (writing) 0f else 1f)
-            PortraitTabs(state, tab, live, onSelect = { tab = it }, tabs)
+            val select = { it: PortraitTab ->
+                // The open tab's own symbol too: a way out of the field.
+                focus.clearFocus()
+                tab = it
+            }
+            PortraitTabs(state, tab, live, onSelect = select, tabs)
             // The tab's area always takes the rest of the height, so the
             // bottom bar stays at the bottom even when a tab draws nothing
             // (All Games without a games database).
@@ -214,6 +225,7 @@ fun PortraitScreen(state: AnalysisState, modifier: Modifier = Modifier) {
                     .padding(bottom = if (writing) keyboard else BOTTOM_BAR)
                     .fillMaxWidth()
                     .height(area),
+                cursor = keyboardOpen,
             )
         }
     }
@@ -470,15 +482,17 @@ private fun TabIcon(tab: PortraitTab, live: Boolean) {
                     drawLine(color, Offset(w * 0.6f, w * y), Offset(w * 0.82f, w * y), w * 0.06f, StrokeCap.Round)
                 }
             }
-            // A speech bubble with a tail.
+            // A robot's head: antenna, ears, eyes. (A speech bubble looked
+            // like a chat, sparkles like Gemini's logo.) Wide and round, not
+            // to be taken for the engine's chip.
             PortraitTab.AskAi -> {
-                drawRoundRect(color, Offset(w * 0.1f, w * 0.14f), Size(w * 0.8f, w * 0.56f), CornerRadius(w * 0.14f), style = line)
-                val tail = Path().apply {
-                    moveTo(w * 0.3f, w * 0.7f)
-                    lineTo(w * 0.24f, w * 0.9f)
-                    lineTo(w * 0.48f, w * 0.7f)
+                drawRoundRect(color, Offset(w * 0.15f, w * 0.32f), Size(w * 0.7f, w * 0.54f), CornerRadius(w * 0.18f), style = line)
+                drawLine(color, Offset(w * 0.5f, w * 0.32f), Offset(w * 0.5f, w * 0.16f), stroke)
+                drawCircle(color, w * 0.08f, Offset(w * 0.5f, w * 0.12f))
+                listOf(0.03f, 0.97f).forEach { x ->
+                    drawLine(color, Offset(w * x, w * 0.52f), Offset(w * x, w * 0.68f), stroke, StrokeCap.Round)
                 }
-                drawPath(tail, color, style = line)
+                listOf(0.36f, 0.64f).forEach { x -> drawCircle(color, w * 0.075f, Offset(w * x, w * 0.58f)) }
             }
         }
     }

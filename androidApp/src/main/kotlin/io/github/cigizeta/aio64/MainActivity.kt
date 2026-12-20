@@ -104,7 +104,6 @@ class MainActivity : ComponentActivity() {
                     onBack = ::back,
                     engine = AppState.settings.engineOptions(),
                     onEngine = { AppState.setEngineOptions(this@MainActivity, it) },
-                    state = state,
                     accounts = AppState.settings.accounts,
                     checkAccount = { account -> withContext(Dispatchers.IO) { AccountCheck().check(account) } },
                     onAddAccount = { account ->
@@ -147,7 +146,6 @@ class MainActivity : ComponentActivity() {
     // Saved here too: Android may kill an app out of sight without notice.
     override fun onStop() {
         AppState.analysis(this).appHidden(true)
-        AppState.analysis(this).savePrompts()
         AppState.save(this)
         super.onStop()
     }
@@ -169,11 +167,9 @@ private object AppState {
         state = it
         settings = settingsStore(context).load()
         checkTokenOwner(context)
-        it.configurePrompts(settings.defaultPrompt, settings.aiApp)
+        it.aiApp = settings.aiApp
         val app = context.applicationContext
-        it.onPromptsChanged = { default, aiApp ->
-            updateSettings(app, settings.copy(defaultPrompt = default, aiApp = aiApp))
-        }
+        it.onAiAppChosen = { id -> updateSettings(app, settings.copy(aiApp = id)) }
         it.book = { ResourceBook.book }
         it.openings = ResourceOpenings
         it.wikibook = WikiReader(StoredWikibook(WikiStore(File(context.filesDir, "wikibook"))))

@@ -5,15 +5,13 @@ import io.github.cigizeta.aio64.chess.GameTree
 import io.github.cigizeta.aio64.chess.LiveGame
 import io.github.cigizeta.aio64.chess.Trees
 import io.github.cigizeta.aio64.engine.InfoLine
-import io.github.cigizeta.aio64.prompt.Prompt
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** When the prompt may be sent, and how it is kept. */
+/** When the question may be sent. */
 class AskTest {
     private fun AnalysisState.reach(depth: Int) =
         onEngineLines(tree.current.position.fen, listOf(InfoLine(1, depth, 30, null, listOf("e2e4"))))
@@ -44,21 +42,11 @@ class AskTest {
     }
 
     @Test
-    fun aTypedQuestionReplacesTheDefaultAndGetsTheFacts() {
+    fun whatIsTypedIsAsked() {
         val state = AnalysisState(Trees(GameTree()))
         state.reach(20)
-        state.question = " Why not c4? "
-        val text = assertNotNull(state.questionHere())
-        assertTrue(text.startsWith("Why not c4?\n\nMoves: none\nFEN: "))
-        assertTrue("depth 20" in text)
-        assertFalse("Explain this position" in text)
-    }
-
-    @Test
-    fun withoutItsAnalysisTheEngineIsNotWaitedFor() {
-        val state = AnalysisState(Trees(GameTree()))
-        state.editDefaultPrompt("What is the plan in {fen}?")
-        assertEquals("What is the plan in ${state.tree.current.position.fen}?", state.questionHere())
+        state.question = "Why not c4?"
+        assertTrue(assertNotNull(state.questionHere()).startsWith("Why not c4?\n\n"))
     }
 
     @Test
@@ -68,45 +56,19 @@ class AskTest {
     }
 
     @Test
-    fun aBrokenPlaceholderIsNamedNotSent() {
-        val state = AnalysisState(Trees(GameTree()))
-        state.question = "Look at {fenn}"
-        assertTrue("{fenn}" in assertNotNull(state.askRefusal()))
-        assertNull(state.questionHere())
-    }
-
-    @Test
     fun neverInALiveGame() {
         val state = AnalysisState(Trees(GameTree(live = LiveGame("abcdefgh", Color.WHITE))))
         state.reach(30)
-        state.question = "{fen}"
         assertNull(state.questionHere())
     }
 
     @Test
-    fun withNothingToSendItSaysSo() {
+    fun theChosenAppIsSaved() {
+        val saved = mutableListOf<String>()
         val state = AnalysisState(Trees(GameTree()))
-        state.editDefaultPrompt(" ")
-        assertNotNull(state.askRefusal())
-        assertNull(state.questionHere())
-    }
-
-    @Test
-    fun onlyChangesAreSaved() {
-        val saved = mutableListOf<Pair<String?, String?>>()
-        val state = AnalysisState(Trees(GameTree()))
-        state.onPromptsChanged = { default, app -> saved += default to app }
-        state.configurePrompts("Mine", "app")
-        state.savePrompts()
-        assertEquals(0, saved.size)
+        state.onAiAppChosen = { saved += it }
         state.chooseAiApp("other")
-        state.savePrompts()
-        state.savePrompts()
-        assertEquals(1, saved.size)
-        assertEquals<Pair<String?, String?>>("Mine" to "other", saved.last())
-        // The original is not stored: a later version may improve it.
-        state.editDefaultPrompt(Prompt.ORIGINAL)
-        state.savePrompts()
-        assertEquals<Pair<String?, String?>>(null to "other", saved.last())
+        assertEquals("other", state.aiApp)
+        assertEquals(listOf("other"), saved.toList())
     }
 }

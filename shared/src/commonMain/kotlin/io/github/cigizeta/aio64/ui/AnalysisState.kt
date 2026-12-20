@@ -188,78 +188,44 @@ class AnalysisState(val trees: Trees = Trees()) {
 
     // --- Ask AI ---
 
-    /** The user's own default prompt; null for the original one. */
-    private var ownDefault by mutableStateOf<String?>(null)
-
     /** What is typed in the tab, until it is sent. */
     var question by mutableStateOf("")
 
-    /** The AI app chosen last, by the system's name for it. */
+    /** The AI app chosen last, by the system's name for it; set by the app
+     * at startup, from the settings. */
     var aiApp by mutableStateOf<String?>(null)
-        private set
 
-    val defaultPrompt: String get() = ownDefault ?: Prompt.ORIGINAL
+    /** Saves the app just chosen; set by the app at startup. */
+    var onAiAppChosen: (id: String) -> Unit = {}
 
-    /** What Ask sends, before it is filled in. */
-    private val prompt: String get() = if (question.isBlank()) defaultPrompt else Prompt.about(question)
-
-    /** True while a prompt is being typed: the keys are the editor's. */
+    /** True while a question is being typed: the keys are the field's. */
     var typing by mutableStateOf(false)
-
-    /** Saves both; set by the app at startup. */
-    var onPromptsChanged: (defaultPrompt: String?, aiApp: String?) -> Unit = { _, _ -> }
-
-    private var saved: Pair<String?, String?> = null to null
-
-    /** The saved settings, at startup. */
-    fun configurePrompts(defaultPrompt: String?, aiApp: String?) {
-        ownDefault = defaultPrompt
-        this.aiApp = aiApp
-        saved = defaultPrompt to aiApp
-    }
-
-    /** Saves what changed, if anything. Not done at every key: the screens
-     * call it shortly after the last one, and the app before it goes. */
-    fun savePrompts() {
-        val now = ownDefault to aiApp
-        if (now == saved) return
-        saved = now
-        onPromptsChanged(now.first, now.second)
-    }
-
-    fun editDefaultPrompt(text: String) {
-        ownDefault = text.takeIf { it != Prompt.ORIGINAL }
-    }
 
     fun chooseAiApp(id: String) {
         aiApp = id
+        onAiAppChosen(id)
     }
 
-    /** Why the prompt cannot be sent now, for the user; null when it can.
-     * The engine is waited for only when its analysis is in the prompt and
-     * the game is not over. */
+    /** Why the question cannot be sent now, for the user; null when it can.
+     * The engine is not waited for when the game is over. */
     fun askRefusal(): String? {
         if (isLive) return "Not during a live game."
-        if (prompt.isBlank()) return "Type a question: the default prompt in Settings is empty."
-        Prompt.unknown(prompt).firstOrNull()?.let {
-            return "Aio64 has nothing to put in place of $it. Delete it, or choose from Insert."
-        }
         val position = tree.current.position
         val depth = results[position.fen]?.depth ?: 0
         return when {
-            !Prompt.needsEngine(prompt) || position.legalMoves.isEmpty() || depth >= Prompt.MIN_DEPTH -> null
+            position.legalMoves.isEmpty() || depth >= Prompt.MIN_DEPTH -> null
             engine == null -> engineStatus ?: NO_ENGINE
             enginePaused -> "The engine is paused: resume it, and wait for depth ${Prompt.MIN_DEPTH}."
             else -> "Wait for the engine to reach depth ${Prompt.MIN_DEPTH}."
         }
     }
 
-    /** The prompt about the board's position, filled in; null when it cannot
-     * be sent. */
+    /** The question about the board's position, with the facts; null when it
+     * cannot be sent. */
     fun questionHere(): String? {
         if (askRefusal() != null) return null
         val node = tree.current
-        return Prompt.fill(prompt, node, engine?.name ?: "Stockfish", results[node.position.fen])
+        return Prompt.about(question, node, engine?.name ?: "Stockfish", results[node.position.fen])
     }
 
     /** How many times the app came to the screen. */

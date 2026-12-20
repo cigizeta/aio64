@@ -1,8 +1,23 @@
 # Explain becomes a prompt shared with an AI app: design and plan, v1
 
 Status (2026-12-20): **approved, "To approve" included; the three steps
-written and tried on the phone; the tab then redone as below, not yet
-compiled nor tried.**
+written and tried on the phone; the tab then redone as below, and works
+there. The simplification that follows is not yet compiled nor tried.**
+
+**Simplified** (developer: is a custom default prompt necessary?). Where the
+rest of this document differs, this holds:
+
+- No default prompt to customize, no Ask AI section in Settings, on the phone
+  or the desktop. AI apps have custom instructions of their own.
+- No placeholders, no Insert menu, no check on words in braces: what is typed
+  is sent as it is.
+- With nothing typed the question is "Explain this position.", shown in gray.
+  Nothing says that the facts are added: the user sees them in the AI app.
+- The moves, the FEN and Stockfish's analysis always go below the question,
+  so it always waits for depth 20, unless the game is over.
+- Of all this only the AI app chosen last is saved.
+- The tab's symbol is a robot's head (developer: the speech bubble did not
+  evoke AI, and sparkles evoked only Gemini).
 
 Changed after approval (developer): no "Share" button, which undersells. The
 button says "Ask Claude" (or the app chosen), and the list of the other apps

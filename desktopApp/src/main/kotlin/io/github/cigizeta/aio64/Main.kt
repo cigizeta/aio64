@@ -113,8 +113,6 @@ fun main() {
     // deleted from the Credential Manager.
     runCatching { secretStore.delete() }
 
-    state.configurePrompts(currentSettings.defaultPrompt, currentSettings.aiApp)
-
     val localGames = LocalGames(accounts = { currentSettings.accounts })
     state.games = localGames
     state.book = { ResourceBook.book }
@@ -190,10 +188,6 @@ fun main() {
             currentSettings = new
             settingsStore.save(new)
         }
-        // From Settings or from the Ask AI tab.
-        state.onPromptsChanged = { default, app ->
-            updateSettings(currentSettings.copy(defaultPrompt = default, aiApp = app))
-        }
 
         fun snapshot() = state.trees.toSession(windowState.toSaved(), state::realMoves)
 
@@ -216,7 +210,6 @@ fun main() {
         Window(
             onCloseRequest = {
                 sessionStore.save(snapshot())
-                state.savePrompts()
                 correspondence.stop()
                 state.closeEngine()
                 exitApplication()
@@ -232,7 +225,6 @@ fun main() {
                     updateSettings(settings.copy(engine = options))
                     startEngine(options)
                 },
-                state = state,
                 accounts = settings.accounts,
                 checkAccount = { AccountCheck().check(it) },
                 onAddAccount = { account ->

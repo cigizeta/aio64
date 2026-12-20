@@ -19,7 +19,6 @@ class SettingsTest {
         val dir = tempDir()
         val settings = Settings(
             engine = EngineOptions(lines = 5, depth = null, threads = 2, hashMb = 512),
-            defaultPrompt = "Explain\n{fen}",
             aiApp = "some.app",
             accounts = listOf(Account(Site.Lichess, "alice"), Account(Site.ChessCom, "bob")),
         )
