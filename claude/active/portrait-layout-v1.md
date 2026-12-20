@@ -83,8 +83,8 @@ below it, navigation at the bottom.
    tilted; first lines of text, too like ☰, then a move tree, rejected), Engine (a chip showing the current depth inside it, pause bars while
    paused, as Lichess's app does; tapped again once its tab is shown, it
    pauses or resumes the engine, so the Engine tab has no depth square; Play on live games: a triangle in a circle),
-   Explorer (an open book; first a compass), All Games (a database cylinder), Ongoing (a
-   clock), Explain (a speech bubble). Drawn by hand; the names stay as
+   Explorer (an open book; first a compass), All Games (a database cylinder), Ongoing (the
+   back of a postcard, since 2026-12-20; first a clock), Explain (a speech bubble). Drawn by hand; the names stay as
    screen reader descriptions. Below it, the selected tab fills the rest of the
    screen.
    - **Order and names (developer, 2026-12-19), on both platforms:** Moves

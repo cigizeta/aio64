@@ -411,11 +411,16 @@ private fun TabIcon(tab: PortraitTab, live: Boolean) {
                     drawArc(color, 0f, 180f, false, Offset(left, w * y - rim / 2), Size(right - left, rim), style = line)
                 }
             }
-            // A clock: a ring and two hands.
+            // The back of a postcard, as correspondence chess was played: the
+            // middle line, the stamp (filled, to show when small) and the
+            // address. The message's half stays empty, or it gets crowded.
             PortraitTab.Ongoing -> {
-                drawCircle(color, w * 0.42f, Offset(w / 2, w / 2), style = line)
-                drawLine(color, Offset(w / 2, w / 2), Offset(w / 2, w * 0.24f), stroke, StrokeCap.Round)
-                drawLine(color, Offset(w / 2, w / 2), Offset(w * 0.7f, w * 0.6f), stroke, StrokeCap.Round)
+                drawRoundRect(color, Offset(w * 0.05f, w * 0.18f), Size(w * 0.9f, w * 0.64f), CornerRadius(w * 0.06f), style = line)
+                drawLine(color, Offset(w * 0.47f, w * 0.32f), Offset(w * 0.47f, w * 0.68f), stroke, StrokeCap.Round)
+                drawRect(color, Offset(w * 0.66f, w * 0.29f), Size(w * 0.17f, w * 0.19f))
+                listOf(0.58f, 0.7f).forEach { y ->
+                    drawLine(color, Offset(w * 0.6f, w * y), Offset(w * 0.82f, w * y), w * 0.06f, StrokeCap.Round)
+                }
             }
             // A speech bubble with a tail.
             PortraitTab.Explain -> {
