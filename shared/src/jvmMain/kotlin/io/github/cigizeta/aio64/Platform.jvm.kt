@@ -49,7 +49,7 @@ actual val sharesText: Boolean = false
 
 actual fun aiApps(): List<ShareApp> = emptyList()
 
-actual fun shareText(text: String, app: ShareApp?): Unit = throw UnsupportedOperationException("no Share menu on the desktop")
+actual fun shareText(text: String, app: ShareApp): Boolean = throw UnsupportedOperationException("the desktop copies")
 
 @Composable
 actual fun VerticalScrollbarFor(state: ScrollState, modifier: Modifier) {

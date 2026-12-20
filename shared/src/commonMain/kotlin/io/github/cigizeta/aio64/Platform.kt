@@ -44,8 +44,8 @@ expect val appVersion: String
 /** Puts [text] on the system clipboard. */
 expect fun copyToClipboard(text: String)
 
-/** Whether a text is handed to other apps through a Share menu (Android),
- * rather than copied (the desktop). */
+/** Whether a text can be handed to another app (Android), rather than copied
+ * (the desktop). */
 expect val sharesText: Boolean
 
 /** An installed app that takes a text; [id] is the system's name for it. */
@@ -54,9 +54,9 @@ class ShareApp(val id: String, val name: String, val icon: androidx.compose.ui.g
 /** The AI apps installed here that take a text, by name. */
 expect fun aiApps(): List<ShareApp>
 
-/** Hands [text] to [app], or to the one the user picks in the system's Share
- * menu when null; only where [sharesText]. */
-expect fun shareText(text: String, app: ShareApp?)
+/** Hands [text] to [app]; false when it is no longer there. Only where
+ * [sharesText]. */
+expect fun shareText(text: String, app: ShareApp): Boolean
 
 /** A vertical scroll bar for [state] (desktop only in Compose). */
 @androidx.compose.runtime.Composable

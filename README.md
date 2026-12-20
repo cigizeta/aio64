@@ -24,9 +24,9 @@ Windows and Android. There are no releases and no support: if you want it, build
   Copy PGN and Copy FEN, and the session restored on the next start.
 - **Live engine:** Stockfish, embedded in the app, ready right after install, offline too. Lines,
   depth (or infinite), threads and memory are set in Settings.
-- **Explain:** asks a language model about the current position, with streamed Markdown answers,
-  through any OpenAI-compatible server that needs no key (such as Ollama or LM Studio on your PC).
-  No API keys, no paid services.
+- **Ask AI:** a question about the current position, yours or the default one, with the moves and
+  Stockfish's analysis added, handed to the AI app on your phone, such as ChatGPT, Claude or Gemini (copied, on
+  Windows). No API keys, no paid services.
 - **Your games:** syncs your Lichess and Chess.com games into a local database, listed in
   Finished games with filters.
 - **Lichess correspondence play:** with a Lichess API token (Settings, Lichess Token), the
@@ -122,15 +122,10 @@ file from Stockfish's GitHub releases and checks it against a pinned SHA-256.
 
 ## No API keys
 
-Aio64 never accepts or sends an API key: no setting can run up a bill. Explain talks to any
-OpenAI-compatible server that answers without one, at the address you choose in Settings: on the
-same device, on your home network or on the internet. The question holds the position, the
-moves that led to it and the engine's lines, never the players' names. The same question can also
-be shared with another app, such as ChatGPT, Claude or Gemini (copied, on Windows).
-
-To use Ollama on a PC from the phone, set `OLLAMA_HOST` to `0.0.0.0:11434` on the PC, restart
-Ollama, and let it through the firewall. It asks for no password, so do this only on a network you
-trust. The address to write on the phone is `http://<the PC's address>:11434/v1`.
+Aio64 never accepts or sends an API key: no setting can run up a bill. It talks to no AI service
+itself. Ask AI fills in your prompt and hands it to an app you already have, where the answer stays.
+What it fills in is the position, the moves that led to it and the engine's lines, never the
+players' names.
 
 ## Version
 

@@ -19,8 +19,8 @@ class SettingsTest {
         val dir = tempDir()
         val settings = Settings(
             engine = EngineOptions(lines = 5, depth = null, threads = 2, hashMb = 512),
-            explainBaseUrl = "https://example.invalid/v1",
-            explainModel = "some-model",
+            defaultPrompt = "Explain\n{fen}",
+            aiApp = "some.app",
             accounts = listOf(Account(Site.Lichess, "alice"), Account(Site.ChessCom, "bob")),
         )
         SettingsStore(dir).save(settings)
@@ -40,8 +40,8 @@ class SettingsTest {
     @Test
     fun unknownFieldsAreIgnored() {
         val dir = tempDir()
-        Files.writeString(dir.resolve("settings.json"), """{"explainModel": "m", "future": 1}""")
-        assertEquals(Settings(explainModel = "m"), SettingsStore(dir).load())
+        Files.writeString(dir.resolve("settings.json"), """{"explainModel": "m", "aiApp": "a", "future": 1}""")
+        assertEquals(Settings(aiApp = "a"), SettingsStore(dir).load())
     }
 
     /** A v1 file named an engine path; the engine is now bundled, so the

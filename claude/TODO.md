@@ -59,8 +59,9 @@ decided, not implemented. User comments were considered again and not
 planned: first they would need a place to be kept. Ongoing games' symbol
 is now a postcard. The Engine tab: nothing to change. The Explorer: the
 average rating dropped, from the book's format too; nothing to add. The
-Wikibook: implemented (wikibook-plan-v1.md), to be tested and judged on
-the phone. After it: Explain.
+Wikibook: implemented (wikibook-plan-v1.md) and working on the phone.
+Explain is replaced by Ask AI, a prompt of your own handed to an AI app, the
+local model removed (ask-ai-v1.md: written, to be tested).
 
 **To check (2026-12-20): the Wikibook in Aio64, a new feature**
 (wikibook-desiderata-v1.md, wikibook-plan-v1.md, "To check on the phone"),
@@ -107,8 +108,8 @@ desktop afterwards:
   (android-accounts-v1.md);
 - Settings > Lichess Token: the saved token still works; setting one uses
   shared code now, and refuses extra permissions (android-token-v1.md);
-- Settings > Explain: the same URL as on the phone, and an answer (shared
-  panel, explain-any-url-v1.md);
+- Ask AI (ask-ai-v1.md): Copy, the default prompt in Settings, and the arrow
+  keys, which are the editor's while typing and the board's otherwise;
 - the Explorer: the new book's moves, and no longer your games
   (explorer-book-plan-v1.md);
 - the tabs: PGN, Explorer, Explain, Finished games, Ongoing games; the

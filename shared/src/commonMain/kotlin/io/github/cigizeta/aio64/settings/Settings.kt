@@ -12,10 +12,10 @@ import kotlinx.serialization.Serializable
 data class Settings(
     /** The engine options, or null for the platform defaults. */
     val engine: EngineOptions? = null,
-    /** OpenAI-compatible base URL of a server that needs no key, e.g.
-     * http://localhost:11434/v1. */
-    val explainBaseUrl: String = "",
-    val explainModel: String = "",
+    /** What Ask AI sends when no question is typed, or null for the original. */
+    val defaultPrompt: String? = null,
+    /** The AI app chosen last, by the system's name for it. */
+    val aiApp: String? = null,
     val accounts: List<Account> = emptyList(),
     /** The Lichess account that owns the one Lichess token, or null when
      * there is none. Always one of [accounts]. */

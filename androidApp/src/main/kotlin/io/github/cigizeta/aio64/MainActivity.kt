@@ -3,7 +3,6 @@ package io.github.cigizeta.aio64
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
@@ -16,7 +15,6 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,7 +25,6 @@ import io.github.cigizeta.aio64.book.ResourceBook
 import io.github.cigizeta.aio64.chess.Trees
 import io.github.cigizeta.aio64.engine.EngineException
 import io.github.cigizeta.aio64.engine.EngineProcess
-import io.github.cigizeta.aio64.explain.EndpointUrl
 import io.github.cigizeta.aio64.games.AccountCheck
 import io.github.cigizeta.aio64.games.MAX_ACCOUNTS
 import io.github.cigizeta.aio64.games.ResourceOpenings
@@ -46,7 +43,6 @@ import io.github.cigizeta.aio64.ui.SettingsSection
 import io.github.cigizeta.aio64.wikibook.StoredWikibook
 import io.github.cigizeta.aio64.wikibook.WikiReader
 import io.github.cigizeta.aio64.wikibook.WikiStore
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
@@ -59,7 +55,7 @@ import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 
 /**
- * The analysis board with Stockfish, the Explorer's book, Explain, the saved
+ * The analysis board with Stockfish, the Explorer's book, the Wikibook, Ask AI, the saved
  * session and the settings, for now without games or playing on Lichess. The desktop wiring
  * (desktopApp's main) comes over one service at a time.
  */
@@ -78,7 +74,6 @@ class MainActivity : ComponentActivity() {
         // Settings if they were open (the section is restored with them).
         if (savedInstanceState?.getBoolean(SETTINGS_OPEN) == true) state.settingsOpen = true
         AppState.tokenAnswer(this, intent?.data)
-        state.beforeExplain = beforeExplain
         setContent {
             // Saved one second after the last change; onStop saves the rest.
             LaunchedEffect(Unit) {
@@ -128,37 +123,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private val beforeExplain: suspend (String) -> String? = { networkRefusal(it) }
-
-    private val askNetwork = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        AppState.networkAnswer?.complete(granted)
-        AppState.networkAnswer = null
-    }
-
-    /**
-     * Asks for the permission that Android 17 wants before an app reaches
-     * the home network, when [url] is there. Null to go on, else a message:
-     * without the permission a connection would only time out.
-     */
-    private suspend fun networkRefusal(url: String): String? {
-        if (Build.VERSION.SDK_INT < LOCAL_NETWORK_SDK || !EndpointUrl.isHome(url)) return null
-        if (checkSelfPermission(LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED) return null
-        // One question at a time: a second caller waits for the same answer.
-        val answer = AppState.networkAnswer ?: CompletableDeferred<Boolean>().also {
-            AppState.networkAnswer = it
-            askNetwork.launch(LOCAL_NETWORK)
-        }
-        return if (answer.await()) null else
-            "Aio64 may not reach devices on your network: allow Nearby devices for it in Android's settings."
-    }
-
-    override fun onDestroy() {
-        // Not a newer activity's.
-        val state = AppState.analysis(this)
-        if (state.beforeExplain === beforeExplain) state.beforeExplain = null
-        super.onDestroy()
-    }
-
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean(SETTINGS_OPEN, AppState.analysis(this).settingsOpen)
@@ -166,10 +130,6 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val SETTINGS_OPEN = "settingsOpen"
-
-        /** Android 17, the first with the permission. */
-        const val LOCAL_NETWORK_SDK = 37
-        const val LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
     }
 
     // The browser brings Lichess's answer to the open app.
@@ -187,6 +147,7 @@ class MainActivity : ComponentActivity() {
     // Saved here too: Android may kill an app out of sight without notice.
     override fun onStop() {
         AppState.analysis(this).appHidden(true)
+        AppState.analysis(this).savePrompts()
         AppState.save(this)
         super.onStop()
     }
@@ -208,11 +169,10 @@ private object AppState {
         state = it
         settings = settingsStore(context).load()
         checkTokenOwner(context)
-        it.explainScope = scope
-        it.configureExplain(settings.explainBaseUrl, settings.explainModel)
+        it.configurePrompts(settings.defaultPrompt, settings.aiApp)
         val app = context.applicationContext
-        it.onExplainChanged = { url, model ->
-            updateSettings(app, settings.copy(explainBaseUrl = url, explainModel = model))
+        it.onPromptsChanged = { default, aiApp ->
+            updateSettings(app, settings.copy(defaultPrompt = default, aiApp = aiApp))
         }
         it.book = { ResourceBook.book }
         it.openings = ResourceOpenings
@@ -237,10 +197,6 @@ private object AppState {
             Log.w("Aio64", "The settings were not saved", e)
         }
     }
-
-    /** The question about the home network under way, or null. Here, since
-     * Android may recreate the activity while its dialog is open. */
-    var networkAnswer: CompletableDeferred<Boolean>? = null
 
     // The token itself is in its own encrypted store; the settings hold only
     // its owner's name.

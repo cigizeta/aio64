@@ -8,6 +8,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -92,7 +98,7 @@ private val MIN_CONTENT = 160.dp
 /** In display order: first what is about the position on the board, then the
  * lists of other games. */
 private enum class PortraitTab {
-    Moves, Engine, Explorer, Wikibook, Explain, AllGames, Ongoing;
+    Moves, Engine, Explorer, Wikibook, AskAi, AllGames, Ongoing;
 
     /** The engine's place shows the game's controls on a live game. */
     fun title(live: Boolean) = when (this) {
@@ -100,7 +106,7 @@ private enum class PortraitTab {
         Engine -> if (live) "Play" else "Engine"
         Explorer -> "Explorer"
         Wikibook -> "Wikibook"
-        Explain -> "Explain"
+        AskAi -> "Ask AI"
         AllGames -> "Finished games"
         Ongoing -> "Ongoing games"
     }
@@ -118,8 +124,17 @@ fun PortraitScreen(state: AnalysisState, modifier: Modifier = Modifier) {
     var boardsOpen by remember { mutableStateOf(false) }
     // Opening a live game shows its controls.
     LaunchedEffect(live) { if (live) tab = PortraitTab.Engine }
+    // In Ask AI the keyboard covers the screen's lower part and nothing moves
+    // (it jumped, developer) but the question's field, which rises on it. The
+    // other tabs make room: the finished games' filter would be covered.
+    val room = if (tab == PortraitTab.AskAi) Modifier else Modifier.imePadding()
+    val density = LocalDensity.current
+    val keyboard = with(density) {
+        (WindowInsets.ime.getBottom(density) - WindowInsets.navigationBars.getBottom(density)).coerceAtLeast(0).toDp()
+    }
+    val writing = tab == PortraitTab.AskAi && state.typing && keyboard > BOTTOM_BAR
 
-    BoxWithConstraints(modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier.fillMaxSize().then(room)) {
         val fixed = TOP_BAR + SIDE * 2 + TAB_ROW + BOTTOM_BAR + MIN_CONTENT
         // As wide a share of the screen as the board in Lichess's mobile
         // analysis; the bar, its gap and the margins fit in the rest.
@@ -163,7 +178,9 @@ fun PortraitScreen(state: AnalysisState, modifier: Modifier = Modifier) {
                 )
             }
             Spacer(Modifier.height(SIDE))
-            PortraitTabs(state, tab, live, onSelect = { tab = it }, Modifier.fillMaxWidth().height(TAB_ROW))
+            // Under the risen field only their tops would show.
+            val tabs = Modifier.fillMaxWidth().height(TAB_ROW).alpha(if (writing) 0f else 1f)
+            PortraitTabs(state, tab, live, onSelect = { tab = it }, tabs)
             // The tab's area always takes the rest of the height, so the
             // bottom bar stays at the bottom even when a tab draws nothing
             // (All Games without a games database).
@@ -176,13 +193,27 @@ fun PortraitScreen(state: AnalysisState, modifier: Modifier = Modifier) {
                     PortraitTab.Wikibook -> WikibookTab(state, content)
                     PortraitTab.AllGames -> AllGamesTab(state, content)
                     PortraitTab.Ongoing -> OngoingTab(state, content)
-                    PortraitTab.Explain -> ExplainPane(state, content)
+                    PortraitTab.AskAi -> AskMessage(state, content)
                 }
             }
             // Tinted like the top bar, so both read as bars.
             BottomBar(
                 state,
                 Modifier.fillMaxWidth().height(BOTTOM_BAR).background(MaterialTheme.colorScheme.surfaceVariant),
+            )
+        }
+        // Over the rest: it fills the tab's area, or stands on the keyboard.
+        if (tab == PortraitTab.AskAi) {
+            val area = maxHeight - TOP_BAR - SIDE * 2 - boardSize - TAB_ROW - BOTTOM_BAR
+            // As tall on the keyboard (developer: the same lines in view), at
+            // the price of the board's lower part.
+            AskField(
+                state,
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = if (writing) keyboard else BOTTOM_BAR)
+                    .fillMaxWidth()
+                    .height(area),
             )
         }
     }
@@ -440,7 +471,7 @@ private fun TabIcon(tab: PortraitTab, live: Boolean) {
                 }
             }
             // A speech bubble with a tail.
-            PortraitTab.Explain -> {
+            PortraitTab.AskAi -> {
                 drawRoundRect(color, Offset(w * 0.1f, w * 0.14f), Size(w * 0.8f, w * 0.56f), CornerRadius(w * 0.14f), style = line)
                 val tail = Path().apply {
                     moveTo(w * 0.3f, w * 0.7f)

@@ -56,8 +56,7 @@ actual val sharesText: Boolean = true
 private fun sendIntent() = Intent(Intent.ACTION_SEND).setType("text/plain")
 
 /** ChatGPT, Claude, Gemini, Perplexity, DeepSeek, Mistral, Grok. Android has
- * no category for AI apps, so they are listed; any other is under "Other
- * app...". */
+ * no category for AI apps, so they are listed. */
 private val AI_PACKAGES = setOf(
     "com.openai.chatgpt",
     "com.anthropic.claude",
@@ -87,20 +86,15 @@ private fun Drawable.toImage(): ImageBitmap {
     return bitmap.asImageBitmap()
 }
 
-actual fun shareText(text: String, app: ShareApp?) {
-    val send = sendIntent().putExtra(Intent.EXTRA_TEXT, text)
+actual fun shareText(text: String, app: ShareApp): Boolean = try {
     // The context is the application's, not an activity's: Android then
     // requires a new task.
-    fun start(intent: Intent) = AndroidPlatform.context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    if (app != null) {
-        try {
-            start(Intent(send).setPackage(app.id))
-            return
-        } catch (e: ActivityNotFoundException) {
-            // Removed since the menu opened: the system's menu, then.
-        }
-    }
-    start(Intent.createChooser(send, null))
+    AndroidPlatform.context.startActivity(
+        sendIntent().putExtra(Intent.EXTRA_TEXT, text).setPackage(app.id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+    )
+    true
+} catch (_: ActivityNotFoundException) {
+    false
 }
 
 // Android shows no scroll bars.

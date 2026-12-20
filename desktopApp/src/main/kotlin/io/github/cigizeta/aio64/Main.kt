@@ -113,7 +113,7 @@ fun main() {
     // deleted from the Credential Manager.
     runCatching { secretStore.delete() }
 
-    state.configureExplain(currentSettings.explainBaseUrl, currentSettings.explainModel)
+    state.configurePrompts(currentSettings.defaultPrompt, currentSettings.aiApp)
 
     val localGames = LocalGames(accounts = { currentSettings.accounts })
     state.games = localGames
@@ -130,7 +130,6 @@ fun main() {
     // Dispatchers.Main would need kotlinx-coroutines-swing, which the app
     // does not include.
     val appScope = CoroutineScope(SupervisorJob() + UiDispatcher)
-    state.explainScope = appScope
     val correspondence = Correspondence(
         api = HttpLichessApi(token = { lichessToken }),
         store = localGames,
@@ -191,9 +190,9 @@ fun main() {
             currentSettings = new
             settingsStore.save(new)
         }
-        // From Settings or from the Explain tab.
-        state.onExplainChanged = { url, model ->
-            updateSettings(currentSettings.copy(explainBaseUrl = url, explainModel = model))
+        // From Settings or from the Ask AI tab.
+        state.onPromptsChanged = { default, app ->
+            updateSettings(currentSettings.copy(defaultPrompt = default, aiApp = app))
         }
 
         fun snapshot() = state.trees.toSession(windowState.toSaved(), state::realMoves)
@@ -217,6 +216,7 @@ fun main() {
         Window(
             onCloseRequest = {
                 sessionStore.save(snapshot())
+                state.savePrompts()
                 correspondence.stop()
                 state.closeEngine()
                 exitApplication()

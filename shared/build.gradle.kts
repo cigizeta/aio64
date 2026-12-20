@@ -55,11 +55,8 @@ kotlin {
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
             implementation(libs.compose.material3)
-            implementation(libs.ktor.client.core)
-            implementation(libs.ktor.client.content.negotiation)
-            implementation(libs.ktor.serialization.kotlinx.json)
-            // Explain answers are Markdown (Apache-2.0).
-            implementation(libs.markdown.renderer.m3)
+            implementation(libs.kotlinx.coroutines.core)
+            implementation(libs.kotlinx.serialization.json)
         }
         // The group declared above has no accessor of its own.
         matching { it.name == "jvmAndAndroidMain" }.configureEach {
@@ -68,17 +65,11 @@ kotlin {
                 implementation(libs.jsoup)
             }
         }
-        androidMain.dependencies {
-            // Ktor's engine for Explain (Apache-2.0): Android has no
-            // java.net.http, which the desktop's engine needs.
-            implementation(libs.ktor.client.okhttp)
-        }
         jvmMain.dependencies {
-            implementation(libs.ktor.client.java)
             implementation(libs.jna)
             // Account databases (Apache-2.0).
             implementation(libs.sqlite.jdbc)
-            // sqlite-jdbc and Ktor log through SLF4J, which warns at startup
+            // sqlite-jdbc logs through SLF4J, which warns at startup
             // when no logger is present; this one discards everything (MIT).
             runtimeOnly(libs.slf4j.nop)
         }

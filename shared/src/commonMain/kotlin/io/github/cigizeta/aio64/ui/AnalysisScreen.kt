@@ -1,11 +1,7 @@
 package io.github.cigizeta.aio64.ui
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import io.github.cigizeta.aio64.VerticalScrollbarFor
-import com.mikepenz.markdown.m3.Markdown
-import com.mikepenz.markdown.m3.markdownTypography
-import com.mikepenz.markdown.model.rememberMarkdownState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
@@ -31,7 +27,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -51,7 +46,6 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -62,13 +56,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.CompositionLocalProvider
@@ -89,9 +77,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -102,8 +87,6 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.window.DialogProperties
 import io.github.cigizeta.aio64.appVersion
 import io.github.cigizeta.aio64.chess.Color
-import io.github.cigizeta.aio64.chess.Piece
-import io.github.cigizeta.aio64.chess.PieceType
 import io.github.cigizeta.aio64.chess.Status
 import io.github.cigizeta.aio64.lichess.LiveSync
 import kotlinx.coroutines.delay
@@ -113,14 +96,9 @@ import androidx.compose.ui.unit.dp
 import io.github.cigizeta.aio64.chess.GameTree
 import io.github.cigizeta.aio64.chess.Pgn
 import io.github.cigizeta.aio64.chess.Node
-import io.github.cigizeta.aio64.ShareApp
-import io.github.cigizeta.aio64.aiApps
-import io.github.cigizeta.aio64.shareText
-import io.github.cigizeta.aio64.sharesText
 import io.github.cigizeta.aio64.supportsDrag
 import io.github.cigizeta.aio64.ui.board.Board
 import io.github.cigizeta.aio64.ui.board.BoardColors
-import io.github.cigizeta.aio64.ui.board.pieceIcon
 
 private val PADDING = 12.dp
 private val ROW_HEIGHT = 36.dp
@@ -160,13 +138,15 @@ private val SCROLLBAR_GAP = 12.dp
 
 /**
  * The analysis screen. Left: tree row, board (as tall as fits), engine
- * lines, controls. Right: the tabs on top and Explain below, split by a
- * draggable divider.
+ * lines, controls. Right: the tabs.
  */
 @Composable
 fun AnalysisScreen(state: AnalysisState, modifier: Modifier = Modifier) {
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    // The arrow keys belong to the board, but for while a prompt is typed;
+    // a move on the board takes them back.
+    LaunchedEffect(state.typing) { if (!state.typing) focus.requestFocus() }
+    LaunchedEffect(state.revision) { focus.requestFocus() }
 
     BoxWithConstraints(
         modifier
@@ -174,7 +154,7 @@ fun AnalysisScreen(state: AnalysisState, modifier: Modifier = Modifier) {
             .focusRequester(focus)
             .focusable()
             .onPreviewKeyEvent { event ->
-                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                if (event.type != KeyEventType.KeyDown || state.typing) return@onPreviewKeyEvent false
                 when (event.key) {
                     Key.DirectionLeft -> state.back()
                     Key.DirectionRight -> state.forward()
@@ -939,81 +919,6 @@ internal fun CopyIcon() {
     }
 }
 
-/** "Share", as Android draws it: one dot joined to two others. */
-@Composable
-private fun ShareIcon() {
-    val color = LocalContentColor.current
-    Canvas(Modifier.size(16.dp)) {
-        val w = size.width
-        val from = Offset(w * 0.2f, w * 0.5f)
-        for (to in listOf(Offset(w * 0.8f, w * 0.17f), Offset(w * 0.8f, w * 0.83f))) {
-            drawLine(color, from, to, 1.5.dp.toPx())
-            drawCircle(color, w * 0.17f, to)
-        }
-        drawCircle(color, w * 0.17f, from)
-    }
-}
-
-/** Hands the question to another app. On the phone, a menu of the AI apps
- * installed, then "Other app..." for Android's own Share menu (at once when
- * there are none). On the desktop it is copied, and the check mark stays
- * until another move. Never disabled: a small gray icon looks like an active
- * one that does nothing, so a tap says why not instead. Smaller than
- * Material's icon button: the row is narrow. */
-@Composable
-private fun ShareQuestion(state: AnalysisState) {
-    var copied by remember(state.tree.current) { mutableStateOf(false) }
-    var refusal by remember { mutableStateOf<String?>(null) }
-    // The apps outlast the menu: it still shows them while it fades out.
-    var apps by remember { mutableStateOf(emptyList<ShareApp>()) }
-    var choosing by remember { mutableStateOf(false) }
-
-    fun share(app: ShareApp?) {
-        choosing = false
-        state.questionHere()?.let { shareText(it, app) }
-    }
-
-    Box(
-        Modifier
-            .size(40.dp)
-            .clip(CircleShape)
-            .clickable(role = Role.Button) {
-                refusal = state.shareRefusal()
-                if (refusal != null) return@clickable
-                if (sharesText) {
-                    apps = aiApps()
-                    if (apps.isEmpty()) share(null) else choosing = true
-                } else {
-                    state.questionHere()?.let { copyToClipboard(it) }
-                    copied = true
-                }
-            }
-            .semantics { contentDescription = if (sharesText) "Share question" else "Copy question" },
-        contentAlignment = Alignment.Center,
-    ) {
-        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.primary) {
-            if (sharesText) ShareIcon() else if (copied) CheckIcon() else CopyIcon()
-        }
-        DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
-            apps.forEach { app ->
-                DropdownMenuItem(
-                    text = { Text(app.name) },
-                    leadingIcon = { Image(app.icon, contentDescription = null, modifier = Modifier.size(24.dp)) },
-                    onClick = { share(app) },
-                )
-            }
-            DropdownMenuItem(text = { Text("Other app...") }, onClick = { share(null) })
-        }
-    }
-    refusal?.let {
-        AlertDialog(
-            onDismissRequest = { refusal = null },
-            confirmButton = { TextButton(onClick = { refusal = null }) { Text("OK") } },
-            text = { Text(it) },
-        )
-    }
-}
-
 /** A check mark: the FEN was copied. */
 @Composable
 private fun CheckIcon() {
@@ -1157,7 +1062,7 @@ private fun moveLabel(node: Node): String {
 /** In display order, as on the phone: first what is about the position on
  * the board, then the lists of other games. */
 private enum class AnalysisTab(val title: String) {
-    Pgn("PGN"), Explorer("Explorer"), Explain("Explain"), AllGames("Finished games"), Ongoing("Ongoing games"),
+    Pgn("PGN"), Explorer("Explorer"), AskAi("Ask AI"), AllGames("Finished games"), Ongoing("Ongoing games"),
 }
 
 /** The right side: tabs at full height. */
@@ -1175,7 +1080,7 @@ private fun RightSide(state: AnalysisState, modifier: Modifier) {
         val content = Modifier.fillMaxWidth().weight(1f)
         when (tab) {
             AnalysisTab.Pgn -> PgnText(state, content)
-            AnalysisTab.Explain -> ExplainPane(state, content)
+            AnalysisTab.AskAi -> AskTab(state, content)
             AnalysisTab.Explorer -> ExplorerTab(state, content)
             AnalysisTab.AllGames -> AllGamesTab(state, content)
             AnalysisTab.Ongoing -> OngoingTab(state, content)
@@ -1267,154 +1172,6 @@ private fun PgnFlow(state: AnalysisState, tokens: List<Pgn.Token>, current: Node
             )
         }
     }
-}
-
-/**
- * How the running request goes, as Claude Code shows it: a pulsing knight,
- * then what it waits for, or the time and the tokens so far, counting. The
- * model's reasoning is not shown, only counted.
- */
-@Composable
-private fun ExplainProgress(answer: ExplainAnswer, modifier: Modifier) {
-    val sentAt = answer.sentAt
-    var seconds by remember(sentAt) { mutableStateOf(sentAt?.elapsedNow()?.inWholeSeconds ?: 0L) }
-    LaunchedEffect(sentAt) {
-        while (sentAt != null) {
-            seconds = sentAt.elapsedNow().inWholeSeconds
-            delay(200)
-        }
-    }
-    // Gently: much smaller, a knight is no longer a knight.
-    val pulse by rememberInfiniteTransition().animateFloat(
-        initialValue = 0.75f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(600), RepeatMode.Reverse),
-    )
-    Row(
-        modifier.padding(vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        // The board's own piece; black, to stand out on the light screen.
-        Image(
-            rememberVectorPainter(pieceIcon(Piece(Color.BLACK, PieceType.KNIGHT))),
-            contentDescription = null,
-            modifier = Modifier.size(22.dp).scale(pulse),
-        )
-        Text(
-            answer.status ?: answer.progress(seconds),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-/** The explanation of the board's move only: an answer belongs to one move
- * of one tree, and on another move it is not shown (it stays in memory,
- * and returns with its move). One request runs at a time; its Stop shows
- * on every move. The answer is selectable, to copy. */
-@Composable
-internal fun ExplainPane(state: AnalysisState, modifier: Modifier) {
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    val answer = state.answerHere()
-    val running = state.running
-    val runningHere = state.runningHere()
-    var choosingModel by remember { mutableStateOf(false) }
-    Column(modifier.padding(PADDING)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            // One row above the answer: room is scarce on a phone. No move
-            // either: the answer is always about the move on the board.
-            if (running != null) {
-                ExplainProgress(running, Modifier.weight(1f).padding(end = 8.dp))
-            } else Box(Modifier.weight(1f).padding(end = 8.dp)) {
-                // The model that will be asked; a tap changes it. Not
-                // without an address to ask.
-                if (state.explainUrl.isNotEmpty() && !state.isLive) {
-                    ModelMenu(state, choosingModel, onClose = { choosingModel = false })
-                    Row(
-                        Modifier.clickable { choosingModel = true }.padding(vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(
-                            state.explainModel.ifEmpty { "Choose a model" },
-                            Modifier.weight(1f, fill = false),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.primary) { DropTriangle() }
-                    }
-                }
-            }
-            if (running != null) {
-                OutlinedButton(onClick = state::stopExplain) { Text("Stop") }
-            } else {
-                // Disabled in a live game, and after an answer until asking
-                // again can add something: a deeper engine, another model.
-                val enabled = state.canExplainHere()
-                Button(onClick = state::explain, enabled = enabled) {
-                    Text(if (enabled && answer?.complete == true) "Explain again" else "Explain")
-                }
-                // Not while a request runs: the counter needs the room.
-                ShareQuestion(state)
-            }
-        }
-        if (running != null && !runningHere) {
-            Text(
-                "Wait: the answer for ${running.title} is still arriving.",
-                Modifier.padding(top = 4.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = muted,
-            )
-        }
-        Spacer(Modifier.height(4.dp))
-        // Never asked: the button above says it all.
-        if (answer == null) return@Column
-        // While it runs, the row above says it.
-        if (!runningHere) answer.status?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = muted) }
-        // Who wrote it, only when the model above was changed since.
-        if (answer.model != state.explainModel && answer.text.isNotEmpty()) {
-            answer.model?.let { Text("Answer by $it", style = MaterialTheme.typography.bodySmall, color = muted) }
-        }
-        key(answer) {
-            // Never scrolled by itself: the answer is read from its start
-            // while the rest arrives below. Each answer keeps its own place.
-            val scroll = answer.scroll
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                SelectionContainer(Modifier.fillMaxSize().padding(end = SCROLLBAR_GAP).verticalScroll(scroll)) {
-                    if (answer.text.isNotEmpty()) {
-                        // retainState: what is shown stays while the longer
-                        // text is parsed; otherwise every token blanks it.
-                        // immediate: the first text is there at once, since an
-                        // empty first frame would reset the scroll to the top.
-                        Markdown(
-                            markdownState = rememberMarkdownState(answer.text, retainState = true, immediate = true),
-                            typography = explainTypography(),
-                        )
-                    }
-                }
-                VerticalScrollbarFor(scroll, Modifier.align(Alignment.CenterEnd).fillMaxHeight())
-            }
-        }
-    }
-}
-
-/** The renderer's defaults make a `#` heading as large as a page title;
- * in a side pane, headings stay a step above the body text. */
-@Composable
-private fun explainTypography() = MaterialTheme.typography.let { t ->
-    markdownTypography(
-        h1 = t.titleMedium,
-        h2 = t.titleSmall,
-        h3 = t.titleSmall,
-        h4 = t.labelLarge,
-        h5 = t.labelLarge,
-        h6 = t.labelLarge,
-    )
 }
 
 @Composable

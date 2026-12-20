@@ -47,7 +47,7 @@ class LiveGameTest {
         // Engine lines known for the same position (from an analysis) stay hidden.
         state.onEngineLines(START_FEN, listOf(InfoLine(multipv = 1, depth = 30, cp = 20, mate = null, pv = listOf("e2e4"))))
         assertNull(state.resultFor(START_FEN))
-        assertFalse(state.canExplainHere())
+        assertEquals("Not during a live game.", state.askRefusal())
         assertFalse(state.canDeleteHere())
         assertFalse(state.canPaste())
         assertEquals("Not during a live game.", state.paste(START_FEN))
@@ -58,7 +58,7 @@ class LiveGameTest {
         // Back in the analysis tree (below the live game), everything works again.
         state.selectTree(1)
         assertFalse(state.isLive)
-        assertTrue(state.canExplainHere())
+        assertTrue(state.askRefusal() != "Not during a live game.")
         assertTrue(state.canPaste())
     }
 
@@ -176,7 +176,7 @@ class LiveGameTest {
         assertEquals(listOf("e2e4", "e7e5", "g1f3"), state.tree.end.path().map { it.move!!.uci })
         // The board was at the end: it follows to the new end.
         assertTrue(state.tree.current === state.tree.end)
-        assertTrue(state.canExplainHere())
+        assertTrue(state.askRefusal() != "Not during a live game.")
         assertTrue(state.canPaste())
     }
 
