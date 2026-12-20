@@ -30,9 +30,9 @@ class EngineProcess private constructor(
     private var stopping = false
     private var pending: String? = null
 
-    /** The FEN whose search reached the depth limit by itself: asking for
-     * it again does not search it again. */
-    private var finished: String? = null
+    /** The FENs whose search reached the depth limit by itself: asking for
+     * one again does not search it again. */
+    private val finished = mutableSetOf<String>()
     private val current = sortedMapOf<Int, InfoLine>()
 
     @Volatile override var name: String = "Stockfish"
@@ -55,7 +55,7 @@ class EngineProcess private constructor(
             line == "readyok" -> readyOk.countDown()
             line.startsWith("bestmove") -> synchronized(lock) {
                 // A search that ended without `stop` reached its depth.
-                if (!stopping) finished = searching
+                if (!stopping) searching?.let { finished += it }
                 searching = null
                 stopping = false
                 if (pending != null) startPending()
@@ -91,7 +91,6 @@ class EngineProcess private constructor(
         val fen = pending ?: return
         pending = null
         searching = fen
-        finished = null
         current.clear()
         send("position fen $fen")
         send(Uci.goCommand(depth))
@@ -99,7 +98,13 @@ class EngineProcess private constructor(
 
     override fun analyze(fen: String) {
         synchronized(lock) {
-            if ((searching == fen && !stopping) || (searching == null && finished == fen)) {
+            if (fen in finished) {
+                // Nothing left to search: only the other position's search,
+                // if any, ends.
+                stop()
+                return
+            }
+            if (searching == fen && !stopping) {
                 pending = null
                 return
             }

@@ -35,7 +35,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.Tab
@@ -335,26 +335,32 @@ private fun TabIcon(tab: PortraitTab, live: Boolean) {
         val stroke = w * 0.085f
         val line = Stroke(stroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
         when (tab) {
-            // A pencil, the moves as written notation. (Lines of text looked
-            // too much like the ☰ menu.) Drawn upright, then tilted 45°.
-            PortraitTab.Moves -> rotate(45f) {
-                val half = w * 0.11f
-                val c = w / 2
-                val top = w * 0.06f
-                val shoulder = w * 0.72f
-                val point = w * 0.96f
-                val pencil = Path().apply {
-                    moveTo(c - half, top)
-                    lineTo(c + half, top)
-                    lineTo(c + half, shoulder)
-                    lineTo(c, point)
-                    lineTo(c - half, shoulder)
-                    close()
+            // "e4" in calligraphy, a move as written by hand. (A pencil
+            // suggested that comments can be written; lines of text looked
+            // too much like the ☰ menu; plain letters looked like text.) As
+            // with a broad nib held at 40 degrees: a thin line drawn many
+            // times side by side along the nib's edge, so that strokes going
+            // up to the right are thin and those going down are thick.
+            PortraitTab.Moves -> {
+                val thin = Stroke(w * 0.04f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                val letters = Path().apply {
+                    // The e in one stroke: the loop, then the tail going up.
+                    moveTo(w * 0.09f, w * 0.64f)
+                    cubicTo(w * 0.26f, w * 0.64f, w * 0.42f, w * 0.56f, w * 0.4f, w * 0.45f)
+                    cubicTo(w * 0.38f, w * 0.34f, w * 0.24f, w * 0.35f, w * 0.16f, w * 0.46f)
+                    cubicTo(w * 0.04f, w * 0.62f, w * 0.08f, w * 0.82f, w * 0.24f, w * 0.82f)
+                    cubicTo(w * 0.33f, w * 0.82f, w * 0.39f, w * 0.77f, w * 0.44f, w * 0.7f)
+                    // The 4, open at the top: the angle, then the slanted stem.
+                    moveTo(w * 0.77f, w * 0.18f)
+                    quadraticTo(w * 0.7f, w * 0.44f, w * 0.56f, w * 0.63f)
+                    cubicTo(w * 0.68f, w * 0.58f, w * 0.82f, w * 0.67f, w * 0.96f, w * 0.6f)
+                    moveTo(w * 0.89f, w * 0.38f)
+                    lineTo(w * 0.79f, w * 0.82f)
                 }
-                drawPath(pencil, color, style = line)
-                // The eraser's band and the sharpened wood's edge.
-                drawLine(color, Offset(c - half, w * 0.2f), Offset(c + half, w * 0.2f), stroke)
-                drawLine(color, Offset(c - half, shoulder), Offset(c + half, shoulder), stroke)
+                for (i in -4..4) {
+                    val along = w * 0.045f * i / 4
+                    translate(along * 0.77f, -along * 0.64f) { drawPath(letters, color, style = thin) }
+                }
             }
             PortraitTab.Engine -> if (live) {
                 // Play: a triangle in a circle.

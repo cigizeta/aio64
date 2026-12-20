@@ -6,6 +6,7 @@ import io.github.cigizeta.aio64.chess.LiveGame
 import io.github.cigizeta.aio64.chess.Trees
 import io.github.cigizeta.aio64.engine.InfoLine
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -24,6 +25,19 @@ class ShareQuestionTest {
         assertNotNull(state.shareRefusal(), "a tap says why not")
         state.reach(20)
         assertNull(state.shareRefusal())
+        assertTrue("depth 20" in assertNotNull(state.questionHere()))
+    }
+
+    @Test
+    fun aNewSearchReplacesADeeperOldOne() {
+        val state = AnalysisState(Trees(GameTree()))
+        val fen = state.tree.current.position.fen
+        state.reach(22)
+        // Back on the position: its search starts again.
+        state.reach(5)
+        assertEquals(5, state.resultFor(fen)?.depth)
+        assertNull(state.questionHere())
+        state.reach(20)
         assertTrue("depth 20" in assertNotNull(state.questionHere()))
     }
 

@@ -79,8 +79,10 @@ below it, navigation at the bottom.
    in Lichess's mobile analysis, measured on a screenshot), the bar left
    of it, the row centered.
 4. **A tab row of symbols, not words** (after the first look: six labels
-   do not fit; as in Lichess's app), all six visible: Moves (a pencil,
-   tilted; first lines of text, too like ☰, then a move tree, rejected), Engine (a chip showing the current depth inside it, pause bars while
+   do not fit; as in Lichess's app), all six visible: Moves ("e4"
+   in calligraphy, since 2026-12-20; rejected before it: lines of text,
+   too like ☰; a move tree; a pencil, which suggests writing comments,
+   and Aio64 has none; "e4" in plain letters, too like text), Engine (a chip showing the current depth inside it, pause bars while
    paused, as Lichess's app does; tapped again once its tab is shown, it
    pauses or resumes the engine, so the Engine tab has no depth square; Play on live games: a triangle in a circle),
    Explorer (an open book; first a compass), All Games (a database cylinder), Ongoing (the
@@ -158,6 +160,12 @@ dialog too). Five groups:
 2. This board: Flip board, Game review.
 3. Line: **Raise line** (back, see below), Delete from here.
 4. Clipboard: Copy PGN, Copy FEN, Paste PGN or FEN.
+   **Decided (developer, 2026-12-20), not implemented: "Share PGN"
+   replaces Copy PGN on the phone,** through the system's share sheet,
+   which also offers Copy: one more tap, but better than having both
+   items. No share symbol on the Moves tab, where it would eat space.
+   Disabled on live games, as Copy PGN is. The desktop keeps Copy PGN.
+   Shared as plain text, not as a file; the item still says "Share PGN".
 5. App: Find player, Settings, About.
 
 **Boards dialog** (developer, a trial): the top bar's triangle opens a

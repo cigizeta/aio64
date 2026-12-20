@@ -153,7 +153,7 @@ class AnalysisState(val trees: Trees = Trees()) {
     /** How many lines the engine panel shows (the engine's MultiPV). */
     var engineLines by mutableStateOf(3)
 
-    /** The deepest result seen per FEN; written from the engine's thread. */
+    /** The latest search's result per FEN; written from the engine's thread. */
     private val results = mutableStateMapOf<String, EngineResult>()
 
     /** The engine's lines for [fen]; none in a live game, even ones known
@@ -184,11 +184,12 @@ class AnalysisState(val trees: Trees = Trees()) {
         engine = null
     }
 
-    /** The engine's callback: keeps the deeper of the known and new result. */
+    /** The engine's callback. The running search replaces an earlier one's
+     * result even while less deep: returning to a position starts its search
+     * again, and the depth shown is the one the engine is really at. */
     fun onEngineLines(fen: String, lines: List<InfoLine>) {
         val depth = lines.firstOrNull { it.multipv == 1 }?.depth ?: return
-        val known = results[fen]
-        if (known == null || depth >= known.depth) results[fen] = EngineResult(depth, lines)
+        results[fen] = EngineResult(depth, lines)
     }
 
     // --- Explain ---
@@ -302,7 +303,7 @@ class AnalysisState(val trees: Trees = Trees()) {
 
     /**
      * Explains the board's move: waits until the engine reaches
-     * [Explain.MIN_DEPTH] there (or uses a deeper known result), then streams
+     * [Explain.MIN_DEPTH] there (at once if it already has), then streams
      * the answer into that move's [ExplainAnswer], whatever move of the same
      * tree the board shows meanwhile. Moving away before that depth drops the request: the engine
      * stops analysing a position the board has left.

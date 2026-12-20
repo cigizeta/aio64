@@ -48,6 +48,17 @@ once the games database is on the phone.
 Left: the Polyglot book tried with lichess-bot, when the developer has
 time.
 
+**To check (2026-12-20): the depth shown when returning to a position**
+(engine-depth-on-return-v1.md): implemented; run the tests and try it on
+the phone.
+
+**In progress (2026-12-20): a second tour of the tabs on the phone**
+(portrait-layout-v1.md). The PGN tab is done for this round: its symbol is
+"e4" in calligraphy; "Share PGN" in place of Copy PGN in the ☰ menu is
+decided, not implemented. User comments were considered again and not
+planned: first they would need a place to be kept. Ongoing games' symbol
+is now a postcard. Next: the Engine tab.
+
 **Being discussed (2026-12-19): the Wikibook in Aio64, a new feature**
 (wikibook-desiderata-v1.md): desiderata only, nothing designed. Its tab, a
 W, is in portrait and empty ("not implemented yet"); seven symbols fit
