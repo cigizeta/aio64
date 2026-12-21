@@ -107,6 +107,11 @@ question. If OpenAI withdraws, sharing to an AI app stays. Everything
 settled and open so far, phone and desktop, a chat history, Aio64's own
 MCP client and compacting: ai-chat-desiderata-v1.md.
 
+**Wished, not scheduled (developer, 2026-12-21): notes on positions**
+(aio64-position-notes.md, written with Claude.ai). It reverses two
+decisions below, to be settled when it is taken up: Aio64 is not a
+database, and user comments are not planned.
+
 **No desktop app checks until the Android work is complete (developer,
 2026-12-19).** Plans ask only for phone checks, `:shared:jvmTest` and
 `:desktopApp:compileKotlin` (compiles, opens nothing). To check on the
