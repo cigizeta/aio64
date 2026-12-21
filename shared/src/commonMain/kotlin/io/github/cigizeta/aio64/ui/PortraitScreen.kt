@@ -74,6 +74,9 @@ import io.github.cigizeta.aio64.copyToClipboard
 import io.github.cigizeta.aio64.supportsDrag
 import io.github.cigizeta.aio64.ui.board.Board
 import io.github.cigizeta.aio64.ui.board.BoardColors
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 /*
  * The portrait layout (phones, tablets held upright), after the analysis
@@ -118,7 +121,7 @@ private enum class PortraitTab {
         Wikibook -> "Wikibook"
         Notes -> "Notes"
         AskAi -> "Ask AI"
-        AllGames -> "Finished games"
+        AllGames -> "Most recent games at this position"
         Ongoing -> "Ongoing games"
     }
 }
@@ -213,7 +216,9 @@ fun PortraitScreen(state: AnalysisState, modifier: Modifier = Modifier) {
                     PortraitTab.Engine -> EngineTab(state, content)
                     PortraitTab.Explorer -> ExplorerTab(state, content)
                     PortraitTab.Wikibook -> WikibookTab(state, content)
-                    PortraitTab.AllGames -> AllGamesTab(state, content)
+                    // Only the games at the board's position; the search
+                    // with filters is a ☰ item of its own (to come).
+                    PortraitTab.AllGames -> GamesAtTab(state, content)
                     PortraitTab.Ongoing -> OngoingTab(state, content)
                     PortraitTab.AskAi -> AskMessage(state, content)
                 }
@@ -316,8 +321,9 @@ private fun BoardsDialog(state: AnalysisState, onClose: () -> Unit) {
             )
         }
     }
-    // Over the list, which stays open: after Close it shows the boards left.
-    if (confirmClose) CloseBoardDialog(state, onClose = { confirmClose = false })
+    // Over the list. Once a board is closed, the list goes too: the board
+    // that takes its place is shown at once (Cancel leaves the list open).
+    if (confirmClose) CloseBoardDialog(state, onClose = { confirmClose = false }, onClosed = onClose)
 }
 
 /** Symbols, not words: seven text labels do not fit a phone's width (as in
@@ -466,7 +472,8 @@ private fun EngineTabIcon(state: AnalysisState) {
         }
         if (!paused && depth != null) {
             Text(
-                depth.toString(),
+                // Three digits do not fit; the Engine tab shows the real depth.
+                minOf(depth, 99).toString(),
                 color = color,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
@@ -675,9 +682,11 @@ private val MENU_ITEM = Modifier.fillMaxWidth()
 private val MENU_PADDING = PaddingValues(horizontal = 20.dp)
 
 /**
- * ☰: everything that is not stepping through the moves, in three groups.
- * Board: flip, game review, copy FEN, delete from here. Analyses: new,
- * close. App: paste, find player, settings, about.
+ * ☰: everything that is not stepping through the moves, in groups: this
+ * board (flip, game review); line (raise, delete); clipboard (copy PGN,
+ * share PGN, copy FEN, paste); games and notes (sync games, search games,
+ * search notes); app (find player, settings, about). Every planned item is
+ * listed (developer): those not done yet say so when tapped.
  */
 @Composable
 private fun PortraitMenu(state: AnalysisState) {
@@ -687,6 +696,7 @@ private fun PortraitMenu(state: AnalysisState) {
     var paste by remember { mutableStateOf(false) }
     var find by remember { mutableStateOf(false) }
     var about by remember { mutableStateOf(false) }
+    var sync by remember { mutableStateOf(false) }
     fun pick(action: () -> Unit) {
         open = false
         action()
@@ -732,6 +742,13 @@ private fun PortraitMenu(state: AnalysisState) {
                 enabled = !live,
                 onClick = { pick { copyToClipboard(Pgn.write(state.tree)) } },
             )
+            // To replace Copy PGN once it works.
+            DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING,
+                text = { Text("Share PGN") },
+                leadingIcon = { ShareIcon() },
+                enabled = !live,
+                onClick = { pick { state.notice = "Share PGN is not implemented yet." } },
+            )
             DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING,
                 text = { Text("Copy FEN") },
                 leadingIcon = { CopyIcon() },
@@ -745,6 +762,23 @@ private fun PortraitMenu(state: AnalysisState) {
                 onClick = { pick { if (state.canPaste()) paste = true } },
             )
             MenuRule()
+            // Games and notes.
+            DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING,
+                text = { Text("Sync games") },
+                leadingIcon = { SyncIcon() },
+                onClick = { pick { sync = true } },
+            )
+            DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING,
+                text = { Text("Search games") },
+                leadingIcon = { MagnifierIcon() },
+                onClick = { pick { state.notice = "Search games is not implemented yet." } },
+            )
+            DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING,
+                text = { Text("Search notes") },
+                leadingIcon = { MagnifierIcon() },
+                onClick = { pick { state.notice = "Search notes is not implemented yet." } },
+            )
+            MenuRule()
             // App.
             DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING, text = { Text("Find player") }, leadingIcon = { MagnifierIcon() }, onClick = { pick { find = true } })
             DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING, text = { Text("Settings") }, leadingIcon = { GearIcon() }, onClick = { pick { state.settingsOpen = true } })
@@ -754,6 +788,53 @@ private fun PortraitMenu(state: AnalysisState) {
     if (paste) PasteDialog(onOpen = state::paste, onClose = { paste = false })
     if (find) FindPlayerDialog(state, onClose = { find = false })
     if (about) AboutDialog(onClose = { about = false }, widthShare = DIALOG_SHARE)
+    if (sync) SyncGamesDialog(state, onClose = { sync = false })
+}
+
+/** "Sync games": two arcs, each ending in an arrowhead, chasing each other
+ * round a circle. Same size and stroke as the other menu icons. */
+@Composable
+private fun SyncIcon() {
+    val color = LocalContentColor.current
+    Canvas(Modifier.size(16.dp)) {
+        val w = size.width
+        val stroke = 2.dp.toPx()
+        val r = w * 0.36f
+        val c = Offset(w / 2, w / 2)
+        val box = Size(r * 2, r * 2)
+        val topLeft = Offset(c.x - r, c.y - r)
+        // Upper arc from the left round to the right, lower arc back.
+        drawArc(color, 200f, 130f, false, topLeft, box, style = Stroke(stroke, cap = StrokeCap.Round))
+        drawArc(color, 20f, 130f, false, topLeft, box, style = Stroke(stroke, cap = StrokeCap.Round))
+        // Arrowheads at the arcs' ends (330° and 150°), pointing on round.
+        listOf(330f, 150f).forEach { deg ->
+            val a = deg * PI.toFloat() / 180f
+            val tip = Offset(c.x + r * cos(a), c.y + r * sin(a))
+            // Angles grow clockwise: back along the arc is (sin, -cos);
+            // the wings lean out and in from it, by the radius (cos, sin).
+            val back = Offset(sin(a), -cos(a))
+            val out = Offset(cos(a), sin(a))
+            val head = w * 0.16f
+            drawLine(color, tip, tip + (back + out) * head, stroke, StrokeCap.Round)
+            drawLine(color, tip, tip + (back - out) * head, stroke, StrokeCap.Round)
+        }
+    }
+}
+
+/** "Share": three dots joined by two lines, the usual share symbol. */
+@Composable
+private fun ShareIcon() {
+    val color = LocalContentColor.current
+    Canvas(Modifier.size(16.dp)) {
+        val w = size.width
+        val stroke = 1.6.dp.toPx()
+        val left = Offset(w * 0.22f, w / 2)
+        val top = Offset(w * 0.78f, w * 0.18f)
+        val bottom = Offset(w * 0.78f, w * 0.82f)
+        drawLine(color, left, top, stroke)
+        drawLine(color, left, bottom, stroke)
+        listOf(left, top, bottom).forEach { drawCircle(color, w * 0.15f, it) }
+    }
 }
 
 /** "Flip board": an up arrow and a down arrow side by side, drawn like the

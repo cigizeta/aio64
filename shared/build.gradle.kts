@@ -63,15 +63,13 @@ kotlin {
             dependencies {
                 // Reads and cleans the Wikibook's HTML (MIT).
                 implementation(libs.jsoup)
+                // The games database: SQLite compiled into the library, the
+                // same on the desktop and the phone (Apache-2.0).
+                implementation(libs.androidx.sqlite.bundled)
             }
         }
         jvmMain.dependencies {
             implementation(libs.jna)
-            // Account databases (Apache-2.0).
-            implementation(libs.sqlite.jdbc)
-            // sqlite-jdbc logs through SLF4J, which warns at startup
-            // when no logger is present; this one discards everything (MIT).
-            runtimeOnly(libs.slf4j.nop)
         }
         jvmTest.dependencies {
             implementation(kotlin("test"))

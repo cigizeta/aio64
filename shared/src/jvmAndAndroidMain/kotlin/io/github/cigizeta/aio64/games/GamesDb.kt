@@ -1,26 +1,28 @@
 package io.github.cigizeta.aio64.games
 
+import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.SQLiteStatement
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import androidx.sqlite.execSQL
+import io.github.cigizeta.aio64.chess.Color
 import io.github.cigizeta.aio64.chess.Position
 import io.github.cigizeta.aio64.chess.START_FEN
-import io.github.cigizeta.aio64.chess.Color
 import io.github.cigizeta.aio64.lichess.OngoingGame
 import io.github.cigizeta.aio64.lichess.Player
 import io.github.cigizeta.aio64.settings.Account
 import io.github.cigizeta.aio64.settings.Site
 import java.nio.file.Files
 import java.nio.file.Path
-import java.sql.Connection
-import java.sql.DriverManager
-import java.sql.PreparedStatement
-import java.sql.ResultSet
-import java.sql.Types
 
 /**
  * Every account's games in one SQLite file, so that each list across
  * accounts is one exact query. Each game belongs to one account: a game
- * between two of your own accounts is stored, and listed, once per account
- * (a rare case, not worth a link table). Deleting an account removes its
+ * between two followed accounts is stored once per account, and the lists
+ * show it once (see [games] and [gamesAt]). Deleting an account removes its
  * games, positions and sync state by cascade.
+ *
+ * SQLite itself comes compiled into androidx.sqlite's bundled driver, the
+ * same code on the desktop and on the phone.
  *
  * Opened per operation (cheap): the sync writes through its own connection
  * while the screens read through theirs, which WAL mode allows. Only the
@@ -28,63 +30,59 @@ import java.sql.Types
  * file and syncs again.
  */
 class GamesDb(val file: Path) : AutoCloseable {
-    private val conn: Connection
+    private val conn: SQLiteConnection
 
     init {
         Files.createDirectories(file.toAbsolutePath().parent)
-        conn = DriverManager.getConnection("jdbc:sqlite:${file.toAbsolutePath()}")
-        conn.createStatement().use { s ->
-            s.execute("PRAGMA journal_mode = WAL")
-            // Off by default in SQLite, per connection: the cascades need it.
-            s.execute("PRAGMA foreign_keys = ON")
-            TABLES.forEach { s.execute(it) }
-        }
+        conn = BundledSQLiteDriver().open(file.toAbsolutePath().toString())
+        // A second connection writing (the background sync) makes this one
+        // wait up to 10 s instead of failing at once.
+        conn.execSQL("PRAGMA busy_timeout = 10000")
+        conn.prepare("PRAGMA journal_mode = WAL").use { it.step() }
+        // Off by default in SQLite, per connection: the cascades need it.
+        conn.execSQL("PRAGMA foreign_keys = ON")
+        TABLES.forEach { conn.execSQL(it) }
     }
 
-    /** Runs [work] in one transaction: all of it is written, or none. */
+    private var depth = 0
+
+    /** Runs [work] in one transaction: all of it is written, or none. A
+     * transaction inside another is part of the outer one. */
     fun <T> transaction(work: () -> T): T {
-        conn.autoCommit = false
+        if (depth > 0) {
+            depth++
+            try { return work() } finally { depth-- }
+        }
+        conn.execSQL("BEGIN IMMEDIATE")
+        depth = 1
         try {
             val result = work()
-            conn.commit()
+            conn.execSQL("COMMIT")
             return result
         } catch (e: Throwable) {
-            conn.rollback()
+            runCatching { conn.execSQL("ROLLBACK") }
             throw e
         } finally {
-            conn.autoCommit = true
+            depth = 0
         }
     }
 
     /** A value of the whole database (e.g. the last sync's time), or null. */
-    fun meta(key: String): String? = conn.prepareStatement("SELECT value FROM meta WHERE key = ?").use { st ->
-        st.setString(1, key)
-        st.executeQuery().use { rs -> if (rs.next()) rs.getString(1) else null }
-    }
+    fun meta(key: String): String? = query("SELECT value FROM meta WHERE key = ?", key) { if (it.step()) it.getText(0) else null }
 
     fun setMeta(key: String, value: String) {
-        conn.prepareStatement("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)").use { st ->
-            st.setString(1, key)
-            st.setString(2, value)
-            st.executeUpdate()
-        }
+        update("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", key, value)
     }
 
     /** The account's id, its row created if missing. */
     fun accountId(account: Account): Long {
-        conn.prepareStatement("INSERT OR IGNORE INTO accounts (site, username) VALUES (?, ?)").use { st ->
-            st.setString(1, account.site.key)
-            st.setString(2, account.username)
-            st.executeUpdate()
-        }
+        update("INSERT OR IGNORE INTO accounts (site, username) VALUES (?, ?)", account.site.key, account.username)
         return existingId(account)!!
     }
 
     private fun existingId(account: Account): Long? =
-        conn.prepareStatement("SELECT id FROM accounts WHERE site = ? AND username = ?").use { st ->
-            st.setString(1, account.site.key)
-            st.setString(2, account.username)
-            st.executeQuery().use { rs -> if (rs.next()) rs.getLong(1) else null }
+        query("SELECT id FROM accounts WHERE site = ? AND username = ?", account.site.key, account.username) {
+            if (it.step()) it.getLong(0) else null
         }
 
     /** The account's side of the database, for the sync. */
@@ -94,12 +92,9 @@ class GamesDb(val file: Path) : AutoCloseable {
      * gives the freed space back to the disk. */
     fun deleteAccount(account: Account) {
         val id = existingId(account) ?: return
-        conn.prepareStatement("DELETE FROM accounts WHERE id = ?").use { st ->
-            st.setLong(1, id)
-            st.executeUpdate()
-        }
+        update("DELETE FROM accounts WHERE id = ?", id)
         closeStatements()
-        conn.createStatement().use { it.execute("VACUUM") }
+        conn.execSQL("VACUUM")
     }
 
     /** Removes the account's games beyond its [keep] most recent (by end
@@ -108,31 +103,26 @@ class GamesDb(val file: Path) : AutoCloseable {
      * complete Chess.com month is never fetched again. */
     fun keepMostRecent(account: Account, keep: Int): Int {
         val id = existingId(account) ?: return 0
-        return conn.prepareStatement(
+        return update(
             """
             DELETE FROM games WHERE id IN (
               SELECT id FROM games WHERE account_id = ? ORDER BY ended_at DESC, id DESC LIMIT -1 OFFSET ?
             )
             """.trimIndent(),
-        ).use { st ->
-            st.setLong(1, id)
-            st.setInt(2, keep)
-            st.executeUpdate()
-        }
+            id, keep,
+        )
     }
 
     fun countGames(account: Account): Int {
         val id = existingId(account) ?: return 0
-        return conn.prepareStatement("SELECT count(*) FROM games WHERE account_id = ?").use { st ->
-            st.setLong(1, id)
-            st.executeQuery().use { rs -> rs.next(); rs.getInt(1) }
-        }
+        return query("SELECT count(*) FROM games WHERE account_id = ?", id) { it.step(); it.getLong(0).toInt() }
     }
 
     // --- Reading, across accounts ---
 
     /** Games matching [filter], newest first: [limit] of them after
-     * skipping [offset]. Only games of [accounts] are listed. */
+     * skipping [offset]. Only games of [accounts] are listed, each game
+     * once even when two of them played it (the first account's copy). */
     fun games(filter: GameFilter, accounts: List<Account>, offset: Int, limit: Int): List<GameSummary> {
         val where = mutableListOf<String>()
         val args = mutableListOf<Any>()
@@ -177,21 +167,19 @@ class GamesDb(val file: Path) : AutoCloseable {
         filter.to?.let { where += "g.ended_at < ?"; args += it }
         filter.thematic.only()?.let { where += if (it) "g.initial_fen IS NOT NULL" else "g.initial_fen IS NULL" }
 
-        val sql = buildString {
-            append("SELECT $SUMMARY FROM games g JOIN accounts a ON a.id = g.account_id")
-            append(" WHERE ").append(where.joinToString(" AND "))
-            append(" ORDER BY g.ended_at DESC, g.id DESC LIMIT ? OFFSET ?")
-        }
-        return conn.prepareStatement(sql).use { st ->
-            args.forEachIndexed { i, a -> st.bind(i + 1, a) }
-            st.setInt(args.size + 1, limit)
-            st.setInt(args.size + 2, offset)
-            st.executeQuery().use { rs -> buildList { while (rs.next()) add(rs.summary()) } }
-        }
+        // One row per game (site and site id), the copy with the smallest
+        // id; SQLite takes the bare columns from the row of MIN.
+        val sql = """
+            SELECT $SUMMARY, MIN(g.id) AS gid FROM games g JOIN accounts a ON a.id = g.account_id
+            WHERE ${where.joinToString(" AND ")}
+            GROUP BY g.site, g.site_id
+            ORDER BY g.ended_at DESC, gid DESC LIMIT ? OFFSET ?
+        """.trimIndent()
+        return query(sql, *args.toTypedArray(), limit, offset) { st -> buildList { while (st.step()) add(st.summary()) } }
     }
 
     /** Up to [limit] opponents of [accounts] whose name contains [text]
-     * (ignoring case), one per site and name, most-played first. Your own
+     * (ignoring case), one per site and name, most-played first. Followed
      * accounts (any in the file) are never suggested. */
     fun opponents(text: String, accounts: List<Account>, limit: Int): List<OpponentSuggestion> {
         val where = mutableListOf<String>()
@@ -210,71 +198,63 @@ class GamesDb(val file: Path) : AutoCloseable {
             ORDER BY n DESC, t.opponent COLLATE NOCASE
             LIMIT ?
         """.trimIndent()
-        return conn.prepareStatement(sql).use { st ->
-            args.forEachIndexed { i, a -> st.bind(i + 1, a) }
-            st.setString(args.size + 1, "%${text.trim()}%")
-            st.setInt(args.size + 2, limit)
-            st.executeQuery().use { rs ->
-                buildList {
-                    while (rs.next()) {
-                        val site = Site.entries.first { it.key == rs.getString(1) }
-                        add(OpponentSuggestion(site, rs.getString(2), rs.getInt(3)))
-                    }
+        return query(sql, *args.toTypedArray(), "%${text.trim()}%", limit) { st ->
+            buildList {
+                while (st.step()) {
+                    val site = Site.entries.first { it.key == st.getText(0) }
+                    add(OpponentSuggestion(site, st.getText(1), st.getLong(2).toInt()))
                 }
             }
         }
     }
 
     /** The [limit] most recent games of [accounts] that reached the
-     * position [hash], each at its first ply there. */
+     * position [hash], each once (even when two of them played it) at its
+     * first ply there. */
     fun gamesAt(hash: Long, accounts: List<Account>, limit: Int): List<GameAt> {
         val where = mutableListOf("p.hash = ?")
         val args = mutableListOf<Any>(hash)
         accountsClause(accounts, where, args)
+        // Every copy of a game has the same moves, so the same first ply.
         val sql = """
-            SELECT $SUMMARY, MIN(p.ply)
+            SELECT $SUMMARY, MIN(p.ply), MIN(g.id) AS gid
             FROM positions p JOIN games g ON g.id = p.game_id JOIN accounts a ON a.id = g.account_id
             WHERE ${where.joinToString(" AND ")}
-            GROUP BY g.id ORDER BY g.ended_at DESC, g.id DESC LIMIT ?
+            GROUP BY g.site, g.site_id ORDER BY g.ended_at DESC, gid DESC LIMIT ?
         """.trimIndent()
-        return conn.prepareStatement(sql).use { st ->
-            args.forEachIndexed { i, a -> st.bind(i + 1, a) }
-            st.setInt(args.size + 1, limit)
-            st.executeQuery().use { rs -> buildList { while (rs.next()) add(GameAt(rs.summary(), rs.getInt(SUMMARY_COLUMNS + 1))) } }
+        return query(sql, *args.toTypedArray(), limit) { st ->
+            buildList { while (st.step()) add(GameAt(st.summary(), st.getLong(SUMMARY_COLUMNS).toInt())) }
         }
     }
 
     /** The account's stored game with [siteId], or null. */
     fun game(account: Account, siteId: String): GameRecord? {
         val id = existingId(account) ?: return null
-        return conn.prepareStatement(
+        return query(
             """
             SELECT white, black, white_rating, black_rating, result, termination, time_control, rated,
               started_at, ended_at, initial_fen, moves
             FROM games WHERE account_id = ? AND site_id = ?
             """.trimIndent(),
-        ).use { st ->
-            st.setLong(1, id)
-            st.setString(2, siteId)
-            st.executeQuery().use { rs ->
-                if (!rs.next()) return@use null
-                GameRecord(
-                    site = account.site,
-                    siteId = siteId,
-                    white = rs.getString(1),
-                    black = rs.getString(2),
-                    whiteRating = rs.getInt(3).takeUnless { rs.wasNull() },
-                    blackRating = rs.getInt(4).takeUnless { rs.wasNull() },
-                    result = rs.getString(5),
-                    termination = rs.getString(6),
-                    timeControl = rs.getString(7),
-                    rated = rs.getInt(8) != 0,
-                    startedAt = rs.getLong(9).takeUnless { rs.wasNull() },
-                    endedAt = rs.getLong(10),
-                    initialFen = rs.getString(11),
-                    moves = rs.getString(12).split(' ').filter { it.isNotEmpty() },
-                )
-            }
+            id, siteId,
+        ) { st ->
+            if (!st.step()) return@query null
+            GameRecord(
+                site = account.site,
+                siteId = siteId,
+                white = st.getText(0),
+                black = st.getText(1),
+                whiteRating = st.intOrNull(2),
+                blackRating = st.intOrNull(3),
+                result = st.getText(4),
+                termination = st.getText(5),
+                timeControl = st.getText(6),
+                rated = st.getLong(7) != 0L,
+                startedAt = st.longOrNull(8),
+                endedAt = st.getLong(9),
+                initialFen = st.textOrNull(10),
+                moves = st.getText(11).split(' ').filter { it.isNotEmpty() },
+            )
         }
     }
 
@@ -293,11 +273,11 @@ class GamesDb(val file: Path) : AutoCloseable {
 
     // Kept open across a sync's many games; closed before VACUUM, which
     // refuses to run while any statement of the connection is open.
-    private var insertGameStatement: PreparedStatement? = null
-    private var insertPositionStatement: PreparedStatement? = null
+    private var insertGameStatement: SQLiteStatement? = null
+    private var insertPositionStatement: SQLiteStatement? = null
 
-    private val insertGame: PreparedStatement
-        get() = insertGameStatement ?: conn.prepareStatement(
+    private val insertGame: SQLiteStatement
+        get() = insertGameStatement ?: conn.prepare(
             """
             INSERT OR IGNORE INTO games (account_id, site, site_id, white, black, white_rating, black_rating,
               result, termination, time_control, rated, started_at, ended_at, initial_fen, moves, speed)
@@ -305,9 +285,9 @@ class GamesDb(val file: Path) : AutoCloseable {
             """.trimIndent(),
         ).also { insertGameStatement = it }
 
-    private val insertPosition: PreparedStatement
+    private val insertPosition: SQLiteStatement
         get() = insertPositionStatement
-            ?: conn.prepareStatement("INSERT OR IGNORE INTO positions (hash, game_id, ply) VALUES (?, ?, ?)")
+            ?: conn.prepare("INSERT OR IGNORE INTO positions (hash, game_id, ply) VALUES (?, ?, ?)")
                 .also { insertPositionStatement = it }
 
     private fun closeStatements() {
@@ -319,163 +299,111 @@ class GamesDb(val file: Path) : AutoCloseable {
 
     internal fun storeGame(accountId: Long, g: GameRecord): Boolean {
         val st = insertGame
-        st.setLong(1, accountId)
-        st.setString(2, g.site.key)
-        st.setString(3, g.siteId)
-        st.setString(4, g.white)
-        st.setString(5, g.black)
-        st.setIntOrNull(6, g.whiteRating)
-        st.setIntOrNull(7, g.blackRating)
-        st.setString(8, g.result)
-        st.setString(9, g.termination)
-        st.setString(10, g.timeControl)
-        st.setInt(11, if (g.rated) 1 else 0)
-        if (g.startedAt == null) st.setNull(12, Types.INTEGER) else st.setLong(12, g.startedAt)
-        st.setLong(13, g.endedAt)
-        st.setString(14, g.initialFen)
-        st.setString(15, g.moves.joinToString(" "))
-        st.setString(16, speedOf(g.timeControl).key)
-        if (st.executeUpdate() != 1) return false
-        val id = conn.createStatement().use { s -> s.executeQuery("SELECT last_insert_rowid()").use { rs -> rs.next(); rs.getLong(1) } }
+        st.reset()
+        st.bindAll(
+            accountId, g.site.key, g.siteId, g.white, g.black, g.whiteRating, g.blackRating, g.result, g.termination,
+            g.timeControl, if (g.rated) 1 else 0, g.startedAt, g.endedAt, g.initialFen, g.moves.joinToString(" "),
+            speedOf(g.timeControl).key,
+        )
+        st.step()
+        if (changes() != 1) return false
+        val id = query("SELECT last_insert_rowid()") { it.step(); it.getLong(0) }
 
-        // Every position of the game, before each move and at the end.
-        val pos = insertPosition
-        var position = Position.fromFen(g.initialFen ?: START_FEN) ?: return true
-        for (ply in 0..g.moves.size) {
-            pos.setLong(1, position.zobrist)
-            pos.setLong(2, id)
-            pos.setInt(3, ply)
-            pos.addBatch()
-            val next = g.moves.getOrNull(ply) ?: break
-            position = position.play(position.moveFromUci(next) ?: break)
+        // Every position of the game, before each move and at the end. One
+        // transaction (the caller's, or this one) keeps the many inserts fast.
+        transaction {
+            val pos = insertPosition
+            var position = Position.fromFen(g.initialFen ?: START_FEN) ?: return@transaction
+            for (ply in 0..g.moves.size) {
+                pos.reset()
+                pos.bindAll(position.zobrist, id, ply)
+                pos.step()
+                val next = g.moves.getOrNull(ply) ?: break
+                position = position.play(position.moveFromUci(next) ?: break)
+            }
         }
-        pos.executeBatch()
         return true
     }
 
     internal fun lichessCursor(accountId: Long): Long =
-        conn.prepareStatement("SELECT lichess_cursor FROM accounts WHERE id = ?").use { st ->
-            st.setLong(1, accountId)
-            st.executeQuery().use { rs -> if (rs.next()) rs.getLong(1) else 0L }
-        }
+        query("SELECT lichess_cursor FROM accounts WHERE id = ?", accountId) { if (it.step()) it.getLong(0) else 0L }
 
     internal fun setLichessCursor(accountId: Long, cursor: Long) {
-        conn.prepareStatement("UPDATE accounts SET lichess_cursor = ? WHERE id = ?").use { st ->
-            st.setLong(1, cursor)
-            st.setLong(2, accountId)
-            st.executeUpdate()
-        }
+        update("UPDATE accounts SET lichess_cursor = ? WHERE id = ?", cursor, accountId)
     }
 
     internal fun addPending(accountId: Long, siteId: String, startedAt: Long) {
-        conn.prepareStatement("INSERT OR IGNORE INTO pending (account_id, site_id, started_at) VALUES (?, ?, ?)").use { st ->
-            st.setLong(1, accountId)
-            st.setString(2, siteId)
-            st.setLong(3, startedAt)
-            st.executeUpdate()
-        }
+        update("INSERT OR IGNORE INTO pending (account_id, site_id, started_at) VALUES (?, ?, ?)", accountId, siteId, startedAt)
     }
 
     internal fun deletePending(accountId: Long, siteId: String) {
-        conn.prepareStatement("DELETE FROM pending WHERE account_id = ? AND site_id = ?").use { st ->
-            st.setLong(1, accountId)
-            st.setString(2, siteId)
-            st.executeUpdate()
-        }
+        update("DELETE FROM pending WHERE account_id = ? AND site_id = ?", accountId, siteId)
     }
 
     internal fun pendingIds(accountId: Long): List<String> =
-        conn.prepareStatement("SELECT site_id FROM pending WHERE account_id = ?").use { st ->
-            st.setLong(1, accountId)
-            st.executeQuery().use { rs -> buildList { while (rs.next()) add(rs.getString(1)) } }
-        }
+        query("SELECT site_id FROM pending WHERE account_id = ?", accountId) { st -> buildList { while (st.step()) add(st.getText(0)) } }
 
     // --- Ongoing Lichess correspondence games ---
 
     /** Adds [game], or updates it as the ongoing list now shows it. */
     internal fun saveOngoing(accountId: Long, game: OngoingGame) {
-        conn.prepareStatement(
+        update(
             """
             INSERT OR REPLACE INTO ongoing (account_id, site_id, my_color, opponent, opponent_rating, rated,
               is_my_turn, seconds_left, fen, last_move)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """.trimIndent(),
-        ).use { st ->
-            st.setLong(1, accountId)
-            st.setString(2, game.gameId)
-            st.setString(3, if (game.myColor == Color.WHITE) "white" else "black")
-            st.setString(4, game.opponent.name)
-            st.setIntOrNull(5, game.opponent.rating)
-            st.setInt(6, if (game.rated) 1 else 0)
-            st.setInt(7, if (game.isMyTurn) 1 else 0)
-            if (game.secondsLeft == null) st.setNull(8, Types.INTEGER) else st.setLong(8, game.secondsLeft)
-            st.setString(9, game.fen)
-            st.setString(10, game.lastMove)
-            st.executeUpdate()
-        }
+            accountId, game.gameId, if (game.myColor == Color.WHITE) "white" else "black", game.opponent.name,
+            game.opponent.rating, if (game.rated) 1 else 0, if (game.isMyTurn) 1 else 0, game.secondsLeft, game.fen,
+            game.lastMove,
+        )
     }
 
     /** The account's ongoing games: your turn first, then the least time
      * left; unlimited games (no clock) after the timed ones. */
     internal fun ongoing(accountId: Long): List<OngoingGame> =
-        conn.prepareStatement(
+        query(
             """
             SELECT site_id, my_color, opponent, opponent_rating, rated, is_my_turn, seconds_left, fen, last_move
             FROM ongoing WHERE account_id = ?
             ORDER BY is_my_turn DESC, seconds_left IS NULL, seconds_left, site_id
             """.trimIndent(),
-        ).use { st ->
-            st.setLong(1, accountId)
-            st.executeQuery().use { rs ->
-                buildList {
-                    while (rs.next()) {
-                        add(
-                            OngoingGame(
-                                gameId = rs.getString(1),
-                                myColor = if (rs.getString(2) == "white") Color.WHITE else Color.BLACK,
-                                opponent = Player(rs.getString(3), rs.getInt(4).takeUnless { rs.wasNull() }),
-                                rated = rs.getInt(5) != 0,
-                                isMyTurn = rs.getInt(6) != 0,
-                                secondsLeft = rs.getLong(7).takeUnless { rs.wasNull() },
-                                fen = rs.getString(8),
-                                lastMove = rs.getString(9),
-                            ),
-                        )
-                    }
+            accountId,
+        ) { st ->
+            buildList {
+                while (st.step()) {
+                    add(
+                        OngoingGame(
+                            gameId = st.getText(0),
+                            myColor = if (st.getText(1) == "white") Color.WHITE else Color.BLACK,
+                            opponent = Player(st.getText(2), st.intOrNull(3)),
+                            rated = st.getLong(4) != 0L,
+                            isMyTurn = st.getLong(5) != 0L,
+                            secondsLeft = st.longOrNull(6),
+                            fen = st.getText(7),
+                            lastMove = st.textOrNull(8),
+                        ),
+                    )
                 }
             }
         }
 
     internal fun deleteOngoing(accountId: Long, siteId: String) {
-        conn.prepareStatement("DELETE FROM ongoing WHERE account_id = ? AND site_id = ?").use { st ->
-            st.setLong(1, accountId)
-            st.setString(2, siteId)
-            st.executeUpdate()
-        }
+        update("DELETE FROM ongoing WHERE account_id = ? AND site_id = ?", accountId, siteId)
     }
 
     data class Archive(val etag: String?, val lastModified: String?, val complete: Boolean)
 
     internal fun archive(accountId: Long, month: String): Archive? =
-        conn.prepareStatement("SELECT etag, last_modified, complete FROM archives WHERE account_id = ? AND month = ?").use { st ->
-            st.setLong(1, accountId)
-            st.setString(2, month)
-            st.executeQuery().use { rs ->
-                if (rs.next()) Archive(rs.getString(1), rs.getString(2), rs.getInt(3) != 0) else null
-            }
+        query("SELECT etag, last_modified, complete FROM archives WHERE account_id = ? AND month = ?", accountId, month) { st ->
+            if (st.step()) Archive(st.textOrNull(0), st.textOrNull(1), st.getLong(2) != 0L) else null
         }
 
     internal fun saveArchive(accountId: Long, month: String, archive: Archive) {
-        conn.prepareStatement(
+        update(
             "INSERT OR REPLACE INTO archives (account_id, month, etag, last_modified, complete) VALUES (?, ?, ?, ?, ?)",
-        ).use { st ->
-            st.setLong(1, accountId)
-            st.setString(2, month)
-            st.setString(3, archive.etag)
-            st.setString(4, archive.lastModified)
-            st.setInt(5, if (archive.complete) 1 else 0)
-            st.executeUpdate()
-        }
+            accountId, month, archive.etag, archive.lastModified, if (archive.complete) 1 else 0,
+        )
     }
 
     override fun close() {
@@ -483,32 +411,53 @@ class GamesDb(val file: Path) : AutoCloseable {
         runCatching { conn.close() }
     }
 
-    private fun PreparedStatement.setIntOrNull(index: Int, value: Int?) {
-        if (value == null) setNull(index, Types.INTEGER) else setInt(index, value)
+    // --- Statements ---
+
+    /** Prepares [sql] with [args] bound, and hands it to [read]. */
+    private inline fun <T> query(sql: String, vararg args: Any?, read: (SQLiteStatement) -> T): T =
+        conn.prepare(sql).use { st ->
+            st.bindAll(*args)
+            read(st)
+        }
+
+    /** Runs [sql] with [args] bound; returns the rows it changed. */
+    private fun update(sql: String, vararg args: Any?): Int {
+        query(sql, *args) { it.step() }
+        return changes()
     }
 
-    private fun PreparedStatement.bind(index: Int, value: Any) {
-        when (value) {
-            is String -> setString(index, value)
-            is Int -> setInt(index, value)
-            is Long -> setLong(index, value)
-            else -> error("unsupported argument: $value")
+    private fun changes(): Int = query("SELECT changes()") { it.step(); it.getLong(0).toInt() }
+
+    private fun SQLiteStatement.bindAll(vararg args: Any?) {
+        args.forEachIndexed { i, value ->
+            val index = i + 1
+            when (value) {
+                null -> bindNull(index)
+                is String -> bindText(index, value)
+                is Int -> bindLong(index, value.toLong())
+                is Long -> bindLong(index, value)
+                else -> error("unsupported argument: $value")
+            }
         }
     }
 
-    private fun ResultSet.summary() = GameSummary(
-        account = Account(Site.entries.first { it.key == getString(1) }, getString(2)),
-        siteId = getString(3),
-        white = getString(4),
-        black = getString(5),
-        whiteRating = getInt(6).takeUnless { wasNull() },
-        blackRating = getInt(7).takeUnless { wasNull() },
-        result = getString(8),
-        termination = getString(9),
-        speed = Speed.entries.firstOrNull { it.key == getString(10) } ?: Speed.Daily,
-        rated = getInt(11) != 0,
-        endedAt = getLong(12),
-        thematic = getString(13) != null,
+    private fun SQLiteStatement.intOrNull(column: Int): Int? = if (isNull(column)) null else getLong(column).toInt()
+    private fun SQLiteStatement.longOrNull(column: Int): Long? = if (isNull(column)) null else getLong(column)
+    private fun SQLiteStatement.textOrNull(column: Int): String? = if (isNull(column)) null else getText(column)
+
+    private fun SQLiteStatement.summary() = GameSummary(
+        account = Account(Site.entries.first { it.key == getText(0) }, getText(1)),
+        siteId = getText(2),
+        white = getText(3),
+        black = getText(4),
+        whiteRating = intOrNull(5),
+        blackRating = intOrNull(6),
+        result = getText(7),
+        termination = getText(8),
+        speed = Speed.entries.firstOrNull { it.key == getText(9) } ?: Speed.Daily,
+        rated = getLong(10) != 0L,
+        endedAt = getLong(11),
+        thematic = !isNull(12),
     )
 
     companion object {
@@ -576,10 +525,10 @@ class GamesDb(val file: Path) : AutoCloseable {
             """.trimIndent(),
             // Lichess correspondence games in progress, as the ongoing list last
             // showed them. Kept apart from `games` on purpose: `games` and
-            // `positions` feed All Games and its filters, and no query there
-            // must ever reach a game still being played. When a
-            // game ends, its final version goes to `games` and its row here is
-            // deleted, in one transaction (`finish`).
+            // `positions` feed the game lists, and no query there must ever
+            // reach a game still being played. When a game ends, its final
+            // version goes to `games` and its row here is deleted, in one
+            // transaction (`finish`).
             """
             CREATE TABLE IF NOT EXISTS ongoing (
               account_id INTEGER NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
@@ -614,6 +563,7 @@ class GamesDb(val file: Path) : AutoCloseable {
 class AccountGames internal constructor(private val db: GamesDb, val account: Account, private val id: Long) {
     fun <T> transaction(work: () -> T): T = db.transaction(work)
     fun storeGame(g: GameRecord): Boolean = db.storeGame(id, g)
+    fun count(): Int = db.countGames(account)
     var lichessCursor: Long
         get() = db.lichessCursor(id)
         set(value) = db.setLichessCursor(id, value)

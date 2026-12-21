@@ -21,8 +21,9 @@ interface GamesService {
 
     /** Syncs every account in turn; returns what needs attention (errors,
      * unreadable games), one per line, or "". Progress lines come through
-     * [progress]. */
-    suspend fun syncAll(progress: (String) -> Unit): String
+     * [progress]; [added] hears of each new game, by account, as it is
+     * stored. */
+    suspend fun syncAll(added: (Account) -> Unit = {}, progress: (String) -> Unit): String
 
     /** When the last sync ended, in local time ("2026-11-24 15:42:07 CET"), or
      * null if never. */

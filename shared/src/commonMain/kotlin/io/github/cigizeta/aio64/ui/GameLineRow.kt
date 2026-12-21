@@ -9,6 +9,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.isSpecified
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -49,10 +53,10 @@ private val DRAWN = Color(0xFF9E9E9E)
  * together. No result text: every listed game is yours, and the square
  * already says how it went.
  *
- * The row itself is not clickable: → on the right opens the game
- * ([onOpen]), and each player's name, yours included, opens that
- * player's profile ([onPlayer], on the game's site). Names show only a
- * hand cursor on hover: no underline, no color change.
+ * A tap anywhere on the row opens the game ([onOpen]), except on a
+ * player's name, yours included, which opens that player's profile
+ * ([onPlayer], on the game's site). Names show only a hand cursor on
+ * hover: no underline, no color change.
  */
 @Composable
 fun GameLineRow(
@@ -69,9 +73,14 @@ fun GameLineRow(
     val text = LocalContentColor.current
     val site = line.site
     val open: ((String) -> Unit)? = if (onPlayer != null && site != null) { name -> onPlayer(site, name) } else null
-    Column(modifier) {
-        Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(24.dp)) {
+    val tappable = if (onOpen != null) Modifier.clickable(onClick = onOpen).pointerHoverIcon(PointerIcon.Hand) else Modifier
+    Column(modifier.then(tappable)) {
+        // Top-aligned: when the names wrap, the square stays beside the first
+        // line, centered on it (a box one text line tall).
+        val lineHeight = LocalTextStyle.current.lineHeight.takeIf { it.isSpecified } ?: MaterialTheme.typography.bodyLarge.lineHeight
+        val firstLine = with(LocalDensity.current) { lineHeight.toDp() }
+        Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.Top) {
+            Box(Modifier.width(24.dp).height(firstLine), contentAlignment = Alignment.CenterStart) {
                 marker?.invoke()
                 // A draw is hollow, so it differs from a win or loss by shape
                 // too, not by color alone.
@@ -90,25 +99,14 @@ fun GameLineRow(
             Text(
                 buildAnnotatedString {
                     player(line.white, line.whiteElo, line.whiteIsYou, open, text)
-                    append("  -  ")
+                    // The dash stays at the end of White's line on a wrap.
+                    append("\u00A0\u00A0-  ")
                     player(line.black, line.blackElo, line.blackIsYou, open, text)
                 },
+                // Wraps instead of cutting: a long pair of names takes a
+                // second line rather than ending in "...".
                 Modifier.weight(1f).padding(end = 8.dp),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
-            // On line 1, the game's line: a plain clickable character, so
-            // the line keeps its height (a button would make it taller).
-            if (onOpen != null) {
-                Text(
-                    "→",
-                    Modifier
-                        .clickable(onClick = onOpen)
-                        .pointerHoverIcon(PointerIcon.Hand)
-                        .padding(horizontal = 12.dp),
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
         }
         // Line 2, aligned under the names, past the square's column.
         Text(
@@ -134,7 +132,9 @@ private fun androidx.compose.ui.text.AnnotatedString.Builder.player(
 ) {
     val style = if (you) SpanStyle(fontWeight = FontWeight.Bold) else SpanStyle()
     // The rating belongs to the name: one link for both.
-    val shown = name + (elo?.let { " ($it)" } ?: "")
+    // A non-breaking space: a long line wraps between the players, never
+    // between a name and its rating.
+    val shown = name + (elo?.let { "\u00A0($it)" } ?: "")
     withStyle(style) {
         if (open != null) {
             // Explicit plain styles: the default link style is blue and

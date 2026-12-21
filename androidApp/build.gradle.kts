@@ -177,4 +177,6 @@ kotlin {
 dependencies {
     implementation(project(":shared"))
     implementation(libs.androidx.activity.compose)
+    // The daily games sync in the background (Apache-2.0).
+    implementation(libs.androidx.work.runtime)
 }

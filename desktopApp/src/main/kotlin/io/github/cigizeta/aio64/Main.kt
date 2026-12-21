@@ -21,6 +21,7 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import io.github.cigizeta.aio64.engine.EngineException
 import io.github.cigizeta.aio64.engine.EngineProcess
+import io.github.cigizeta.aio64.games.GamesDb
 import io.github.cigizeta.aio64.games.LocalGames
 import io.github.cigizeta.aio64.games.MAX_ACCOUNTS
 import io.github.cigizeta.aio64.lichess.Correspondence
@@ -113,7 +114,7 @@ fun main() {
     // deleted from the Credential Manager.
     runCatching { secretStore.delete() }
 
-    val localGames = LocalGames(accounts = { currentSettings.accounts })
+    val localGames = LocalGames(accounts = { currentSettings.accounts }, DataDir.path.resolve(GamesDb.FILE_NAME))
     state.games = localGames
     state.book = { ResourceBook.book }
     state.openings = ResourceOpenings

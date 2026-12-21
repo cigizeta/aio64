@@ -30,6 +30,7 @@ import io.github.cigizeta.aio64.engine.EngineException
 import io.github.cigizeta.aio64.engine.EngineProcess
 import io.github.cigizeta.aio64.engine.Signals
 import io.github.cigizeta.aio64.games.AccountCheck
+import io.github.cigizeta.aio64.games.LocalGames
 import io.github.cigizeta.aio64.games.MAX_ACCOUNTS
 import io.github.cigizeta.aio64.games.ResourceOpenings
 import io.github.cigizeta.aio64.lichess.HttpTokenApi
@@ -61,8 +62,9 @@ import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 
 /**
- * The analysis board with Stockfish, the Explorer's book, the Wikibook, Ask AI, the saved
- * session and the settings, for now without games or playing on Lichess. The desktop wiring
+ * The analysis board with Stockfish, the Explorer's book, the Wikibook, Ask AI, notes, the
+ * followed accounts' finished games, the saved session and the settings, for now without
+ * playing on Lichess. The desktop wiring
  * (desktopApp's main) comes over one service at a time.
  */
 class MainActivity : ComponentActivity() {
@@ -197,6 +199,10 @@ private object AppState {
         it.wikibook = WikiReader(StoredWikibook(WikiStore(File(context.filesDir, "wikibook"))))
         // Kept by app updates, deleted on uninstall.
         it.notes = NotesState(NoteStore(File(context.filesDir, "notes")))
+        // The followed accounts' finished games, read from Settings each
+        // time; synced from ☰ and once a day in the background.
+        games = LocalGames(accounts = { settings.accounts }, gamesFile(context)).also { games -> it.games = games }
+        GamesSyncWorker.schedule(context.applicationContext)
         // Both read ahead in the background, at once. At normal priority: at a
         // low one, Stockfish's search would leave them almost no processor time.
         thread(isDaemon = true, name = "opening-names") { ResourceOpenings.name(0) }
@@ -205,6 +211,8 @@ private object AppState {
     }
 
     private fun settingsStore(context: Context) = SettingsStore(context.filesDir.toPath())
+
+    private var games: LocalGames? = null
 
     private val handler = Handler(Looper.getMainLooper())
 
@@ -345,10 +353,15 @@ private object AppState {
         updateSettings(context, LichessToken.withoutToken(settings))
     }
 
-    /** The token goes with the account that owns it. */
+    /** The token goes with the account that owns it, and so do its games. */
     fun deleteAccount(context: Context, account: Account) {
         if (LichessToken.ownedBy(settings, account)) dropToken(context)
         updateSettings(context, LichessToken.withoutAccount(settings, account))
+        val games = games ?: return
+        scope.launch {
+            games.delete(account)
+            state?.gamesChanged()
+        }
     }
 
     /** Saves the new engine options at once, and restarts the engine with

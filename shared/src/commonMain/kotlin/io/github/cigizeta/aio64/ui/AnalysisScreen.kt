@@ -587,7 +587,7 @@ internal fun DropTriangle() {
 
 /** Asks before closing the board's tree, naming the trees renamed by it. */
 @Composable
-internal fun CloseBoardDialog(state: AnalysisState, onClose: () -> Unit) {
+internal fun CloseBoardDialog(state: AnalysisState, onClose: () -> Unit, onClosed: () -> Unit = {}) {
     val trees = state.trees
     AlertDialog(
         onDismissRequest = onClose,
@@ -615,6 +615,7 @@ internal fun CloseBoardDialog(state: AnalysisState, onClose: () -> Unit) {
             TextButton(onClick = {
                 onClose()
                 state.closeTree()
+                onClosed()
             }) { Text("Close") }
         },
         dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } },
