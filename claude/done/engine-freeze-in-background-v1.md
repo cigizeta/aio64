@@ -1,7 +1,7 @@
 # Stockfish frozen while the app is hidden, v1
 
-Approved by the developer on 2026-12-21. Status: implemented, to be
-checked (below).
+Approved by the developer on 2026-12-21. Status: done, checked on the
+phone by the developer the same day.
 
 ## Problem
 

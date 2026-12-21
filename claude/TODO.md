@@ -52,9 +52,9 @@ time.
 (engine-depth-on-return-v1.md): implemented; run the tests and try it on
 the phone.
 
-**To check (2026-12-21): Stockfish frozen while the app is hidden**
-(engine-freeze-in-background-v1.md): implemented; run the tests and try
-it on the phone.
+**Done (2026-12-21): Stockfish frozen while the app is hidden**
+(engine-freeze-in-background-v1.md): checked on the phone by the
+developer. The same on Windows waits for its pass (below).
 
 **In progress (2026-12-20): a second tour of the tabs on the phone**
 (portrait-layout-v1.md). The PGN tab is done for this round: its symbol is
