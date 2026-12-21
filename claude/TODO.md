@@ -96,7 +96,16 @@ time.
    available"; Game review only says it is not implemented.
 4. Copying.txt in the APK (android-stockfish-v1.md).
 
-Sign in with ChatGPT is last, perhaps never (feature 3).
+**Sign in with ChatGPT: after the Windows pass, not before (developer,
+2026-12-21).** The wish: the AI remembers every question and every
+answer. Settled so far: OpenAI's people have said publicly that ChatGPT
+plans may be used from third-party open-source tools (OpenCode, Pi), with
+the same sign-in as Codex CLI; not contractual, but the developer expects
+it to last. Never an API key. The conversation cannot live in the ChatGPT
+app: Aio64 keeps the questions and answers and sends the history with each
+question. If OpenAI withdraws, sharing to an AI app stays. Everything
+settled and open so far, phone and desktop, a chat history, Aio64's own
+MCP client and compacting: ai-chat-desiderata-v1.md.
 
 **No desktop app checks until the Android work is complete (developer,
 2026-12-19).** Plans ask only for phone checks, `:shared:jvmTest` and
