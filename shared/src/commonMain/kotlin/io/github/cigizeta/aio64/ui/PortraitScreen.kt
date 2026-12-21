@@ -28,7 +28,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.clickable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -99,7 +104,11 @@ private val MIN_CONTENT = 160.dp
 /** In display order: first what is about the position on the board, then the
  * lists of other games. */
 private enum class PortraitTab {
-    Moves, Engine, Explorer, Wikibook, AskAi, AllGames, Ongoing;
+    Moves, Engine, Explorer, Wikibook, Notes, AskAi, AllGames, Ongoing;
+
+    /** Behind the last slot, the three dots: eight symbols do not fit a
+     * phone's width. */
+    val inOverflow get() = this == AllGames || this == Ongoing
 
     /** The engine's place shows the game's controls on a live game. */
     fun title(live: Boolean) = when (this) {
@@ -107,6 +116,7 @@ private enum class PortraitTab {
         Engine -> if (live) "Play" else "Engine"
         Explorer -> "Explorer"
         Wikibook -> "Wikibook"
+        Notes -> "Notes"
         AskAi -> "Ask AI"
         AllGames -> "Finished games"
         Ongoing -> "Ongoing games"
@@ -198,7 +208,8 @@ fun PortraitScreen(state: AnalysisState, modifier: Modifier = Modifier) {
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 val content = Modifier.fillMaxSize()
                 when (tab) {
-                    PortraitTab.Moves -> PgnText(state, content, players = true, copyButton = false)
+                    PortraitTab.Moves -> PgnText(state, content, players = true, copyButton = false, onNote = { select(PortraitTab.Notes) })
+                    PortraitTab.Notes -> NotesTab(state, content)
                     PortraitTab.Engine -> EngineTab(state, content)
                     PortraitTab.Explorer -> ExplorerTab(state, content)
                     PortraitTab.Wikibook -> WikibookTab(state, content)
@@ -228,9 +239,16 @@ fun PortraitScreen(state: AnalysisState, modifier: Modifier = Modifier) {
                 cursor = keyboardOpen,
             )
         }
+        // Over everything, above the keyboard: the board steps aside while a
+        // note is written.
+        val notes = state.notes
+        if (tab == PortraitTab.Notes && notes?.editing != null) {
+            NoteEditor(notes, keyboardOpen, Modifier.fillMaxSize())
+        }
     }
 
     if (boardsOpen) BoardsDialog(state, onClose = { boardsOpen = false })
+    state.notes?.let { NoteDialogs(it) }
     ScreenDialogs(state)
 }
 
@@ -307,11 +325,19 @@ private fun BoardsDialog(state: AnalysisState, onClose: () -> Unit) {
 // PrimaryTabRow was experimental in some Material 3 releases.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PortraitTabs(state: AnalysisState, tab: PortraitTab, live: Boolean, onSelect: (PortraitTab) -> Unit, modifier: Modifier) {
+private fun PortraitTabs(
+    state: AnalysisState,
+    tab: PortraitTab,
+    live: Boolean,
+    onSelect: (PortraitTab) -> Unit,
+    modifier: Modifier,
+) {
+    val slots = PortraitTab.entries.filterNot { it.inOverflow }
+    val selected = if (tab.inOverflow) slots.size else slots.indexOf(tab)
     // Material's own indicator did not show on the phone: ours is drawn with
     // the symbol, below it.
-    PrimaryTabRow(selectedTabIndex = tab.ordinal, modifier = modifier, indicator = {}) {
-        PortraitTab.entries.forEach {
+    PrimaryTabRow(selectedTabIndex = selected, modifier = modifier, indicator = {}) {
+        slots.forEach {
             // The names stay, for screen readers.
             Tab(
                 selected = tab == it,
@@ -324,10 +350,79 @@ private fun PortraitTabs(state: AnalysisState, tab: PortraitTab, live: Boolean, 
                 icon = {
                     val color = LocalContentColor.current
                     Box(if (tab == it) Modifier.drawBehind { underline(color) } else Modifier) {
-                        if (it == PortraitTab.Engine && !live) EngineTabIcon(state) else TabIcon(it, live)
+                        when {
+                            it == PortraitTab.Engine && !live -> EngineTabIcon(state)
+                            it == PortraitTab.Notes -> NotesTabIcon(state)
+                            else -> TabIcon(it, live)
+                        }
                     }
                 },
             )
+        }
+        OverflowSlot(tab, live, onSelect)
+    }
+}
+
+/**
+ * The last slot: the tabs that do not fit the screen (developer: it stands
+ * for all of them, not for the last one used). Three dots side by side, not
+ * stacked like an app menu's. A tap always opens their list, symbols only
+ * (the shown one underlined); the line under the dots only while one of
+ * them is shown.
+ */
+@Composable
+private fun OverflowSlot(tab: PortraitTab, live: Boolean, onSelect: (PortraitTab) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Tab(
+        selected = tab.inOverflow,
+        onClick = { open = true },
+        modifier = Modifier.semantics { contentDescription = "More tabs" },
+        icon = {
+            val color = LocalContentColor.current
+            Box(if (tab.inOverflow) Modifier.drawBehind { underline(color) } else Modifier) {
+                Canvas(Modifier.size(24.dp)) {
+                    val w = size.width
+                    listOf(0.2f, 0.5f, 0.8f).forEach { x -> drawCircle(color, w * 0.09f, Offset(w * x, w / 2)) }
+                }
+            }
+            DropdownMenu(open, onDismissRequest = { open = false }) {
+                // Symbols only, as the tab row (developer); the shown one
+                // underlined as there; the names for screen readers.
+                // Square buttons, not menu items: those are at least 112 dp
+                // wide, empty space around one symbol (developer).
+                PortraitTab.entries.filter { it.inOverflow }.forEach {
+                    Box(
+                        Modifier
+                            .size(56.dp)
+                            .clickable(role = Role.Tab) {
+                                open = false
+                                onSelect(it)
+                            }
+                            .semantics { contentDescription = it.title(live) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CompositionLocalProvider(LocalContentColor provides color) {
+                            Box(if (tab == it) Modifier.drawBehind { underline(color) } else Modifier) { TabIcon(it, live) }
+                        }
+                    }
+                }
+            }
+        },
+    )
+}
+
+/** The note symbol, with a dot when the board's position has a note. */
+@Composable
+private fun NotesTabIcon(state: AnalysisState) {
+    state.revision
+    val dot = state.hasNote()
+    val color = LocalContentColor.current
+    Box {
+        NoteIcon()
+        if (dot) {
+            Canvas(Modifier.size(7.dp).align(Alignment.TopEnd).offset(x = 4.dp, y = (-2).dp)) {
+                drawCircle(color)
+            }
         }
     }
 }
@@ -443,6 +538,8 @@ private fun TabIcon(tab: PortraitTab, live: Boolean) {
                     drawPath(page, color, style = line)
                 }
             }
+            // (Drawn by NoteIcon, shared with the mark after a move.)
+            PortraitTab.Notes -> {}
             // A W with serifs, as a printed letter.
             PortraitTab.Wikibook -> {
                 val top = w * 0.2f

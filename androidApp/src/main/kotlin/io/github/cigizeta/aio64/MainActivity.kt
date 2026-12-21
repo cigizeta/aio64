@@ -41,7 +41,9 @@ import io.github.cigizeta.aio64.settings.EngineOptions
 import io.github.cigizeta.aio64.settings.SessionStore
 import io.github.cigizeta.aio64.settings.Settings
 import io.github.cigizeta.aio64.settings.SettingsStore
+import io.github.cigizeta.aio64.notes.NoteStore
 import io.github.cigizeta.aio64.ui.AnalysisState
+import io.github.cigizeta.aio64.ui.NotesState
 import io.github.cigizeta.aio64.ui.PortraitSettings
 import io.github.cigizeta.aio64.ui.SettingsSection
 import io.github.cigizeta.aio64.wikibook.StoredWikibook
@@ -193,6 +195,8 @@ private object AppState {
         it.book = { ResourceBook.book }
         it.openings = ResourceOpenings
         it.wikibook = WikiReader(StoredWikibook(WikiStore(File(context.filesDir, "wikibook"))))
+        // Kept by app updates, deleted on uninstall.
+        it.notes = NotesState(NoteStore(File(context.filesDir, "notes")))
         // Both read ahead in the background, at once. At normal priority: at a
         // low one, Stockfish's search would leave them almost no processor time.
         thread(isDaemon = true, name = "opening-names") { ResourceOpenings.name(0) }

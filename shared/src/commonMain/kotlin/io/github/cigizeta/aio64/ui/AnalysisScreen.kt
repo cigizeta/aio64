@@ -9,6 +9,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -1090,7 +1092,13 @@ private fun RightSide(state: AnalysisState, modifier: Modifier) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun PgnText(state: AnalysisState, modifier: Modifier, players: Boolean = false, copyButton: Boolean = true) {
+internal fun PgnText(
+    state: AnalysisState,
+    modifier: Modifier,
+    players: Boolean = false,
+    copyButton: Boolean = true,
+    onNote: () -> Unit = {},
+) {
     state.revision
     val tree = state.tree
     val tokens = Pgn.tokens(tree)
@@ -1127,7 +1135,7 @@ internal fun PgnText(state: AnalysisState, modifier: Modifier, players: Boolean 
         if (players) PlayersLine(state, Modifier.fillMaxWidth().padding(start = PADDING, top = 8.dp, end = PADDING))
         val result = if (players) gameEnd(tree) else null
         Box(Modifier.fillMaxWidth().weight(1f)) {
-            PgnFlow(state, tokens, tree.current, result, Modifier.fillMaxSize().padding(end = SCROLLBAR_GAP).verticalScroll(scroll).padding(PADDING))
+            PgnFlow(state, tokens, tree.current, result, onNote, Modifier.fillMaxSize().padding(end = SCROLLBAR_GAP).verticalScroll(scroll).padding(PADDING))
             VerticalScrollbarFor(scroll, Modifier.align(Alignment.CenterEnd).fillMaxHeight())
         }
     }
@@ -1135,7 +1143,14 @@ internal fun PgnText(state: AnalysisState, modifier: Modifier, players: Boolean 
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PgnFlow(state: AnalysisState, tokens: List<Pgn.Token>, current: Node, result: String?, modifier: Modifier) {
+private fun PgnFlow(
+    state: AnalysisState,
+    tokens: List<Pgn.Token>,
+    current: Node,
+    result: String?,
+    onNote: () -> Unit,
+    modifier: Modifier,
+) {
     // [current] is a parameter, not read from the tree here: navigating
     // leaves the tokens equal, and Compose then skipped this function, so the
     // highlight stayed on the previous move.
@@ -1159,6 +1174,22 @@ private fun PgnFlow(state: AnalysisState, tokens: List<Pgn.Token>, current: Node
                         .padding(horizontal = 2.dp),
                     fontWeight = if (node.isMainLine) FontWeight.SemiBold else FontWeight.Normal,
                 )
+                // A note exists for the position after this move: a mark,
+                // not a comment (notes are never in the PGN). A tap shows it.
+                if (state.hasNote(node)) {
+                    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.primary) {
+                        NoteIcon(
+                            16.dp,
+                            Modifier
+                                .align(Alignment.CenterVertically)
+                                .clickable {
+                                    state.goTo(node)
+                                    onNote()
+                                }
+                                .semantics { contentDescription = "Note" },
+                        )
+                    }
+                }
             }
         }
         // On its own line below everything, not after the last move: your own

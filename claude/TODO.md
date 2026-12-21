@@ -107,10 +107,13 @@ question. If OpenAI withdraws, sharing to an AI app stays. Everything
 settled and open so far, phone and desktop, a chat history, Aio64's own
 MCP client and compacting: ai-chat-desiderata-v1.md.
 
-**Wished, not scheduled (developer, 2026-12-21): notes on positions**
-(aio64-position-notes.md, written with Claude.ai). It reverses two
-decisions below, to be settled when it is taken up: Aio64 is not a
-database, and user comments are not planned.
+**Done (2026-12-21): notes on positions, v1, on the phone**
+(position-notes-plan-v1.md; design in position-notes-desiderata-v1.md,
+written with Claude.ai). Left: the notes server after the Windows pass;
+the desktop's Notes tab in the Windows pass (its PGN tab shows no
+marks until then); search, tags, similar positions later. It settles two
+decisions below: notes are the one exception to "not a database", and
+they are not PGN comments (never in the PGN).
 
 **No desktop app checks until the Android work is complete (developer,
 2026-12-19).** Plans ask only for phone checks, `:shared:jvmTest` and

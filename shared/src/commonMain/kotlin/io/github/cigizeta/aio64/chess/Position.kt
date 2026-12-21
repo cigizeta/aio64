@@ -45,10 +45,22 @@ class Position private constructor(
         }
         if (sideToMove == Color.BLACK) h = h xor Zobrist.blackToMove
         h = h xor Zobrist.castling[castling and 15]
-        if (epSquare >= 0 && legalMoves.any { it.to == epSquare && board[it.from]?.type == PieceType.PAWN }) {
-            h = h xor Zobrist.enPassant[Square.file(epSquare)]
-        }
+        if (epCapturable) h = h xor Zobrist.enPassant[Square.file(epSquare)]
         h
+    }
+
+    /** Whether an en passant capture is legal now: only then does the en
+     * passant square make the position different. */
+    private val epCapturable: Boolean by lazy {
+        epSquare >= 0 && legalMoves.any { it.to == epSquare && board[it.from]?.type == PieceType.PAWN }
+    }
+
+    /** The FEN of what makes positions equal, as [zobrist]: no move clocks,
+     * the en passant square only when a capture there is legal. A note
+     * keeps it, to tell positions apart if two ever shared a key. */
+    val noteFen: String by lazy {
+        val parts = fen.split(' ')
+        "${parts[0]} ${parts[1]} ${parts[2]} ${if (epCapturable) parts[3] else "-"}"
     }
 
     val legalMoves: List<Move> by lazy {

@@ -37,7 +37,9 @@ read in Aio64.
   none needed. The answer is read **full screen, without the board**: the
   user trains visualization. Back and forth:
   - sending opens the answer's screen, which streams there;
-  - answer to board: the arrow at the top and Android's Back;
+  - answer to board: the arrow at the top and Android's Back; the
+    screen's top bar is a back arrow and a title, the same bar as a
+    note's editing screen (position-notes-desiderata-v1.md);
   - board to answer: the Ask tab shows the latest answer's first lines,
     a tap opens it again;
   - going to the board while it streams: it keeps arriving, a dot on the

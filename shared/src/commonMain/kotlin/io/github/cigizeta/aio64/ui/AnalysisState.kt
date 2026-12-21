@@ -108,6 +108,17 @@ class AnalysisState(val trees: Trees = Trees()) {
      * where there is no such tab. */
     var wikibook: WikiReader? = null
 
+    /** The user's notes on positions; set by the app at startup, null where
+     * there is no Notes tab. */
+    var notes: NotesState? = null
+
+    /** Whether the board's position (or [at]'s) has a note to show: never
+     * in a live game (a note is free text, and could carry engine lines). */
+    fun hasNote(at: Node = tree.current): Boolean {
+        val notes = notes ?: return false
+        return !isLive && notes.has(at.position)
+    }
+
     /** Opening names by position; set by the app at startup. */
     var openings: OpeningBook? = null
 
@@ -252,6 +263,8 @@ class AnalysisState(val trees: Trees = Trees()) {
      * the search on the board's position. */
     fun appHidden(hidden: Boolean) {
         inBackground = hidden
+        // Android may kill a hidden app: the note being written is saved.
+        if (hidden) notes?.endEditing()
         // Frozen, the search continues from where it was on return: UCI's
         // `stop` would make it start again from depth 1.
         if (hidden && engine?.freeze() == true) return
