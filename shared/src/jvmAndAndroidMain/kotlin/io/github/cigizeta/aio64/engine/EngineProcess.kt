@@ -1,6 +1,7 @@
 package io.github.cigizeta.aio64.engine
 
 import io.github.cigizeta.aio64.settings.EngineOptions
+import java.io.BufferedReader
 import java.io.BufferedWriter
 import java.io.File
 import java.io.IOException
@@ -8,15 +9,26 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
+/** How the platform freezes and continues a process by its id (Android:
+ * `SIGSTOP` and `SIGCONT`). */
+interface Signals {
+    fun freeze(pid: Int)
+    fun thaw(pid: Int)
+}
+
 /**
- * The bundled Stockfish run as a child process from its executable (never
- * through a shell), with the user's [EngineOptions]: lines, threads, hash,
- * and `go depth N` or `go infinite`. Changing position sends `stop` and
- * waits for `bestmove` before the next `go`, so every `info` line is
- * reported under the FEN it belongs to. Plain JVM code: Android runs it too.
+ * The bundled Stockfish run as a child process from its executable, with
+ * the user's [EngineOptions]: lines, threads, hash, and `go depth N` or
+ * `go infinite`. Changing position sends `stop` and waits for `bestmove`
+ * before the next `go`, so every `info` line is reported under the FEN it
+ * belongs to. Plain JVM code: Android runs it too. With [signals] and the
+ * process's [pid], it can be frozen and thawed.
  */
 class EngineProcess private constructor(
     private val process: Process,
+    private val output: BufferedReader,
+    private val pid: Int?,
+    private val signals: Signals?,
     private val depth: Int?,
     private val onLines: (fen: String, lines: List<InfoLine>) -> Unit,
 ) : Analyzer {
@@ -41,7 +53,7 @@ class EngineProcess private constructor(
     init {
         thread(isDaemon = true, name = "uci-reader") {
             try {
-                process.inputStream.bufferedReader().forEachLine(::handle)
+                output.forEachLine(::handle)
             } catch (_: IOException) {
                 // Process ended.
             }
@@ -129,7 +141,26 @@ class EngineProcess private constructor(
         }
     }
 
+    @Volatile private var frozen = false
+
+    override fun freeze(): Boolean {
+        val pid = pid ?: return false
+        val signals = signals ?: return false
+        if (!process.isAlive) return false
+        signals.freeze(pid)
+        frozen = true
+        return true
+    }
+
+    override fun thaw() {
+        if (!frozen) return
+        frozen = false
+        pid?.let { signals?.thaw(it) }
+    }
+
     override fun close() {
+        // A frozen process could neither read `quit` nor end.
+        thaw()
         send("stop")
         send("quit")
         if (!process.waitFor(1, TimeUnit.SECONDS)) process.destroy()
@@ -138,22 +169,38 @@ class EngineProcess private constructor(
     companion object {
         /**
          * Starts the engine at [executable] with [options] and completes the
-         * UCI handshake, or fails with a plain message.
+         * UCI handshake, or fails with a plain message. With [signals]
+         * (Android), it is started through the shell, which prints its
+         * process id and then becomes Stockfish with that same id: the id
+         * to freeze it by, on every Android version. Without one, directly.
          */
         fun start(
             executable: File,
             options: EngineOptions,
+            signals: Signals? = null,
             onLines: (fen: String, lines: List<InfoLine>) -> Unit,
         ): EngineProcess {
             if (!executable.isFile) {
                 throw EngineException("Stockfish is missing from this installation; reinstall Aio64.")
             }
+            val command = if (signals == null) {
+                listOf(executable.absolutePath)
+            } else {
+                listOf("/system/bin/sh", "-c", "echo \$\$; exec \"\$0\"", executable.absolutePath)
+            }
             val process = try {
-                ProcessBuilder(executable.absolutePath).redirectErrorStream(true).start()
+                ProcessBuilder(command).redirectErrorStream(true).start()
             } catch (e: IOException) {
                 throw EngineException("Stockfish could not start: ${e.message}")
             }
-            val engine = EngineProcess(process, options.depth, onLines)
+            val output = process.inputStream.bufferedReader()
+            // No id read: Stockfish still runs, only never frozen.
+            val pid = if (signals == null) null else try {
+                output.readLine()?.trim()?.toIntOrNull()
+            } catch (_: IOException) {
+                null
+            }
+            val engine = EngineProcess(process, output, pid, signals, options.depth, onLines)
             engine.send("uci")
             if (!engine.uciOk.await(5, TimeUnit.SECONDS)) {
                 process.destroy()
@@ -173,7 +220,7 @@ class EngineProcess private constructor(
 
         /** The launcher for an engine at [executable], resolved at each start. */
         fun launcher(executable: () -> File) = EngineLauncher { options, onLines ->
-            start(executable(), options, onLines)
+            start(executable(), options, onLines = onLines)
         }
     }
 }

@@ -30,6 +30,13 @@ interface Analyzer {
     fun analyze(fen: String)
     fun stop()
     fun close()
+
+    /** Freezes the engine where it is, its search included, to be continued
+     * by [thaw]; false when not possible here (then nothing changed). */
+    fun freeze(): Boolean = false
+
+    /** Continues after [freeze]; nothing otherwise. */
+    fun thaw() {}
 }
 
 class EngineException(message: String) : Exception(message)

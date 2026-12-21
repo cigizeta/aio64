@@ -52,6 +52,10 @@ time.
 (engine-depth-on-return-v1.md): implemented; run the tests and try it on
 the phone.
 
+**To check (2026-12-21): Stockfish frozen while the app is hidden**
+(engine-freeze-in-background-v1.md): implemented; run the tests and try
+it on the phone.
+
 **In progress (2026-12-20): a second tour of the tabs on the phone**
 (portrait-layout-v1.md). The PGN tab is done for this round: its symbol is
 "e4" in calligraphy; "Share PGN" in place of Copy PGN in the ☰ menu is
@@ -119,7 +123,12 @@ desktop afterwards:
 **For the Windows pass:** "Get token from Lichess" on the desktop instead
 of pasting, with the browser answering to a local address; "Remove token"
 becomes "Revoke token" and revokes it on Lichess; the same explanation as on the phone
-(android-token-v1.md).
+(android-token-v1.md). Stockfish frozen and continued instead of stopped
+and searched again from depth 1, as on Android
+(engine-freeze-in-background-v1.md): Windows has no `SIGSTOP`, so
+`NtSuspendProcess`/`NtResumeProcess` from `ntdll.dll` through the Foreign
+Function API (no new dependency); what triggers it there (a minimized
+window?) is to be designed.
 
 **Wanted, not scheduled (developer, 2026-12-19): a personal signing key**
 for Android, shared by Aio64 and alfiere, instead of the debug key. The

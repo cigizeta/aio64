@@ -9,6 +9,9 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.system.ErrnoException
+import android.system.Os
+import android.system.OsConstants
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -25,6 +28,7 @@ import io.github.cigizeta.aio64.book.ResourceBook
 import io.github.cigizeta.aio64.chess.Trees
 import io.github.cigizeta.aio64.engine.EngineException
 import io.github.cigizeta.aio64.engine.EngineProcess
+import io.github.cigizeta.aio64.engine.Signals
 import io.github.cigizeta.aio64.games.AccountCheck
 import io.github.cigizeta.aio64.games.MAX_ACCOUNTS
 import io.github.cigizeta.aio64.games.ResourceOpenings
@@ -137,7 +141,8 @@ class MainActivity : ComponentActivity() {
         AppState.tokenAnswer(this, intent.data)
     }
 
-    // Out of sight, no search (battery); back on screen, it resumes.
+    // Out of sight, Stockfish is frozen (battery); back on screen, it
+    // continues from where it was.
     override fun onStart() {
         super.onStart()
         AppState.analysis(this).appHidden(false)
@@ -148,6 +153,21 @@ class MainActivity : ComponentActivity() {
         AppState.analysis(this).appHidden(true)
         AppState.save(this)
         super.onStop()
+    }
+}
+
+/** Freezes Stockfish while the app is hidden, so its search continues on
+ * return. A failure (the process already gone) changes nothing to report. */
+private object LinuxSignals : Signals {
+    override fun freeze(pid: Int) = signal(pid, OsConstants.SIGSTOP)
+    override fun thaw(pid: Int) = signal(pid, OsConstants.SIGCONT)
+
+    private fun signal(pid: Int, signal: Int) {
+        try {
+            Os.kill(pid, signal)
+        } catch (e: ErrnoException) {
+            Log.w("Aio64", "Signal $signal not sent to the engine", e)
+        }
     }
 }
 
@@ -382,7 +402,7 @@ private object AppState {
         // In the background, so the screen opens at once.
         engineStarter.execute {
             try {
-                state.attachEngine(EngineProcess.start(executable, options, state::onEngineLines))
+                state.attachEngine(EngineProcess.start(executable, options, LinuxSignals, state::onEngineLines))
             } catch (e: EngineException) {
                 state.attachEngine(null, "Engine failed to start: ${e.message}")
             }

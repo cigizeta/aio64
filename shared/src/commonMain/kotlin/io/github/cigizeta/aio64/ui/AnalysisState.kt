@@ -252,7 +252,13 @@ class AnalysisState(val trees: Trees = Trees()) {
      * the search on the board's position. */
     fun appHidden(hidden: Boolean) {
         inBackground = hidden
-        if (!hidden) timesShown++
+        // Frozen, the search continues from where it was on return: UCI's
+        // `stop` would make it start again from depth 1.
+        if (hidden && engine?.freeze() == true) return
+        if (!hidden) {
+            timesShown++
+            engine?.thaw()
+        }
         analyzeCurrent()
     }
 

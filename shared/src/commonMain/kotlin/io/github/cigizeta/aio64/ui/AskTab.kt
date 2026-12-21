@@ -103,10 +103,36 @@ internal fun AskField(state: AnalysisState, modifier: Modifier, cursor: Boolean 
 
     val colors = MaterialTheme.colorScheme
     val focus = LocalFocusManager.current
-    // The question with its cursor, which goes to the end whenever the
-    // keyboard opens: one goes on writing more often than one corrects.
-    var value by remember { mutableStateOf(TextFieldValue(state.question, TextRange(state.question.length))) }
-    LaunchedEffect(cursor) { if (cursor) value = value.copy(selection = TextRange(value.text.length)) }
+    // The question with its cursor. Until something is typed, the field holds
+    // the default question in gray, as real text: the cursor can go inside it
+    // or at its end, to edit or extend it, and typing at its start replaces it.
+    // The cursor starts at the start of the default, or at the end of a typed
+    // question; after that it is where the tap put it (moving it when the
+    // keyboard opened would undo the tap that opened it).
+    fun shown(question: String) =
+        if (question.isEmpty()) TextFieldValue(Prompt.DEFAULT, TextRange(0))
+        else TextFieldValue(question, TextRange(question.length))
+    var value by remember { mutableStateOf(shown(state.question)) }
+    fun edit(new: TextFieldValue) {
+        val untouched = state.question.isEmpty()
+        when {
+            new.text.isEmpty() -> {
+                state.question = ""
+                value = shown("")
+            }
+            untouched && new.text == Prompt.DEFAULT -> value = new
+            // Typed at the start of the default: an alternative, not an edit.
+            untouched && value.selection == TextRange(0) && new.text.endsWith(Prompt.DEFAULT) -> {
+                val typed = new.text.removeSuffix(Prompt.DEFAULT)
+                state.question = typed
+                value = TextFieldValue(typed, TextRange(typed.length))
+            }
+            else -> {
+                state.question = new.text
+                value = new
+            }
+        }
+    }
     var message by remember { mutableStateOf<String?>(null) }
     // Never disabled for lack of depth: a tap says what to wait for.
     fun ask(send: (String) -> Unit) {
@@ -122,20 +148,14 @@ internal fun AskField(state: AnalysisState, modifier: Modifier, cursor: Boolean 
         Column(Modifier.fillMaxSize().border(1.dp, colors.outline, RoundedCornerShape(20.dp)).padding(6.dp)) {
             BasicTextField(
                 value = value,
-                onValueChange = {
-                    value = it
-                    state.question = it.text
-                },
+                onValueChange = ::edit,
                 modifier = Modifier.fillMaxWidth().weight(1f).onFocusChanged { state.typing = it.isFocused },
-                textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.onSurface),
+                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                    color = if (state.question.isEmpty()) colors.onSurfaceVariant else colors.onSurface,
+                ),
                 cursorBrush = SolidColor(if (cursor) colors.primary else Color.Transparent),
                 decorationBox = { text ->
-                    Box(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
-                        if (state.question.isEmpty()) {
-                            Text(Prompt.DEFAULT, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-                        }
-                        text()
-                    }
+                    Box(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) { text() }
                 },
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -147,9 +167,9 @@ internal fun AskField(state: AnalysisState, modifier: Modifier, cursor: Boolean 
                         onAsk = {
                             ask {
                                 if (shareText(it, app)) {
-                                    // Sent, as in a chat: ready for the next.
-                                    value = TextFieldValue()
-                                    state.question = ""
+                                    // The question stays: back from the AI
+                                    // app, one often asks it again elsewhere
+                                    // or edits it, as with Copy.
                                     focus.clearFocus()
                                 } else {
                                     message = "${app.name} is no longer on this phone."
