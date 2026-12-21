@@ -1,5 +1,7 @@
 # Plan: Explain without API keys
 
+Superseded (2026-12-19), see explain-desiderata-v2.md, except for Sign in with ChatGPT.
+
 Mentes was renamed Aio64 (2026-11-24); the filename keeps the old name.
 
 Status: draft (2026-11-14), for review. Branch `barnaba`. Implements

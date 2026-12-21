@@ -1,60 +1,11 @@
-import java.security.MessageDigest
-import java.util.Properties
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.kotlinMultiplatform)
+    alias(libs.plugins.androidKmpLibrary)
     alias(libs.plugins.kotlinSerialization)
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeCompiler)
-}
-
-/**
- * Copies the pinned engine book from the book folder into the app's resources
- * (book/aio64-book.bin), after checking its SHA-256. Without a book folder or
- * without a pinned checksum, nothing is copied and the app runs without the
- * Explorer's Book source (someone building from source); a pinned book that
- * is missing or different fails the build.
- */
-abstract class CopyBook : DefaultTask() {
-    @get:Input abstract val bookDir: Property<String>
-    @get:Input abstract val version: Property<String>
-    @get:Input abstract val sha256: Property<String>
-    @get:OutputDirectory abstract val outputDir: DirectoryProperty
-
-    @TaskAction
-    fun copy() {
-        val out = outputDir.get().asFile.resolve("book")
-        out.deleteRecursively()
-        val expected = sha256.get().trim().lowercase()
-        if (bookDir.get().isBlank() || expected.isEmpty()) {
-            logger.warn("No engine book: " + if (expected.isEmpty()) "none pinned yet (aio64.book.sha256)." else "no aio64.bookDir in local.properties.")
-            return
-        }
-        val name = "aio64-book-${version.get()}.bin"
-        val source = File(bookDir.get(), name)
-        if (!source.isFile) throw GradleException("The pinned book $name is not in the book folder (aio64.bookDir).")
-        val bytes = source.readBytes()
-        val actual = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
-        if (actual != expected) {
-            throw GradleException("$name does not match the pinned checksum.\n  expected $expected\n  actual   $actual")
-        }
-        out.mkdirs()
-        out.resolve("aio64-book.bin").writeBytes(bytes)
-    }
-}
-
-// Read through providers.fileContents, so that editing local.properties invalidates the
-// configuration cache.
-val localBookDir: String = providers.fileContents(rootProject.layout.projectDirectory.file("local.properties"))
-    .asText.orNull
-    ?.let { text -> Properties().apply { load(text.reader()) }.getProperty("aio64.bookDir") }
-    .orEmpty()
-val copyBook = tasks.register<CopyBook>("copyBook") {
-    description = "Copies the pinned engine book into the app's resources, after checking its SHA-256."
-    bookDir = localBookDir
-    version = providers.gradleProperty("aio64.book.version").orElse("1")
-    sha256 = providers.gradleProperty("aio64.book.sha256").orElse("")
-    outputDir = layout.buildDirectory.dir("generated/book")
 }
 
 // The bundled Stockfish, fetched by the root build; the engine test runs it.
@@ -75,27 +26,50 @@ kotlin {
 
     jvm()
 
+    android {
+        namespace = "io.github.cigizeta.aio64.shared"
+        compileSdk = libs.versions.android.compileSdk.get().toInt()
+        minSdk = libs.versions.android.minSdk.get().toInt()
+        // Android's dexer does not accept Java 25 class files.
+        compilerOptions {
+            jvmTarget.set(JvmTarget.JVM_17)
+        }
+    }
+
+    // Plain JVM code both targets run (the engine process) goes in
+    // jvmAndAndroidMain: Android is a JVM too, while commonMain stays free of
+    // java.*. Declared as a group of the default hierarchy, which Kotlin
+    // prefers to explicit dependsOn edges.
+    @OptIn(org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi::class)
+    applyDefaultHierarchyTemplate {
+        common {
+            group("jvmAndAndroid") {
+                withJvm()
+                withCompilations { it.platformType == org.jetbrains.kotlin.gradle.plugin.KotlinPlatformType.androidJvm }
+            }
+        }
+    }
+
     sourceSets {
         commonMain.dependencies {
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
             implementation(libs.compose.material3)
-            implementation(libs.ktor.client.core)
-            implementation(libs.ktor.client.content.negotiation)
-            implementation(libs.ktor.serialization.kotlinx.json)
-            // Explain answers are Markdown (Apache-2.0).
-            implementation(libs.markdown.renderer.m3)
+            implementation(libs.kotlinx.coroutines.core)
+            implementation(libs.kotlinx.serialization.json)
         }
-        // The engine book, when the build has one (copyBook).
-        jvmMain.get().resources.srcDir(copyBook)
+        // The group declared above has no accessor of its own.
+        matching { it.name == "jvmAndAndroidMain" }.configureEach {
+            dependencies {
+                // Reads and cleans the Wikibook's HTML (MIT).
+                implementation(libs.jsoup)
+                // The games database: SQLite compiled into the library, the
+                // same on the desktop and the phone (Apache-2.0).
+                implementation(libs.androidx.sqlite.bundled)
+            }
+        }
         jvmMain.dependencies {
-            implementation(libs.ktor.client.java)
             implementation(libs.jna)
-            // Account databases (Apache-2.0).
-            implementation(libs.sqlite.jdbc)
-            // sqlite-jdbc and Ktor log through SLF4J, which warns at startup
-            // when no logger is present; this one discards everything (MIT).
-            runtimeOnly(libs.slf4j.nop)
         }
         jvmTest.dependencies {
             implementation(kotlin("test"))

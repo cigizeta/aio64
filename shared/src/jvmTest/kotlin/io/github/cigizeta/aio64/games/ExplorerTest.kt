@@ -50,9 +50,36 @@ class ExplorerTest {
     }
 
     @Test
+    fun aGameBetweenTwoFollowedAccountsIsListedOnce() {
+        val file = Files.createTempDirectory("aio64-dedupe-test").resolve(GamesDb.FILE_NAME)
+        val me = Account(Site.Lichess, "me")
+        val friend = Account(Site.Lichess, "friend")
+        GamesDb(file).use { db ->
+            // Stored once per account, as each account's sync finds it.
+            db.of(me).storeGame(record("g1", "me", "friend", "1-0", 1, "e2e4", "e7e5"))
+            db.of(friend).storeGame(record("g1", "me", "friend", "1-0", 1, "e2e4", "e7e5"))
+            db.of(friend).storeGame(record("g2", "friend", "x", "0-1", 2, "e2e4"))
+            val accounts = listOf(me, friend)
+
+            assertEquals(listOf("g2", "g1"), db.gamesAt(after("e2e4").zobrist, accounts, 10).map { it.game.siteId })
+            assertEquals(listOf("g2", "g1"), db.games(GameFilter(), accounts, 0, 10).map { it.siteId })
+            // One account alone still sees its copy.
+            assertEquals(listOf("g1"), db.gamesAt(after("e2e4").zobrist, listOf(me), 10).map { it.game.siteId })
+        }
+    }
+
+    @Test
     fun openingNamesFromTheBundledFiles() {
         val sicilian = assertNotNull(ResourceOpenings.name(after("e2e4", "c7c5").zobrist))
         assertEquals("B20", sicilian.first)
         assertTrue(sicilian.second.startsWith("Sicilian Defense"), sicilian.second)
+    }
+
+    /** What the Android build packs says the same as the original files. */
+    @Test
+    fun openingNamesAreWrittenAndReadBack() {
+        val names = ResourceOpenings.replayAll()
+        assertTrue(names.size > 3000, "names: ${names.size}")
+        assertEquals(names, ResourceOpenings.read(ResourceOpenings.write(names)))
     }
 }

@@ -32,4 +32,18 @@ class GameLineTest {
         assertEquals(false, line.whiteIsYou)
         assertEquals(true, line.blackIsYou)
     }
+
+    @Test
+    fun followedAccountsAreBoldAndOnlyASingleOneGetsTheSquare() {
+        val followed = listOf(Account(Site.Lichess, "Me"), Account(Site.Lichess, "Friend"), Account(Site.ChessCom, "bob"))
+        val both = game("me", "friend", "1-0").toLine(followed)
+        assertEquals(true, both.whiteIsYou)
+        assertEquals(true, both.blackIsYou)
+        assertEquals(null, both.mine)
+        // bob is followed on Chess.com only: on Lichess a stranger.
+        val one = game("bob", "friend", "1-0").toLine(followed)
+        assertEquals(false, one.whiteIsYou)
+        assertEquals(true, one.blackIsYou)
+        assertEquals(Outcome.Lost, one.mine)
+    }
 }

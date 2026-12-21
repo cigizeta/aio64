@@ -10,6 +10,18 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class LichessPlayTest {
+
+    @Test
+    fun deadlinesAreTheLastMovePlusTheDaysPerMove() {
+        val day = 86_400_000L
+        val text = """
+            {"id":"a","daysPerTurn":3,"lastMoveAt":1000,"createdAt":1}
+            {"id":"b","daysPerTurn":1,"createdAt":500}
+            {"id":"c","lastMoveAt":1000}
+            not json
+        """.trimIndent()
+        assertEquals(mapOf("a" to 1000 + 3 * day, "b" to 500 + day), LichessPlay.deadlines(text))
+    }
     private fun oneLine(s: String) = s.trimIndent().replace("\n", "")
 
     @Test
@@ -151,41 +163,18 @@ class LichessPlayTest {
     }
 
     @Test
-    fun playersAndProfiles() {
-        assertEquals(
-            listOf(PlayerHit("Magnus", "GM"), PlayerHit("magnolia", null)),
-            LichessPlay.autocomplete("""{"result":[{"id":"magnus","name":"Magnus","title":"GM"},{"id":"magnolia","name":"magnolia"}]}"""),
-        )
-        val profile = LichessPlay.profile(
-            oneLine(
-                """
-                {"id":"bob","username":"Bob","title":"IM","createdAt":1500000000000,"url":"https://lichess.org/@/Bob",
-                 "profile":{"flag":"IT"},
-                 "perfs":{"correspondence":{"games":40,"rating":2100,"rd":60,"prog":5},
-                          "blitz":{"games":3,"rating":1500,"rd":200,"prog":0,"prov":true},
-                          "storm":{"runs":4,"score":20}}}
-                """,
-            ),
-        )!!
-        assertEquals("Bob", profile.username)
-        assertEquals("IM", profile.title)
-        assertEquals("IT", profile.flag)
-        assertEquals(Rating(2100, 40, false), profile.ratings["correspondence"])
-        assertTrue(profile.ratings.getValue("blitz").provisional)
-        assertFalse("storm" in profile.ratings, "no rating, not a rating")
-        assertFalse(profile.disabled)
-    }
-
-    @Test
     fun tokenAndAccount() {
         // A placeholder key, not shaped like a real token.
         val token = "TOKEN"
         assertEquals(
-            setOf("board:play", "challenge:read", "challenge:write"),
-            LichessPlay.tokenScopes("""{"$token":{"userId":"me","scopes":"board:play,challenge:read,challenge:write","expires":null}}""", token),
+            TokenInfo(setOf("board:play", "challenge:read", "challenge:write"), expires = null),
+            LichessPlay.tokenInfo("""{"$token":{"userId":"me","scopes":"board:play,challenge:read,challenge:write","expires":null}}""", token),
         )
-        assertEquals(emptySet<String>(), LichessPlay.tokenScopes("""{"$token":{"userId":"me","scopes":"","expires":null}}""", token))
-        assertNull(LichessPlay.tokenScopes("""{"$token":null}""", token))
+        assertEquals(
+            TokenInfo(emptySet(), expires = 1_830_000_000_000),
+            LichessPlay.tokenInfo("""{"$token":{"userId":"me","scopes":"","expires":1830000000000}}""", token),
+        )
+        assertNull(LichessPlay.tokenInfo("""{"$token":null}""", token))
         assertEquals("Me", LichessPlay.accountName("""{"id":"me","username":"Me"}"""))
         assertEquals("s1", LichessPlay.seekId("""{"id":"s1"}"""))
     }

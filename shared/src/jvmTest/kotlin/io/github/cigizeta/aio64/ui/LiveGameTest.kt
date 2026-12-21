@@ -42,12 +42,12 @@ class LiveGameTest {
         val state = AnalysisState(Trees(GameTree()))
         state.openLive(ongoing(), me = "Me")
         assertTrue(state.isLive)
-        assertEquals("Lichess: vs Bob (1900)", state.trees.label(state.trees.currentIndex))
+        assertEquals("vs Bob (1900)", state.trees.label(state.trees.currentIndex))
 
         // Engine lines known for the same position (from an analysis) stay hidden.
         state.onEngineLines(START_FEN, listOf(InfoLine(multipv = 1, depth = 30, cp = 20, mate = null, pv = listOf("e2e4"))))
         assertNull(state.resultFor(START_FEN))
-        assertFalse(state.canExplainHere())
+        assertEquals("Not during a live game.", state.askRefusal())
         assertFalse(state.canDeleteHere())
         assertFalse(state.canPaste())
         assertEquals("Not during a live game.", state.paste(START_FEN))
@@ -58,7 +58,7 @@ class LiveGameTest {
         // Back in the analysis tree (below the live game), everything works again.
         state.selectTree(1)
         assertFalse(state.isLive)
-        assertTrue(state.canExplainHere())
+        assertTrue(state.askRefusal() != "Not during a live game.")
         assertTrue(state.canPaste())
     }
 
@@ -129,10 +129,10 @@ class LiveGameTest {
         assertEquals("g2", state.tree.live?.gameId)
         assertEquals(-1, state.trees.liveIndex("g1"))
 
-        // Ten analyses besides the live game: the limit ignores it.
-        repeat(9) { state.open(GameTree()) }
-        assertEquals(11, state.trees.list.size)
-        assertEquals(10, state.trees.list.count { !it.isLive })
+        // A full set of analyses besides the live game: the limit ignores it.
+        repeat(Trees.MAX - 1) { state.open(GameTree()) }
+        assertEquals(Trees.MAX + 1, state.trees.list.size)
+        assertEquals(Trees.MAX, state.trees.list.count { !it.isLive })
         state.open(GameTree())
         assertEquals(Trees.FULL_MESSAGE, state.notice)
     }
@@ -176,7 +176,7 @@ class LiveGameTest {
         assertEquals(listOf("e2e4", "e7e5", "g1f3"), state.tree.end.path().map { it.move!!.uci })
         // The board was at the end: it follows to the new end.
         assertTrue(state.tree.current === state.tree.end)
-        assertTrue(state.canExplainHere())
+        assertTrue(state.askRefusal() != "Not during a live game.")
         assertTrue(state.canPaste())
     }
 
@@ -433,21 +433,30 @@ class LiveGameTest {
         val minute = 60L
         val hour = 60 * minute
         val day = 24 * hour
-        // Days and hours from 36 hours, rounded down.
+        // Days and hours from a day, rounded down.
         assertEquals("2 days 4 hours", timeLeft(2 * day + 4 * hour + 59 * minute))
         assertEquals("2 days 23 hours", timeLeft(2 * day + 23 * hour + 40 * minute))
         assertEquals("3 days", timeLeft(3 * day + 59 * minute))
-        assertEquals("1 day 12 hours", timeLeft(36 * hour))
-        // Hours and minutes below 36 hours, rounded down.
-        assertEquals("35 hours 59 minutes", timeLeft(36 * hour - 1))
-        assertEquals("5 hours", timeLeft(5 * hour + 59))
-        assertEquals("1 hour 30 minutes", timeLeft(90 * minute))
-        // Minutes below 90 minutes, rounded down; never "1 hour" alone.
-        assertEquals("89 minutes", timeLeft(90 * minute - 1))
-        assertEquals("60 minutes", timeLeft(hour))
-        assertEquals("1 minute", timeLeft(119))
-        assertEquals("less than a minute", timeLeft(59))
-        assertEquals("less than a minute", timeLeft(0))
+        assertEquals("1 day 1 hour", timeLeft(day + hour + 59 * minute))
+        assertEquals("1 day", timeLeft(day))
+        // Hours from 2 hours, rounded down.
+        assertEquals("23 hours", timeLeft(day - 1))
+        assertEquals("2 hours", timeLeft(2 * hour))
+        // Minutes below 2 hours, rounded down; never "1 hour".
+        assertEquals("119 minutes", timeLeft(2 * hour - 1))
+        assertEquals("2 minutes", timeLeft(2 * minute))
+        // Never seconds.
+        assertEquals("1 minute", timeLeft(2 * minute - 1))
+        assertEquals("1 minute", timeLeft(minute))
+        assertEquals("less than a minute", timeLeft(minute - 1))
+        assertEquals("less than a minute", timeLeft(1))
+        // At zero: time is up, never "0 minutes".
+        assertEquals("time is up", timeLeft(0))
+        assertEquals("time is up", timeLeft(-3))
+        // In a sentence: "left" added, except when time is up.
+        assertEquals("2 hours left", leftText(2 * hour))
+        assertEquals("less than a minute left", leftText(1))
+        assertEquals("time is up", leftText(0))
     }
 
     @Test

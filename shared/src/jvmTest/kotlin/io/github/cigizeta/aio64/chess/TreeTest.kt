@@ -48,6 +48,47 @@ class TreeTest {
     }
 
     @Test
+    fun raiseLine() {
+        val tree = GameTree()
+        tree.playSan("e4", "e5", "Nf3")
+        tree.back()
+        tree.back()
+        tree.playSan("c5", "Nf3") // second at move 1...
+        tree.back()
+        tree.back()
+        tree.playSan("e6") // ...third
+        val e4 = tree.root.children.first()
+        assertFalse(tree.canRaise(e4)) // the main line has nothing to raise
+        tree.raise(tree.current)
+        assertEquals(listOf("e5", "e6", "c5"), e4.children.map { it.san })
+        // From deep inside a variation: its start is raised.
+        val nf3 = e4.children.last().children.first()
+        tree.raise(nf3)
+        assertEquals(listOf("e5", "c5", "e6"), e4.children.map { it.san })
+        tree.raise(nf3)
+        assertEquals(listOf("c5", "e5", "e6"), e4.children.map { it.san })
+        assertTrue(nf3.isMainLine)
+    }
+
+    @Test
+    fun raiseNeverReplacesAPlayedGamesMoves() {
+        val tree = GameTree(ref = GameRef("lichess", "abcd1234"))
+        tree.playSan("e4", "e5", "Nf3")
+        tree.back()
+        tree.back()
+        tree.playSan("c5") // second at move 1
+        tree.back()
+        tree.playSan("e6") // third
+        val e4 = tree.root.children.first()
+        assertFalse(tree.canRaise(e4.children[1])) // c5 would replace e5, played
+        tree.raise(e4.children[1])
+        assertEquals(listOf("e5", "c5", "e6"), e4.children.map { it.san })
+        assertTrue(tree.canRaise(e4.children[2])) // e6 above c5: allowed
+        tree.raise(e4.children[2])
+        assertEquals(listOf("e5", "e6", "c5"), e4.children.map { it.san })
+    }
+
+    @Test
     fun navigation() {
         val tree = GameTree()
         tree.playSan("e4", "e5", "Nf3")
@@ -144,9 +185,9 @@ class TreeTest {
         assertFalse(trees.canClose)
         trees.close(0)
         assertEquals(1, trees.list.size)
-        repeat(9) { assertIs<Trees.OpenResult.Opened>(trees.open(GameTree())) }
+        repeat(Trees.MAX - 1) { assertIs<Trees.OpenResult.Opened>(trees.open(GameTree())) }
         assertEquals(Trees.OpenResult.Full, trees.open(GameTree()))
-        assertEquals(10, trees.list.size)
+        assertEquals(Trees.MAX, trees.list.size)
     }
 
     @Test

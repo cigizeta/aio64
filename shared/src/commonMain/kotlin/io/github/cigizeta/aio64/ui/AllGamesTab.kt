@@ -177,7 +177,6 @@ fun AllGamesTab(state: AnalysisState, modifier: Modifier) {
                                 if (record == null) state.notice = "This game is no longer stored." else state.openPlayed(record)
                             }
                         },
-                        onPlayer = state::showProfile,
                     )
                 }
                 if (hasMore) {

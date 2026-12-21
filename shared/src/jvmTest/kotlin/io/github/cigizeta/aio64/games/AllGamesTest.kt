@@ -146,7 +146,8 @@ class AllGamesTest {
             db.of(me).storeGame(record("g1", "me", "Bob", "1-0", 1000))
             db.of(alt).storeGame(record("g2", "alt", "Carol", "0-1", 2000))
             db.of(me).storeGame(record("g3", "Dan", "me", "0-1", 3000))
-            // A game between the two accounts: stored and listed once per account.
+            // A game between the two accounts: stored once per account,
+            // listed once.
             db.of(me).storeGame(record("g4", "me", "alt", "1-0", 4000))
             db.of(alt).storeGame(record("g4", "me", "alt", "1-0", 4000))
             val both = listOf(me, alt)
@@ -154,8 +155,8 @@ class AllGamesTest {
                 db.games(filter, both, offset, limit).map { it.siteId }
 
             // Newest first across accounts, with exact paging.
-            assertEquals(listOf("g4", "g4", "g3", "g2", "g1"), ids(GameFilter()))
-            assertEquals(listOf("g3", "g2"), ids(GameFilter(), offset = 2, limit = 2))
+            assertEquals(listOf("g4", "g3", "g2", "g1"), ids(GameFilter()))
+            assertEquals(listOf("g2", "g1"), ids(GameFilter(), offset = 2, limit = 2))
             // The account filter, and each account's own side.
             assertEquals(listOf("g4", "g2"), ids(GameFilter(accounts = setOf(alt))))
             assertEquals(listOf("g4", "g3", "g1"), ids(GameFilter(accounts = setOf(me), outcomes = setOf(Outcome.Won))))

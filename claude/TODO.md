@@ -1,34 +1,232 @@
 # TODO
 
-**Resume here (2026-12-01): the Windows milestone is complete** and
-squash-merged into `main` from `corrado`. **Next: Android**, the last
-milestone (R18): restore the module (drop-android-v1.md), phone
-plumbing (data folder, token storage, Stockfish for ARM, the pending
-Android icon check in rename-to-aio64-v1.md), then phone layouts.
-Design first, one question at a time, then a plan in `active/`.
-Still open on Windows, not blocking: the Explorer during live games
-(below), game review (postponed), keyboard use, a Board section in
+**Resume here (2026-12-21), branch `dante`.** Next steps, in this order
+(developer, 2026-12-21):
+
+1. Pull request and squash merge of `dante` into `main`.
+2. Landscape for tablets, perhaps with landscape kept off on phones; it may
+   need a 32 GB PC and a tablet emulator.
+3. The Windows pass.
+4. Game review (game-review-brainstorm.md).
+
+Postponed, hard and unclear (developer, 2026-12-21): search of notes and
+positions, the Chessable-like repertoire slot and its EPUB (below).
+
+Done on 2026-12-02: score badges (eval-badge-v1.md) and the evaluation bar
+(eval-bar-v1.md) on the desktop; Android restored (android-restore-v1.md:
+`./gradlew :androidApp:installDebug` installs on the connected phone,
+`./gradlew emulator` starts the emulator; `androidRun` removed
+2026-12-19, unnecessary); Stockfish on the phone
+(android-stockfish-v1.md, done: the official ARM binary as
+libstockfish.so; the emulators have no engine, by decision); the portrait
+layout's first version (portrait-layout-v1.md, still active).
+
+**Order settled** (developer): portrait first, then landscape on Android,
+and Windows follows for free: one landscape layout shared by Windows and
+Android, differences by size not platform (portrait-layout-v1.md, "Order
+of work"). Three steps (2026-12-19): portrait only, with landscape disabled
+on the phone; then landscape, tested on the phone one feature at a time;
+then the Windows pass.
+
+**Done (2026-12-19): the launcher icon on Android**
+(android-icon-v1.md), and no border on the icon, on both platforms.
+
+**Done (2026-12-19): the session on Android**
+(android-session-v1.md): the open trees saved and restored.
+
+**Done (2026-12-19): settings on Android** (android-settings-v1.md):
+Engine, Accounts (android-accounts-v1.md), Lichess Token
+(android-token-v1.md) and Explain.
+
+**Done (2026-12-19): Explain with any OpenAI-compatible URL, never a key**
+(explain-any-url-v1.md), the model chosen from the server's list
+(explain-models-v1.md). The experience is right; a small local model
+(Qwen3) does not understand chess, only a frontier model would.
+
+**Done (2026-12-19): "Share question"** to an AI app on the phone, "Copy
+question" on the desktop (share-question-v1.md): the way to a frontier
+model without a key.
+
+**In progress (developer, 2026-12-19): Android tab by tab,** then the ☰
+menu item by item (portrait-layout-v1.md). Moves, Engine, Explain and
+Explorer are done; how a played game ended (Moves tab) is to be checked
+once the games database is on the phone.
+
+**Done (2026-12-19): the Explorer and its book of games people played**
+(explorer-book-plan-v1.md; design in explorer-book-desiderata-v1.md).
+Left: the Polyglot book tried with lichess-bot, when the developer has
+time.
+
+**To check (2026-12-20): the depth shown when returning to a position**
+(engine-depth-on-return-v1.md): implemented; run the tests and try it on
+the phone.
+
+**Done (2026-12-21): Stockfish frozen while the app is hidden**
+(engine-freeze-in-background-v1.md): checked on the phone by the
+developer. The same on Windows waits for its pass (below).
+
+**In progress (2026-12-20): a second tour of the tabs on the phone**
+(portrait-layout-v1.md). The PGN tab is done for this round: its symbol is
+"e4" in calligraphy; "Share PGN" in place of Copy PGN in the ☰ menu is
+decided, not implemented. User comments were considered again and not
+planned: first they would need a place to be kept. Ongoing games' symbol
+is now a postcard. The Engine tab: nothing to change. The Explorer: the
+average rating dropped, from the book's format too; nothing to add. The
+Wikibook: implemented (wikibook-plan-v1.md) and working on the phone.
+Explain is replaced by Ask AI, a question handed to an AI app, the local
+model removed (ask-ai-v1.md: works on the phone; then simplified, without
+placeholders or settings: to be tested).
+
+**To check (2026-12-20): the Wikibook in Aio64, a new feature**
+(wikibook-desiderata-v1.md, wikibook-plan-v1.md, "To check on the phone"),
+in portrait only.
+
+**To resume:** the Wikibook's checks, if not done yet; then the rest of the tour, up to Finished games, whose first question is
+still open: what it is for on the phone, looking over a
+game just played, searching the whole history, or both. One question at a
+time.
+
+**Next, in this order:**
+
+1. **Finished games: the games database on Android** that uses the
+   accounts, design first
+   (the desktop's database code does not run there as it is). Suggested
+   steps: storage, sync, Finished games, the position filter. To ask the
+   developer: what it is for on the phone, how many games, sync by tap only
+   or also at start, what a row shows, everything offline.
+   **The position filter** (developer): the Explorer does not know about
+   your own games. Finding those that reached a position becomes a filter
+   in Finished games, "Reached the position on the board", combined with
+   the other filters. The database can already search by position
+   (`gamesAt`), but no screen uses it until then, on the desktop either.
+2. Ongoing games: playing on Lichess. Today the tab says "No Lichess
+   token" even when one is set.
+3. The ☰ menu. Found: Find player always ends in "Profiles are not
+   available"; Game review only says it is not implemented.
+4. Copying.txt in the APK (android-stockfish-v1.md).
+
+**Sign in with ChatGPT: after the Windows pass, not before (developer,
+2026-12-21).** The wish: the AI remembers every question and every
+answer. Settled so far: OpenAI's people have said publicly that ChatGPT
+plans may be used from third-party open-source tools (OpenCode, Pi), with
+the same sign-in as Codex CLI; not contractual, but the developer expects
+it to last. Never an API key. The conversation cannot live in the ChatGPT
+app: Aio64 keeps the questions and answers and sends the history with each
+question. If OpenAI withdraws, sharing to an AI app stays. Everything
+settled and open so far, phone and desktop, a chat history, Aio64's own
+MCP client and compacting: ai-chat-desiderata-v1.md.
+
+**Done (2026-12-21): notes on positions, v1, on the phone**
+(position-notes-plan-v1.md; design in position-notes-desiderata-v1.md,
+written with Claude.ai). Left: the notes server after the Windows pass;
+the desktop's Notes tab in the Windows pass (its PGN tab shows no
+marks until then); search, tags, similar positions later. It settles two
+decisions below: notes are the one exception to "not a database", and
+they are not PGN comments (never in the PGN).
+
+**Postponed, to design later (developer, 2026-12-21): a Chessable-like
+repertoire slot.**
+A fixed slot in the boards list, built from the notes, with an open
+design. Settled in the discussion: the worry behind "Search notes" was
+text typed once and never found again, since a note shows only at its
+position; the repertoire is what lets it be found. It resembles a PGN but
+cannot be one: notes belong to positions, so transpositions make a graph
+of positions joined by moves, not a tree (exporting to other apps would
+repeat the transposed parts). Reading it is the core; drilling, as
+Chessable does, is a separate question. Themes for search come from game
+review, not from tags typed by hand. The boards list has no room left
+(8 boards and three fixed entries fill the phone's screen): a fourth
+fixed entry means 7 boards, or a list that scrolls. Search notes was
+dropped from ☰ meanwhile.
+
+The problem the other apps do not have: orphans, notes at positions
+reached any way at all (a pasted FEN, a deep analysis), with no path from
+the start. Ideas, not decided: record the board's moves with each new
+note; find a path for old ones in the games database or the book; link
+notes one move apart to each other; keep the rest in an "Unlinked"
+chapter, never hidden.
+
+**An EPUB, one page per position** (developer, 2026-12-21), a way around
+the graph: a diagram, the note, links forward ("after 3...Bb4, see page
+57") and back ("reached from pages 12 and 40"); transpositions are two
+pages linking to one, an orphan is a page only the index reaches. Pages in
+opening and move order; an index by opening, later by theme. An EPUB is a
+zip of small XHTML pages with SVG diagrams: shared code, no new library,
+the same on phone and desktop, read in any e-book reader without Aio64.
+No PDF: never printed (developer).
+
+**No desktop app checks until the Android work is complete (developer,
+2026-12-19).** Plans ask only for phone checks, `:shared:jvmTest` and
+`:desktopApp:compileKotlin` (compiles, opens nothing). To check on the
+desktop afterwards:
+
+- the session is still restored at startup (SessionStore moved to the code
+  shared with Android, android-session-v1.md);
+- Settings > Engine still works and settings are kept (the panel and
+  SettingsStore are now shared, android-settings-v1.md); unticking
+  Infinite returns to the previous depth;
+- Settings > Accounts: adding still checks the site (shared code now), and
+  accounts are ordered by site, then name, there and in All Games
+  (android-accounts-v1.md);
+- Settings > Lichess Token: the saved token still works; setting one uses
+  shared code now, and refuses extra permissions (android-token-v1.md);
+- Ask AI (ask-ai-v1.md): Copy, and the arrow
+  keys, which are the editor's while typing and the board's otherwise;
+- the Explorer: the new book's moves, and no longer your games
+  (explorer-book-plan-v1.md);
+- the tabs: PGN, Explorer, Explain, Finished games, Ongoing games; the
+  longer names must fit in a small window (portrait-layout-v1.md).
+
+**For the Windows pass:** "Get token from Lichess" on the desktop instead
+of pasting, with the browser answering to a local address; "Remove token"
+becomes "Revoke token" and revokes it on Lichess; the same explanation as on the phone
+(android-token-v1.md). Stockfish frozen and continued instead of stopped
+and searched again from depth 1, as on Android
+(engine-freeze-in-background-v1.md): Windows has no `SIGSTOP`, so
+`NtSuspendProcess`/`NtResumeProcess` from `ntdll.dll` through the Foreign
+Function API (no new dependency); what triggers it there (a minimized
+window?) is to be designed.
+
+**Wanted, not scheduled (developer, 2026-12-19): a personal signing key**
+for Android, shared by Aio64 and alfiere, instead of the debug key. The
+build already supports it (`aio64.keystore`, `aio64.keystore.password`,
+`aio64.key.alias`, `aio64.key.password` in `local.properties`); what is
+missing is the key itself. Why: the debug key is silently replaced if
+lost, and has a standard password. Cost: the signature changes, so each
+app needs one last uninstall, which deletes its data on the phone; the
+earlier, the cheaper. The key file and its password need a private backup,
+never in Git. Until then, another setup can update the installed apps only
+with a copy of the same `~/.android/debug.keystore`.
+
+Working with the phone: screenshots with
+`adb exec-out screencap -p > data/tmp/portrait.png` (`data/` is gitignored), then
+ask Claude to read the file. The debug-build "16 KB alignment" dialog on
+install is a known warning (android-stockfish-v1.md).
+Still open on Windows, not blocking: "50+ ongoing games" when Lichess
+cuts the list off (ongoing-50-plus-v1.md: planned, not implemented), the
+Explorer during live games (below), game review (postponed), keyboard use, a Board section in
 Settings.
 
 **Decided (developer, 2026-12-01): game review is postponed** (the
 brainstorm below stays in game-review-brainstorm.md, to resume later).
-**Decided (developer, 2026-12-01): the engine book will be generated by
-Fattorini.** The book generation in this project stays for now, but is
-deprecated: no new work on it, and book expansion (book-expansion-v1.md)
-is not pursued here.
+**Decided (developer, 2026-12-19): Aio64 generates the Explorer's book
+itself, from any PGN file**, in Polyglot format and in its own
+(explorer-book-desiderata-v1.md), before the Explorer's screen. This reverses the decision of 2026-12-01 (generated by Fattorini,
+generation here deprecated).
 **Postponed (developer, 2026-12-01): the Explorer during live games.**
 Today it is entirely off. Discussed, not decided: show the opening name;
 list the legal moves leading to named positions (Lichess's opening list,
 human theory, ordered by ECO then name), never the engine book's moves,
 since membership alone leaks the engine's choice; your own games only
 if Lichess's correspondence rules allow databases (to verify).
-**Distribution settled:**
+**Distribution settled (developer, 2026-12-18): no releases and no
+support**, the same philosophy as Alfiere: a personal tool, shared as it
+is.
 
-- Android: no APK. On the phone, only enthusiasts use Aio64, building
-  it from the source code themselves.
-- Windows: an MSI installer is allowed.
-- No releases on GitHub yet. WinGet, the Microsoft Store and other app
-  stores are not a goal.
+- Whoever wants Aio64 builds it from the source code, on Windows and
+  Android alike. No APK and no MSI is published; the MSI task stays, for
+  one's own builds.
+- WinGet, the Microsoft Store and other app stores are not a goal.
 - Development only: work on branches, squash-merged into `main`.
 
 **Done (2026-12-01): Lichess correspondence play**, steps 1 to 9 of
@@ -67,9 +265,7 @@ milestone), the Seven Tag Roster in written PGN, and limits: at most 10
 accounts, each keeping its 5,000 most recent games (about 3 to 4 KB a
 game; 50,000 would be up to 2 GB for 10 accounts). After that,
 item 3 of the design order, game review (R8), design first. Embedded Stockfish (Windows) and the engine book
-are done; book expansion is not pursued here (2026-12-01: the book
-will come from Fattorini, this project's book generation is
-deprecated).**
+are done.**
 
 - Done (2026-11-24): the ⋮ app menu (Paste PGN or FEN, Settings, About;
   app-menu-about-v1.md), Settings sections in a side column, and Paste
@@ -98,10 +294,9 @@ deprecated).**
   ⋮ menu lists them.
 
 - Name decided: Mentes became **Aio64** ("aio" is Italian for tutor:
-  Aio64 teaches chess with Stockfish, and AI when available); the old
+  Aio64 helps you analyze with Stockfish, and AI when available); the old
   MCP server Aio64 became **Mcp64** (done in its repository). Rename
-  plan: rename-to-aio64-v1.md. The Goal of mentes-desiderata.md now
-  says "teaches you chess".
+  plan: rename-to-aio64-v1.md.
 - **Rename status (2026-11-24):** step B done and verified (tests pass,
   installer built with the generated `.ico`). What changed: package `io.github.cigizeta.aio64`,
   Gradle names, `aio64.dataDir`, `%LOCALAPPDATA%\Aio64`, credential
@@ -113,14 +308,15 @@ deprecated).**
   size 512 (the window loads it at that size and Windows only scales it
   down, staying sharp; other sizes are rendered from it). A 2x2 board with a slanted "6" and an
   accented "4", shapes only (Skia drops SVG text): beige board,
-  near-black 6, brown 4, and a 1-unit dark-brown (`#6b5a3e`) border
-  inset along the rounded tile, so the edge shows on a light taskbar.
+  near-black 6, brown 4. No border since 2026-12-19, to match Android,
+  where each launcher cuts the icon to its own shape.
 - The desktop window uses `aio64-icon.svg` (Main.kt);
   tried by the developer, better than the old logo, which was deleted.
 - Platform icons (2026-11-24, rename-to-aio64-v1.md, "Icons"): the
   installer's `aio64.ico` is rendered at build time by the `iconGen`
-  module (`generateIcons` task, as in alfiere), never committed; Android layers `aio64-icon-android-background.svg` and
-  `-foreground.svg` are prepared for the future Android module.
+  module (`generateIcons` task, as in alfiere), never committed; the Android layers `aio64-icon-android-background.svg`
+  and `-foreground.svg` are translated by hand into the Android module's
+  drawables (android-icon-v1.md).
 - Decided (2026-11-24): the light-theme icon (now `aio64-icon`)
   is used everywhere; it reads well on both the light and the dark
   taskbar, so the app does not follow the Windows theme. The dark
@@ -138,9 +334,9 @@ how). Discussion only so far: no design, no plan yet.
   startup, and Explain accepts only a base URL on this machine
   (localhost, 127.0.0.1, [::1]); remote URLs are refused in Settings and
   on every request. Sign in with ChatGPT is still to come.
-- The Explain plan (mentes_explain_no_api_keys_plan.md) is paused: it
-  must be revised against R7 (ChatGPT on both platforms, a local
-  keyless model on Windows only) before the pending decisions 4 to 9.
+- The Explain plan (mentes_explain_no_api_keys_plan.md) is superseded by
+  explain-desiderata-v2.md (2026-12-19), except for Sign in with ChatGPT,
+  if it is ever done.
 - The SCID brainstorm (item 2 below) is dropped.
 - Desiderata settled (R1 to R18, Non-goals); deferred details are in
   its "Open questions" (caps, book format, review details, phone
@@ -189,7 +385,8 @@ resume, read this file, then mentes-v1-design.md.
   8a (positions by Zobrist hash, All Games list and filters, open a game
   in a tree) done. 8b (Explorer: Master | Personal, no color
   distinction, opening names) done and pushed.
-- Version: CalVer YY.MM.N, now 26.12.0 (mentes-v1-design.md, "Version").
+- Version: frozen at 3.1.4 forever (developer, 2026-12-18;
+  mentes-v1-design.md, "Version").
 - Database formats: only the current one is known to the code. After a
   format change, the developer deletes `data/accounts/` and syncs again
   (no versions, no migration, no stored source records).
@@ -273,9 +470,8 @@ resume, read this file, then mentes-v1-design.md.
 
 ## Later
 
-- Distribution (decided 2026-12-01, see the top of this file): no APK,
-  MSI on Windows, no GitHub releases yet. WinGet, the Microsoft Store
-  and other app stores are not a goal (developer, 2026-12-01). Aio64 is
+- Distribution (decided 2026-12-18, see the top of this file): no
+  releases and no support; build it yourself. Aio64 is
   free, with no income of any kind, and no money is spent on it: no
   certificate, no paid signing service (developer, 2026-11-12), so the
   MSI is unsigned.

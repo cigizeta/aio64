@@ -21,14 +21,14 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import io.github.cigizeta.aio64.engine.EngineException
 import io.github.cigizeta.aio64.engine.EngineProcess
-import io.github.cigizeta.aio64.explain.ChatCompletions
+import io.github.cigizeta.aio64.games.GamesDb
 import io.github.cigizeta.aio64.games.LocalGames
 import io.github.cigizeta.aio64.games.MAX_ACCOUNTS
 import io.github.cigizeta.aio64.lichess.Correspondence
 import io.github.cigizeta.aio64.lichess.HttpLichessApi
+import io.github.cigizeta.aio64.lichess.HttpTokenApi
 import io.github.cigizeta.aio64.lichess.LichessToken
 import io.github.cigizeta.aio64.lichess.Sent
-import io.github.cigizeta.aio64.players.HttpProfiles
 import io.github.cigizeta.aio64.lichess.lichessAccount
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -38,7 +38,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import io.github.cigizeta.aio64.book.ResourceBook
 import io.github.cigizeta.aio64.games.ResourceOpenings
-import io.github.cigizeta.aio64.games.Sync
+import io.github.cigizeta.aio64.games.AccountCheck
 import io.github.cigizeta.aio64.settings.CredentialStore
 import io.github.cigizeta.aio64.settings.DataDir
 import io.github.cigizeta.aio64.settings.EngineOptions
@@ -58,10 +58,10 @@ import java.io.File
 import java.util.concurrent.Executors
 
 fun main() {
-    val sessionStore = SessionStore()
+    val sessionStore = SessionStore(DataDir.path)
     val saved = sessionStore.load()
 
-    val settingsStore = SettingsStore()
+    val settingsStore = SettingsStore(DataDir.path)
     val secretStore = CredentialStore()
 
     // The one Lichess token (for playing correspondence games) lives in the
@@ -113,19 +113,9 @@ fun main() {
     // deleted from the Credential Manager.
     runCatching { secretStore.delete() }
 
-    // Explain needs a base URL on this machine and a model; no key, ever.
-    fun configureExplain(s: Settings) {
-        state.explainer = if (s.explainModel.isNotBlank() && ChatCompletions.refusal(s.explainBaseUrl) == null) {
-            ChatCompletions(s.explainBaseUrl, s.explainModel)
-        } else {
-            null
-        }
-    }
-    configureExplain(currentSettings)
-
-    val localGames = LocalGames(accounts = { currentSettings.accounts })
+    val localGames = LocalGames(accounts = { currentSettings.accounts }, DataDir.path.resolve(GamesDb.FILE_NAME))
     state.games = localGames
-    state.book = ResourceBook.service
+    state.book = { ResourceBook.book }
     state.openings = ResourceOpenings
 
     // The engine starts in the background so the window opens at once.
@@ -157,7 +147,6 @@ fun main() {
     // a refused move leaves the board. The game stream's updates reach the
     // board's live tree.
     state.correspondence = correspondence
-    state.profiles = HttpProfiles()
     state.lichessOwner = { currentSettings.lichessTokenOwner }
     correspondence.onGameUpdate = state::applyLive
     correspondence.onSync = state::syncChanged
@@ -235,20 +224,14 @@ fun main() {
                     updateSettings(settings.copy(engine = options))
                     startEngine(options)
                 },
-                testExplain = { url, model -> ChatCompletions(url, model).testConnection() },
-                onExplainChanged = { url, model ->
-                    val updated = settings.copy(explainBaseUrl = url, explainModel = model)
-                    updateSettings(updated)
-                    configureExplain(updated)
-                },
                 accounts = settings.accounts,
-                checkAccount = Sync::checkAccount,
+                checkAccount = { AccountCheck().check(it) },
                 onAddAccount = { account ->
                     updateSettings(settings.copy(accounts = settings.accounts + account))
                     state.gamesChanged()
                 },
                 tokenOwner = settings.lichessTokenOwner,
-                checkToken = { token -> LichessToken.check(HttpLichessApi(token = { token }), token) },
+                checkToken = { token -> LichessToken.check(HttpTokenApi(token), token) },
                 onTokenAccepted = { token, owner ->
                     val updated = LichessToken.withOwner(settings, owner)
                     if (updated == null) {

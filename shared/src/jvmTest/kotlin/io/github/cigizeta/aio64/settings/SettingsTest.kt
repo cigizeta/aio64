@@ -19,8 +19,7 @@ class SettingsTest {
         val dir = tempDir()
         val settings = Settings(
             engine = EngineOptions(lines = 5, depth = null, threads = 2, hashMb = 512),
-            explainBaseUrl = "https://example.invalid/v1",
-            explainModel = "some-model",
+            aiApp = "some.app",
             accounts = listOf(Account(Site.Lichess, "alice"), Account(Site.ChessCom, "bob")),
         )
         SettingsStore(dir).save(settings)
@@ -40,8 +39,8 @@ class SettingsTest {
     @Test
     fun unknownFieldsAreIgnored() {
         val dir = tempDir()
-        Files.writeString(dir.resolve("settings.json"), """{"explainModel": "m", "future": 1}""")
-        assertEquals(Settings(explainModel = "m"), SettingsStore(dir).load())
+        Files.writeString(dir.resolve("settings.json"), """{"explainModel": "m", "aiApp": "a", "future": 1}""")
+        assertEquals(Settings(aiApp = "a"), SettingsStore(dir).load())
     }
 
     /** A v1 file named an engine path; the engine is now bundled, so the
@@ -61,8 +60,25 @@ class SettingsTest {
         assertEquals(EngineOptions(lines = 5, depth = 40, threads = 8, hashMb = 256), wild.normalized(cores = 8))
         val low = EngineOptions(lines = 0, depth = 5, threads = 0, hashMb = 1)
         assertEquals(EngineOptions(lines = 1, depth = 20, threads = 1, hashMb = 16), low.normalized(cores = 8))
+        // The phone's lower memory limit.
+        assertEquals(256, EngineOptions(3, 24, 2, 1024).normalized(cores = 8, maxHashMb = 256).hashMb)
+        assertEquals(64, EngineOptions(3, 24, 2, 64).normalized(cores = 8, maxHashMb = 256).hashMb)
         // Infinite stays infinite.
         assertNull(EngineOptions(3, null, 2, 64).normalized(cores = 8).depth)
+    }
+
+    @Test
+    fun infiniteOffReturnsToThePreviousDepth() {
+        val before = EngineOptions(lines = 3, depth = 30, threads = 1, hashMb = 64)
+        val infinite = before.toggleInfinite(default = 24)
+        assertNull(infinite.depth)
+        // The previous depth survives the file and the range check.
+        val dir = tempDir()
+        SettingsStore(dir).save(Settings(engine = infinite))
+        val loaded = SettingsStore(dir).load().engine!!.normalized(cores = 8)
+        assertEquals(before, loaded.toggleInfinite(default = 24))
+        // Unknown (a file from before it was remembered): the default.
+        assertEquals(24, EngineOptions(3, null, 1, 64).toggleInfinite(default = 24).depth)
     }
 
     @Test

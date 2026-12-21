@@ -35,21 +35,30 @@ data class GameRequest(val days: Int, val rated: Boolean, val color: String) {
     }
 }
 
+/** The two requests that check a token before it is stored. They block. */
+interface TokenApi {
+    /** The token owner's username. */
+    fun accountName(): String
+
+    /** The scopes and expiry of [token], or null if Lichess does not know it. */
+    fun tokenInfo(token: String): TokenInfo?
+}
+
 /**
  * The Lichess endpoints Aio64 uses to play correspondence games, behind an
  * interface so the logic can be tested without the network. Calls block:
  * run them off the UI thread. Results are already filtered to standard
- * correspondence chess (LichessPlay). Every call except [playerAutocomplete],
- * [user] and [tokenScopes] uses the token.
+ * correspondence chess (LichessPlay). Every call except [playerAutocomplete]
+ * and [user] uses the token.
  */
 interface LichessApi {
-    /** The token owner's username. */
-    fun accountName(): String
-
-    /** The scopes of [token], or null if Lichess does not know it. */
-    fun tokenScopes(token: String): Set<String>?
-
     fun ongoing(): List<OngoingGame>
+
+    /** When the side to move runs out of time in each of [gameIds], in
+     * epoch milliseconds: the last move's time plus the days per move (in
+     * correspondence, each move gives back the whole time). One request for
+     * all; games without a clock are left out. */
+    fun deadlines(gameIds: List<String>): Map<String, Long>
 
     fun challenges(): ChallengeLists
 
@@ -59,8 +68,6 @@ interface LichessApi {
 
     /** Posts a correspondence seek; returns its ID. */
     fun postSeek(request: GameRequest): String
-
-    fun createChallenge(username: String, request: GameRequest)
 
     fun acceptChallenge(id: String)
 
@@ -78,12 +85,6 @@ interface LichessApi {
     /** The finished game as one NDJSON line of Lichess's game export, for
      * the games database (games.Lichess.parse). */
     fun exportGame(gameId: String): String
-
-    /** Players whose name starts with [term] (4 characters at least). */
-    fun playerAutocomplete(term: String): List<PlayerHit>
-
-    /** A public profile, or null if there is no such player. */
-    fun user(username: String): LichessProfile?
 
     /** The event stream: games starting and finishing, challenges. */
     fun events(): LineStream

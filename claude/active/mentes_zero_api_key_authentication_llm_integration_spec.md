@@ -1,5 +1,8 @@
 # Aio64: Zero-API-Key LLM Integration via Sign in with ChatGPT
 
+Superseded in part (2026-12-19), see explain-desiderata-v2.md: any keyless URL is allowed, on
+Android too, and Sign in with ChatGPT comes last. "Never an API key" stays.
+
 Mentes was renamed Aio64 (2026-11-24); the filename keeps the old name.
 
 Status: spec, verified against OpenAI's developer docs for Sign in with ChatGPT (open-source

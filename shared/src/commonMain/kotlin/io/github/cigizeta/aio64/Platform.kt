@@ -3,8 +3,16 @@ package io.github.cigizeta.aio64
 /** Drag-and-drop move input: on desktop only; the phone is tap only. */
 expect val supportsDrag: Boolean
 
+/** Whether a window taller than wide gets the portrait layout: on Android
+ * only; the desktop always keeps its own layout. */
+expect val portraitLayouts: Boolean
+
 /** The CPU cores available, the upper bound of the engine's threads. */
 expect val cpuCores: Int
+
+/** The most memory the engine's hash may take, in MB: lower on the phone,
+ * where Android kills apps that use too much. */
+expect val maxHashMb: Int
 
 /** The engine options used until the user changes them: per platform,
  * lower on the phone for heat and battery. */
@@ -30,11 +38,26 @@ expect fun localDayStart(utcDay: Long): Long
  * whatever the machine's region. */
 expect fun pickerLocale(): androidx.compose.material3.CalendarLocale
 
-/** The app's version (e.g. "26.11.0"), from the build. */
+/** The app's version ("3.1.4"), from the build. */
 expect val appVersion: String
 
 /** Puts [text] on the system clipboard. */
 expect fun copyToClipboard(text: String)
+
+/** Whether a text can be handed to another app (Android), rather than copied
+ * (the desktop). */
+expect val sharesText: Boolean
+
+/** An installed app that takes a text; [id] is the system's name for it. */
+class ShareApp(val id: String, val name: String, val icon: androidx.compose.ui.graphics.ImageBitmap)
+
+/** The AI apps installed here that take a text, by name. */
+expect fun aiApps(): List<ShareApp>
+
+/** Hands [text] to [app]; false when it is no longer there. Only where
+ * [sharesText]. */
+expect fun shareText(text: String, app: ShareApp): Boolean
+
 /** A vertical scroll bar for [state] (desktop only in Compose). */
 @androidx.compose.runtime.Composable
 expect fun VerticalScrollbarFor(state: androidx.compose.foundation.ScrollState, modifier: androidx.compose.ui.Modifier)

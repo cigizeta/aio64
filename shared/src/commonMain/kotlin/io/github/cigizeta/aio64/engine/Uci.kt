@@ -3,6 +3,8 @@ package io.github.cigizeta.aio64.engine
 import io.github.cigizeta.aio64.chess.Color
 import io.github.cigizeta.aio64.chess.Position
 import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.ln
 
 /** One `info` line with a principal variation. Scores are as UCI sends
  * them: from the side to move's point of view. */
@@ -28,6 +30,13 @@ interface Analyzer {
     fun analyze(fen: String)
     fun stop()
     fun close()
+
+    /** Freezes the engine where it is, its search included, to be continued
+     * by [thaw]; false when not possible here (then nothing changed). */
+    fun freeze(): Boolean = false
+
+    /** Continues after [freeze]; nothing otherwise. */
+    fun thaw() {}
 }
 
 class EngineException(message: String) : Exception(message)
@@ -94,6 +103,30 @@ object Uci {
             cp < 0 -> "-$text"
             else -> text
         }
+    }
+
+    /** True when [line] is at least equal for White: centipawns >= 0, or
+     * White mates. Mate 0 means the side to move is mated, so the other
+     * side is ahead. */
+    fun whiteAhead(line: InfoLine, sideToMove: Color): Boolean {
+        val sign = if (sideToMove == Color.WHITE) 1 else -1
+        line.mate?.let { m ->
+            return if (m == 0) sideToMove == Color.BLACK else m * sign > 0
+        }
+        return (line.cp ?: 0) * sign >= 0
+    }
+
+    /** Elo's scale in base e: 1 / (1 + 10^(-cp / 400)) = 1 / (1 + e^(-cp / S)),
+     * so +400 cp scores like a 400-point rating gap (odds of 10 to 1). */
+    val ELO_SCALE_CP = 400.0 / ln(10.0)
+
+    /** White's expected score for [line], 0 to 1, by Elo's formula with the
+     * centipawns as the rating difference; a mate is 1 or 0. */
+    fun whiteExpected(line: InfoLine, sideToMove: Color): Double {
+        if (line.mate != null) return if (whiteAhead(line, sideToMove)) 1.0 else 0.0
+        val sign = if (sideToMove == Color.WHITE) 1 else -1
+        val cp = (line.cp ?: 0) * sign
+        return 1.0 / (1.0 + exp(-cp / ELO_SCALE_CP))
     }
 
     /** The PV in numbered SAN from [position] ("12... Nf6 13. Bd3"), at most

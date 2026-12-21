@@ -94,24 +94,9 @@ sealed interface GameUpdate {
     data class State(val state: GameState) : GameUpdate
 }
 
-data class PlayerHit(val name: String, val title: String?)
-
-data class LichessProfile(
-    val username: String,
-    val title: String?,
-    /** Lichess's flag code, as given (not always an ISO country code). */
-    val flag: String?,
-    val createdAt: Long?,
-    val url: String,
-    /** Rating key ("correspondence", "classical", ...) to rating and games. */
-    val ratings: Map<String, Rating>,
-    val disabled: Boolean,
-)
-
-data class Rating(val rating: Int, val games: Int, val provisional: Boolean)
-
-/** The owner of a token and the scopes it grants. */
-data class TokenInfo(val username: String, val scopes: Set<String>)
+/** The scopes a token grants and when it expires (epoch milliseconds, null
+ * for never). */
+data class TokenInfo(val scopes: Set<String>, val expires: Long?)
 
 /** The scopes Aio64 needs. */
 val REQUIRED_SCOPES: Set<String> = setOf("board:play", "challenge:read", "challenge:write")
@@ -164,6 +149,18 @@ object LichessPlay {
             )
         }
     }
+
+    /** The games export (NDJSON, one game a line): each game's deadline,
+     * its last move's time plus its days per move, in epoch milliseconds. */
+    fun deadlines(text: String): Map<String, Long> = text.lineSequence()
+        .mapNotNull { line -> parseObject(line.trim()) }
+        .mapNotNull { g ->
+            val id = g.str("id") ?: return@mapNotNull null
+            val days = g.int("daysPerTurn") ?: return@mapNotNull null
+            val last = g.long("lastMoveAt") ?: g.long("createdAt") ?: return@mapNotNull null
+            id to last + days * 86_400_000L
+        }
+        .toMap()
 
     private fun challengeUser(o: JsonObject?): Player =
         Player(name = o?.str("name") ?: o?.str("id") ?: "?", rating = o?.int("rating"), title = o?.str("title"))
@@ -271,44 +268,18 @@ object LichessPlay {
         }
     }
 
-    /** `/api/player/autocomplete?object=true`. */
-    fun autocomplete(text: String): List<PlayerHit> {
-        val result = parseObject(text)?.arr("result") ?: return emptyList()
-        return result.mapNotNull { element ->
-            val u = element as? JsonObject ?: return@mapNotNull null
-            PlayerHit(name = u.str("name") ?: u.str("id") ?: return@mapNotNull null, title = u.str("title"))
-        }
-    }
-
-    /** `GET /api/user/{username}`; null if unreadable. */
-    fun profile(text: String): LichessProfile? {
-        val o = parseObject(text) ?: return null
-        val username = o.str("username") ?: return null
-        val perfs = o.obj("perfs")
-        val ratings = perfs?.entries.orEmpty().mapNotNull { (key, value) ->
-            val p = value as? JsonObject ?: return@mapNotNull null
-            val rating = p.int("rating") ?: return@mapNotNull null
-            key to Rating(rating, p.int("games") ?: 0, p.bool("prov") == true)
-        }.toMap()
-        return LichessProfile(
-            username = username,
-            title = o.str("title"),
-            flag = o.obj("profile")?.str("flag"),
-            createdAt = o.long("createdAt"),
-            url = o.str("url") ?: "https://lichess.org/@/$username",
-            ratings = ratings,
-            disabled = o.bool("disabled") == true,
-        )
-    }
-
     /** `GET /api/account`: the token owner's username. */
     fun accountName(text: String): String? = parseObject(text)?.str("username")
 
-    /** `POST /api/token/test`: the scopes of [token], or null if Lichess
+    /** `POST /api/token`: the token just issued. */
+    fun accessToken(text: String): String? = parseObject(text)?.str("access_token")
+
+    /** `POST /api/token/test`: what Lichess says of [token], or null if it
      * does not know it. Scopes come as one comma-separated string. */
-    fun tokenScopes(text: String, token: String): Set<String>? {
+    fun tokenInfo(text: String, token: String): TokenInfo? {
         val entry = parseObject(text)?.obj(token) ?: return null
-        return entry.str("scopes")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet() ?: emptySet()
+        val scopes = entry.str("scopes")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet() ?: emptySet()
+        return TokenInfo(scopes, entry.long("expires"))
     }
 
     /** `POST /api/board/seek` for correspondence: `{"id": ...}`. */

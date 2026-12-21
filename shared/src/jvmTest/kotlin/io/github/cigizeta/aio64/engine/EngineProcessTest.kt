@@ -5,6 +5,7 @@ import io.github.cigizeta.aio64.settings.EngineOptions
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -36,6 +37,44 @@ class EngineProcessTest {
             assertTrue(engine.name.startsWith("Stockfish 19"), "engine name: ${engine.name}")
             engine.analyze(START_FEN)
             assertTrue(reached.await(60, TimeUnit.SECONDS), "depth $depth with $lines lines not reached; last: $last")
+        } finally {
+            engine.close()
+        }
+    }
+
+    @Test
+    fun returningToAFinishedPositionSearchesNothing() {
+        if (!windows) return
+        val exe = assertNotNullFile(stockfish)
+        val depth = 20
+        val other = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"
+        val reached = CountDownLatch(1)
+        val otherStarted = CountDownLatch(1)
+        val startLines = AtomicInteger()
+        val otherLines = AtomicInteger()
+        val engine = EngineProcess.start(exe, EngineOptions(1, depth, threads = 1, hashMb = 16)) { fen, info ->
+            if (fen == START_FEN) {
+                startLines.incrementAndGet()
+                if (info.all { it.depth == depth }) reached.countDown()
+            } else {
+                otherLines.incrementAndGet()
+                otherStarted.countDown()
+            }
+        }
+        try {
+            engine.analyze(START_FEN)
+            assertTrue(reached.await(60, TimeUnit.SECONDS), "depth $depth not reached")
+            // The search ends (bestmove) just after its last line.
+            Thread.sleep(500)
+            val searched = startLines.get()
+            engine.analyze(other)
+            assertTrue(otherStarted.await(10, TimeUnit.SECONDS), "the other position was not searched")
+            engine.analyze(START_FEN)
+            Thread.sleep(500)
+            val otherSearched = otherLines.get()
+            Thread.sleep(500)
+            assertEquals(searched, startLines.get(), "the finished position was searched again")
+            assertEquals(otherSearched, otherLines.get(), "the other position's search went on")
         } finally {
             engine.close()
         }

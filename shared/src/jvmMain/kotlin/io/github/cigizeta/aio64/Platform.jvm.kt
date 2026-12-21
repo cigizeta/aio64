@@ -9,7 +9,11 @@ import androidx.compose.ui.Modifier
 
 actual val supportsDrag: Boolean = true
 
+actual val portraitLayouts: Boolean = false
+
 actual val cpuCores: Int = Runtime.getRuntime().availableProcessors()
+
+actual val maxHashMb: Int = 1024
 
 actual fun defaultEngineOptions(): io.github.cigizeta.aio64.settings.EngineOptions =
     io.github.cigizeta.aio64.settings.EngineOptions.desktopDefaults(cpuCores)
@@ -40,6 +44,12 @@ actual fun copyToClipboard(text: String) {
     java.awt.Toolkit.getDefaultToolkit().systemClipboard
         .setContents(java.awt.datatransfer.StringSelection(text), null)
 }
+
+actual val sharesText: Boolean = false
+
+actual fun aiApps(): List<ShareApp> = emptyList()
+
+actual fun shareText(text: String, app: ShareApp): Boolean = throw UnsupportedOperationException("the desktop copies")
 
 @Composable
 actual fun VerticalScrollbarFor(state: ScrollState, modifier: Modifier) {

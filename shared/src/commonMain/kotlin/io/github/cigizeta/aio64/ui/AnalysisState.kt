@@ -5,17 +5,16 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
-import io.github.cigizeta.aio64.explain.Explain
+import io.github.cigizeta.aio64.prompt.Prompt
 import io.github.cigizeta.aio64.games.GameRecord
 import io.github.cigizeta.aio64.games.GamesService
-import io.github.cigizeta.aio64.book.BookService
-import io.github.cigizeta.aio64.book.NoBook
+import io.github.cigizeta.aio64.book.GameBook
 import io.github.cigizeta.aio64.games.OpeningBook
 import io.github.cigizeta.aio64.games.key
 import io.github.cigizeta.aio64.games.title
 import io.github.cigizeta.aio64.games.isoDate
 import io.github.cigizeta.aio64.games.speedOf
+import io.github.cigizeta.aio64.settings.Account
 import io.github.cigizeta.aio64.settings.Site
 import io.github.cigizeta.aio64.chess.Color
 import io.github.cigizeta.aio64.chess.GameRef
@@ -28,15 +27,6 @@ import io.github.cigizeta.aio64.lichess.GameState
 import io.github.cigizeta.aio64.lichess.GameUpdate
 import io.github.cigizeta.aio64.lichess.OngoingGame
 import io.github.cigizeta.aio64.lichess.LiveSync
-import io.github.cigizeta.aio64.explain.ExplainException
-import io.github.cigizeta.aio64.explain.Explainer
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
-import kotlin.time.TimeMark
-import kotlin.time.TimeSource
 import io.github.cigizeta.aio64.engine.Analyzer
 import io.github.cigizeta.aio64.engine.EngineResult
 import io.github.cigizeta.aio64.engine.InfoLine
@@ -45,6 +35,7 @@ import io.github.cigizeta.aio64.chess.Move
 import io.github.cigizeta.aio64.chess.Node
 import io.github.cigizeta.aio64.chess.Trees
 import io.github.cigizeta.aio64.chess.Paste
+import io.github.cigizeta.aio64.wikibook.WikiReader
 
 /**
  * The analysis screen's state. The trees are plain mutable objects; every
@@ -70,9 +61,11 @@ class AnalysisState(val trees: Trees = Trees()) {
 
     /**
      * True while the board shows a Lichess correspondence game still being
-     * played. Then nothing that could help is allowed: no engine, no
-     * Explain, no Explorer, no copy or paste, no moves but your own on your
-     * turn at the game's last position. Every such feature checks this.
+     * played. Then no chip may help: no engine, no question to an AI; no
+     * copy or paste, no moves but your own on your turn at the game's last
+     * position. Books (the Explorer, the Wikibook) and your own notes stay
+     * on, as they always were fair in correspondence. Every such feature
+     * checks this.
      */
     val isLive: Boolean get() {
         revision
@@ -81,6 +74,106 @@ class AnalysisState(val trees: Trees = Trees()) {
 
     /** True while the Settings dialog is open. */
     var settingsOpen by mutableStateOf(false)
+
+    /**
+     * Portrait: the Ongoing games screen is shown, in place of the board. It
+     * is a fixed entry of the boards list, outside the boards; the live
+     * tree is the other, the playing board (its own play screen).
+     */
+    var ongoingShown by mutableStateOf(false)
+        private set
+
+    /** Portrait: the Finished games screen is shown, in place of the board:
+     * another fixed entry, above Ongoing games. */
+    var finishedShown by mutableStateOf(false)
+        private set
+
+    /** The Finished games page shown, from 0: kept while other screens are
+     * shown, and in the session. */
+    var finishedPage by mutableStateOf(0)
+
+    /** The first game of the Finished games page last read ("site/id"),
+     * and [gamesRevision] then: after a sync, the page is the one this
+     * game is on now (newer games push it down), so the same games stay in
+     * view (developer). */
+    var finishedAnchor: String? = null
+    var finishedReadAt: Int = -1
+
+    /** The followed account Finished games shows, or null for all of them;
+     * kept in the session. */
+    var finishedAccount by mutableStateOf<Account?>(null)
+        private set
+
+    /** Filters Finished games by [account] (null: all), from page 1. */
+    fun filterFinished(account: Account?) {
+        if (account == finishedAccount) return
+        finishedAccount = account
+        finishedPage = 0
+        finishedAnchor = null
+    }
+
+    fun showFinished() {
+        cancelMove()
+        playCardOpen = false
+        asking = null
+        ongoingShown = false
+        finishedShown = true
+        changed()
+    }
+
+    /** Portrait's play screen: ☰'s card (Offer draw, Resign, Flip board) is
+     * open over the moves. Back closes it first. */
+    var playCardOpen by mutableStateOf(false)
+        private set
+
+    fun openPlayCard() {
+        playCardOpen = true
+    }
+
+    /** Closes the card, and drops a question it was asking. */
+    fun closePlayCard() {
+        playCardOpen = false
+        asking = null
+        changed()
+    }
+
+    fun showOngoing() {
+        cancelMove()
+        playCardOpen = false
+        asking = null
+        finishedShown = false
+        ongoingShown = true
+        changed()
+    }
+
+    /**
+     * Portrait's Back: from the play screen to the Ongoing games list, from
+     * the list to an analysis board. False when there is nowhere to go back
+     * to (the system then does what it does).
+     */
+    fun portraitBack(): Boolean {
+        when {
+            isLive && pendingMove != null -> cancelMove()
+            playCardOpen -> closePlayCard()
+            ongoingShown || finishedShown -> leaveOngoing()
+            isLive -> showOngoing()
+            else -> return false
+        }
+        return true
+    }
+
+    /** Leaves a list (Ongoing or Finished games) for an analysis board: the
+     * board shown, unless it is the playing board, then the first analysis
+     * board (a new one if none). */
+    private fun leaveOngoing() {
+        ongoingShown = false
+        finishedShown = false
+        if (tree.isLive) {
+            val analysis = trees.list.indexOfFirst { !it.isLive }
+            if (analysis >= 0) trees.select(analysis) else trees.open(GameTree())
+        }
+        changed()
+    }
 
     /** The local game databases; set by the app at startup. */
     var games: GamesService? = null
@@ -91,37 +184,44 @@ class AnalysisState(val trees: Trees = Trees()) {
     /** The Lichess token's account, or null without a token; set by the app. */
     var lichessOwner: () -> String? = { null }
 
-    /** The seek and challenge dialog's last choices, for its next opening. */
+    /** The seek dialog's last choices, for its next opening. */
     var lastRequest: GameRequest = GameRequest(days = 3, rated = true, color = "random")
 
-    /** Reads players' public profiles; set by the app. */
-    var profiles: io.github.cigizeta.aio64.players.Profiles? = null
+    /** Reads the Explorer's book of games, null when this build has none; set
+     * by the app at startup. Slow the first time: not on the UI's thread. */
+    var book: () -> GameBook? = { null }
 
-    /** The player whose profile popup is open (site and username); null
-     * when none is. */
-    var profileShown by mutableStateOf<Pair<io.github.cigizeta.aio64.settings.Site, String>?>(null)
+    /** Wikibooks' opening book, for its tab; set by the app at startup, null
+     * where there is no such tab. */
+    var wikibook: WikiReader? = null
 
-    /** A player's name was clicked: opens the profile popup. */
-    fun showProfile(site: io.github.cigizeta.aio64.settings.Site, username: String) {
-        profileShown = site to username
+    /** The user's notes on positions; set by the app at startup, null where
+     * there is no Notes tab. */
+    var notes: NotesState? = null
+
+    /** Whether the board's position (or [at]'s) has a note to show. In a
+     * live game too: your own notes are fair in correspondence (developer,
+     * 2026-12-21). */
+    fun hasNote(at: Node = tree.current): Boolean {
+        val notes = notes ?: return false
+        return notes.has(at.position)
     }
-
-    /** The Lichess username a challenge is being prepared for (the
-     * request dialog is open); null when none. */
-    var challengeTo by mutableStateOf<String?>(null)
-
-    /** The engine book (the Explorer's Book source); set by the app at
-     * startup, [NoBook] when this build has none. */
-    var book: BookService = NoBook
 
     /** Opening names by position; set by the app at startup. */
     var openings: OpeningBook? = null
 
-    /** The opening of the board's position: its own name, or else the
-     * nearest named position before it in the tree. */
-    fun openingName(): Pair<String, String>? {
+    /** What the Explorer shows, kept up to date by [ExplorerReader] whether
+     * its tab is open or not; null only just after the app's start. */
+    internal var explorer by mutableStateOf<ExplorerView?>(null)
+
+    /** Whether [openings] has been used once: its first use is slow. */
+    internal var openingsRead = false
+
+    /** The opening of the position at [at], the board's by default: its own
+     * name, or else the nearest named position before it in the tree. */
+    fun openingName(at: Node = tree.current): Pair<String, String>? {
         val book = openings ?: return null
-        var node: Node? = tree.current
+        var node: Node? = at
         while (node != null) {
             book.name(node.position.zobrist)?.let { return it }
             node = node.parent
@@ -146,7 +246,7 @@ class AnalysisState(val trees: Trees = Trees()) {
     /** How many lines the engine panel shows (the engine's MultiPV). */
     var engineLines by mutableStateOf(3)
 
-    /** The deepest result seen per FEN; written from the engine's thread. */
+    /** The latest search's result per FEN; written from the engine's thread. */
     private val results = mutableStateMapOf<String, EngineResult>()
 
     /** The engine's lines for [fen]; none in a live game, even ones known
@@ -177,168 +277,65 @@ class AnalysisState(val trees: Trees = Trees()) {
         engine = null
     }
 
-    /** The engine's callback: keeps the deeper of the known and new result. */
+    /** The engine's callback. The running search replaces an earlier one's
+     * result even while less deep: returning to a position starts its search
+     * again, and the depth shown is the one the engine is really at. */
     fun onEngineLines(fen: String, lines: List<InfoLine>) {
         val depth = lines.firstOrNull { it.multipv == 1 }?.depth ?: return
-        val known = results[fen]
-        if (known == null || depth >= known.depth) results[fen] = EngineResult(depth, lines)
+        results[fen] = EngineResult(depth, lines)
     }
 
-    // --- Explain ---
+    // --- Ask AI ---
 
-    /** The configured endpoint, or null when Settings has none. */
-    var explainer: Explainer? = null
+    /** What is typed in the tab, until it is sent. */
+    var question by mutableStateOf("")
 
-    /** The answers asked so far, one per move of a tree (by node identity,
-     * not by position), in memory only. Closing a tree drops its answers. */
-    private val answers = mutableStateMapOf<Node, ExplainAnswer>()
+    /** The AI app chosen last, by the system's name for it; set by the app
+     * at startup, from the settings. */
+    var aiApp by mutableStateOf<String?>(null)
 
-    /** The answer for the board's move, or null if it was never asked. */
-    fun answerHere(): ExplainAnswer? {
-        revision
-        return answers[tree.current]
+    /** Saves the app just chosen; set by the app at startup. */
+    var onAiAppChosen: (id: String) -> Unit = {}
+
+    /** True while a question is being typed: the keys are the field's. */
+    var typing by mutableStateOf(false)
+
+    fun chooseAiApp(id: String) {
+        aiApp = id
+        onAiAppChosen(id)
     }
 
-    /** The one request running (waiting for depth, or streaming), or null:
-     * only one at a time, so a local model or a ChatGPT plan is never
-     * loaded with parallel requests. */
-    var running by mutableStateOf<ExplainAnswer?>(null)
-        private set
-
-    /** True when the board shows the move whose request is running. */
-    fun runningHere(): Boolean {
-        revision
-        val r = running ?: return false
-        return answers[tree.current] === r
+    /** Why the question cannot be sent now, for the user; null when it can.
+     * The engine is not waited for when the game is over. */
+    fun askRefusal(): String? {
+        if (isLive) return "Not during a live game."
+        val position = tree.current.position
+        val depth = results[position.fen]?.depth ?: 0
+        return when {
+            position.legalMoves.isEmpty() || depth >= Prompt.MIN_DEPTH -> null
+            engine == null -> engineStatus ?: NO_ENGINE
+            enginePaused -> "The engine is paused: resume it, and wait for depth ${Prompt.MIN_DEPTH}."
+            else -> "Wait for the engine to reach depth ${Prompt.MIN_DEPTH}."
+        }
     }
 
-    /** Whether the board's move may be asked (again): never while a request
-     * runs; always without a complete answer (none, stopped, failed);
-     * with one, only once the engine is deeper than when it was asked. */
-    fun canExplainHere(): Boolean {
-        if (isLive || running != null) return false
-        val answer = answerHere() ?: return true
-        if (!answer.complete) return true
-        val asked = answer.depth ?: return false
-        val now = results[tree.current.position.fen]?.depth ?: return false
-        return now > asked
-    }
+    /** Ask is refused only until the running engine reaches the depth: the
+     * question can wait and go by itself. */
+    fun askWaitsForDepth(): Boolean =
+        !isLive && engine != null && !enginePaused && askRefusal() != null &&
+            tree.current.position.legalMoves.isNotEmpty()
 
-    private var explainJob: Job? = null
-
-    /**
-     * Explains the board's move: waits until the engine reaches
-     * [Explain.MIN_DEPTH] there (or uses a deeper known result), then streams
-     * the answer into that move's [ExplainAnswer], wherever the board goes
-     * meanwhile. Moving away before that depth drops the request: the engine
-     * stops analysing a position the board has left.
-     */
-    fun explain(scope: CoroutineScope) {
-        if (!canExplainHere()) return
+    /** The question about the board's position, with the facts; null when it
+     * cannot be sent. */
+    fun questionHere(): String? {
+        if (askRefusal() != null) return null
         val node = tree.current
-        val position = node.position
-        val fen = position.fen
-        val gameOver = position.legalMoves.isEmpty()
-        val label = trees.label(trees.currentIndex)
-        // The title is the message's first line, which needs no engine result.
-        val title = Explain.message(label, node, "", null).lineSequence().first()
-            .removePrefix("Explain this position (").removeSuffix(").")
-        val answer = ExplainAnswer(title)
-        answers[node] = answer
-        val ex = explainer ?: run {
-            answer.status = "No AI endpoint: set it in Settings (⚙)."
-            return
-        }
-        if (!gameOver && engine == null) {
-            answer.status = engineStatus ?: NO_ENGINE
-            return
-        }
-        // Paused, the depth Explain waits for would never come (unless known).
-        val known = results[fen]?.takeIf { it.depth >= Explain.MIN_DEPTH }
-        if (!gameOver && enginePaused && known == null) {
-            answer.status = "The engine is paused: resume it (the depth square) to explain."
-            return
-        }
-
-        running = answer
-        explainJob = scope.launch {
-            try {
-                var result: EngineResult? = null
-                if (!gameOver) {
-                    answer.status = "Waiting for depth ${Explain.MIN_DEPTH}..."
-                    val (reached, _) = snapshotFlow {
-                        revision
-                        results[fen]?.takeIf { it.depth >= Explain.MIN_DEPTH } to (tree.current !== node)
-                    }.first { (reached, moved) -> reached != null || moved }
-                    if (reached == null) {
-                        answer.status = "Not sent: the board moved before depth ${Explain.MIN_DEPTH}."
-                        return@launch
-                    }
-                    result = reached
-                }
-                answer.depth = result?.depth
-                val message = Explain.message(label, node, engine?.name ?: "Engine", result)
-                answer.status = "Asking ${ex.model}..."
-                var raw = ""
-                var reasoning = ""
-                var thinkingStart: TimeMark? = null
-                fun thinking() {
-                    if (thinkingStart == null) thinkingStart = TimeSource.Monotonic.markNow()
-                }
-                fun answering() {
-                    val start = thinkingStart
-                    if (start != null && answer.thinkingSeconds == null) {
-                        answer.thinkingSeconds = start.elapsedNow().inWholeSeconds.toInt().coerceAtLeast(1)
-                    }
-                }
-                val finish = ex.stream(
-                    Explain.SYSTEM_PROMPT,
-                    message,
-                    onReasoning = { delta ->
-                        thinking()
-                        reasoning += delta
-                        answer.thinking = reasoning
-                        answer.status = null
-                    },
-                    onDelta = { delta ->
-                        raw += delta
-                        // Some models think inline, in a leading <think> block.
-                        val (inline, text) = Explain.splitThink(raw)
-                        if (inline.isNotEmpty()) {
-                            thinking()
-                            answer.thinking = inline
-                        }
-                        answer.text = text
-                        if (text.isNotEmpty()) answering()
-                        if (inline.isNotEmpty() || text.isNotEmpty()) answer.status = null
-                    },
-                )
-                answer.status = when {
-                    finish == "length" -> "Truncated: the model reached its length limit."
-                    answer.text.isBlank() -> "The model returned no text."
-                    else -> null
-                }
-                answer.complete = answer.status == null
-            } catch (e: ExplainException) {
-                answer.status = e.message
-            } catch (e: CancellationException) {
-                answer.status = "Stopped."
-                throw e
-            } finally {
-                running = null
-            }
-        }
+        return Prompt.about(question, node, engine?.name ?: "Stockfish", results[node.position.fen])
     }
 
-    /** Stops the one running request, whatever move the board shows. */
-    fun stopExplain() {
-        explainJob?.cancel()
-    }
-
-    /** Drops the answers of [closed]'s moves. */
-    private fun dropAnswers(closed: GameTree) {
-        answers.keys.filter { rootOf(it) === closed.root }.forEach { answers.remove(it) }
-    }
+    /** How many times the app came to the screen. */
+    var timesShown by mutableIntStateOf(0)
+        private set
 
     /** The engine is paused by the user (the depth square): it searches
      * nothing until resumed. Not kept across restarts. Known results stay. */
@@ -351,10 +348,35 @@ class AnalysisState(val trees: Trees = Trees()) {
         analyzeCurrent()
     }
 
+    /** True while the app is out of sight (Android: in the background): no
+     * search, for the battery. Apart from [enginePaused], the user's own
+     * pause, which outlasts it. */
+    private var inBackground = false
+
+    /** The app left the screen ([hidden]) or came back: stops or resumes
+     * the search on the board's position. */
+    fun appHidden(hidden: Boolean) {
+        inBackground = hidden
+        // Android may kill a hidden app: the note being written is saved.
+        if (hidden) notes?.endEditing()
+        // Frozen, the search continues from where it was on return: UCI's
+        // `stop` would make it start again from depth 1.
+        if (hidden && engine?.freeze() == true) return
+        if (!hidden) {
+            timesShown++
+            engine?.thaw()
+        }
+        analyzeCurrent()
+    }
+
     private fun analyzeCurrent() {
         val engine = engine ?: return
         val position = tree.current.position
-        if (tree.isLive || enginePaused || position.legalMoves.isEmpty()) engine.stop() else engine.analyze(position.fen)
+        if (tree.isLive || enginePaused || inBackground || position.legalMoves.isEmpty()) {
+            engine.stop()
+        } else {
+            engine.analyze(position.fen)
+        }
     }
 
     /** Whether the board's move may be deleted: not the start, and in a
@@ -410,6 +432,7 @@ class AnalysisState(val trees: Trees = Trees()) {
     fun canPlay(): Boolean {
         revision
         val live = tree.live ?: return false
+        if (live.gameId in endedLive) return false
         if (syncs[live.gameId] != LiveSync.Live) return false
         val state = liveStates[live.gameId] ?: return false
         if (state.isOver) return false
@@ -747,15 +770,26 @@ class AnalysisState(val trees: Trees = Trees()) {
     }
 
     /** Deletes the board's move and every move after it; the board goes to
-     * the move before. Their Explain answers go too, and a request running
-     * on one of them is stopped. */
+     * the move before. */
     fun deleteFromHere() {
         if (!canDeleteHere()) return
-        val gone = tree.current
-        fun isGone(n: Node) = generateSequence(n) { it.parent }.any { it === gone }
-        running?.let { r -> if (answers.entries.any { it.value === r && isGone(it.key) }) stopExplain() }
-        answers.keys.filter(::isGone).forEach { answers.remove(it) }
-        tree.delete(gone)
+        tree.delete(tree.current)
+        changed()
+    }
+
+    /** Whether the variation through the board's move can be raised: never
+     * in a live game (no editing), never over a played game's own moves. */
+    fun canRaiseHere(): Boolean {
+        revision
+        if (tree.live != null) return false
+        return tree.canRaise(tree.current)
+    }
+
+    /** Raises the variation through the board's move one place; the board
+     * stays on its move. */
+    fun raiseHere() {
+        if (!canRaiseHere()) return
+        tree.raise(tree.current)
         changed()
     }
 
@@ -857,29 +891,30 @@ class AnalysisState(val trees: Trees = Trees()) {
     fun selectTree(index: Int) {
         cancelMove()
         asking = null
+        playCardOpen = false
+        ongoingShown = false
+        finishedShown = false
         trees.select(index)
         changed()
     }
-    /** Closes the current tree, dropping its answers; a request running
-     * for one of its moves is stopped (no one could ever see it). */
+    /** Closes the current tree. */
     fun closeTree() {
         if (!trees.canClose) return
         cancelMove()
         asking = null
-        val closed = tree
-        val runningClosed = running?.let { r -> answers.any { (node, a) -> a === r && rootOf(node) === closed.root } } == true
-        if (runningClosed) stopExplain()
         trees.close(trees.currentIndex)
-        dropAnswers(closed)
         changed()
     }
-
-    private fun rootOf(node: Node): Node = generateSequence(node) { it.parent }.last()
 
     fun open(newTree: GameTree) {
         cancelMove()
         asking = null
-        if (trees.open(newTree) == Trees.OpenResult.Full) notice = Trees.FULL_MESSAGE
+        if (trees.open(newTree) == Trees.OpenResult.Full) {
+            notice = Trees.FULL_MESSAGE
+        } else {
+            ongoingShown = false
+            finishedShown = false
+        }
         changed()
     }
 
@@ -961,8 +996,45 @@ class AnalysisState(val trees: Trees = Trees()) {
     }
 
     /**
+     * The phone keeps an ended game on the playing board, ended, never in
+     * analysis there ([liveEnded]); Analyse ([analyseEnded]) copies it to an
+     * analysis board. The desktop keeps the earlier way: the tree becomes a
+     * played game in place. Set by the app.
+     */
+    var keepEndedOnPlayingBoard = false
+
+    /** Games that ended on the playing board (Lichess ID to the finished
+     * game), with [keepEndedOnPlayingBoard]. */
+    private val endedLive = mutableStateMapOf<String, GameRecord>()
+
+    /** True when the board's live game is over (ended on the playing board,
+     * or reported over by its stream). */
+    fun liveIsOver(): Boolean {
+        revision
+        val live = tree.live ?: return false
+        return live.gameId in endedLive || liveStates[live.gameId]?.isOver == true
+    }
+
+    /**
+     * Opens the playing board's ended game on an analysis board, as any
+     * finished game (at most [Trees.MAX], the usual message when full). Read
+     * from the games database when it ended in an earlier run.
+     */
+    suspend fun analyseEnded() {
+        val live = tree.live ?: return
+        val record = endedLive[live.gameId]
+            ?: lichessOwner()?.let { owner -> games?.game(Account(Site.Lichess, owner), live.gameId) }
+        if (record == null) {
+            notice = "The finished game is not in the games database yet: try again in a moment."
+            return
+        }
+        openGame(GameTree.fromUci(record.initialFen, record.moves, playedHeaders(record), GameRef(record.site.key, record.siteId)), null)
+    }
+
+    /**
      * A live game has ended: its open tree, if any, becomes an ordinary
-     * played game, with the final moves and headers, and analysis enabled.
+     * played game, with the final moves and headers, and analysis enabled;
+     * with [keepEndedOnPlayingBoard], it stays on the playing board, ended.
      */
     fun liveEnded(record: GameRecord) {
         val index = trees.liveIndex(record.siteId)
@@ -973,6 +1045,10 @@ class AnalysisState(val trees: Trees = Trees()) {
         if (sendingAction?.gameId == record.siteId) sendingAction = null
         // Only the real moves go on: it becomes an ordinary tree.
         clearTries(trees.list[index], record.siteId)
+        if (keepEndedOnPlayingBoard) {
+            endPlayingBoard(index, record)
+            return
+        }
         realPly.remove(record.siteId)
         val tree = trees.list[index]
         val sameStart = tree.root.position.fen == (Position.fromFen(record.initialFen ?: START_FEN)?.fen)
@@ -990,6 +1066,29 @@ class AnalysisState(val trees: Trees = Trees()) {
             // Now a finished game: it moves among the finished games.
             trees.regroup()
         }
+        changed()
+    }
+
+    /**
+     * [liveEnded] on the phone: the tree keeps its place as the playing
+     * board (still live, so still blue and uncounted), with the final moves
+     * and headers, the result included; nothing can be played on it.
+     */
+    private fun endPlayingBoard(index: Int, record: GameRecord) {
+        endedLive[record.siteId] = record
+        val tree = trees.list[index]
+        val sameStart = tree.root.position.fen == (Position.fromFen(record.initialFen ?: START_FEN)?.fen)
+        if (sameStart && tree.extendMainLine(record.moves)) {
+            tree.headers = playedHeaders(record)
+        } else {
+            val rebuilt = GameTree.fromUci(record.initialFen, record.moves, playedHeaders(record), GameRef(record.site.key, record.siteId))
+                ?: return changed()
+            rebuilt.live = tree.live
+            rebuilt.flipped = tree.flipped
+            rebuilt.last()
+            trees.replace(index, rebuilt)
+        }
+        realPly[record.siteId] = record.moves.size
         changed()
     }
 
@@ -1027,6 +1126,11 @@ class AnalysisState(val trees: Trees = Trees()) {
             is Trees.OpenResult.Opened -> moveTo(newTree, ply)
             is Trees.OpenResult.AlreadyOpen -> if (ply != null) moveTo(trees.list[result.index], ply)
             Trees.OpenResult.Full -> notice = Trees.FULL_MESSAGE
+        }
+        // Opened from a list (Finished games): the board is shown.
+        if (trees.current === newTree || trees.current.ref == newTree.ref) {
+            ongoingShown = false
+            finishedShown = false
         }
         changed()
     }

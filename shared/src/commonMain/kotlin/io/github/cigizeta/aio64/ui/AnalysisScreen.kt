@@ -1,16 +1,16 @@
 package io.github.cigizeta.aio64.ui
 
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import io.github.cigizeta.aio64.VerticalScrollbarFor
-import com.mikepenz.markdown.m3.Markdown
-import com.mikepenz.markdown.m3.markdownTypography
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,10 +28,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.ui.text.TextStyle
@@ -50,18 +49,19 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import kotlinx.coroutines.CoroutineScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import io.github.cigizeta.aio64.copyToClipboard
 import androidx.compose.ui.graphics.StrokeCap
@@ -77,6 +77,9 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -84,6 +87,7 @@ import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
+import androidx.compose.ui.window.DialogProperties
 import io.github.cigizeta.aio64.appVersion
 import io.github.cigizeta.aio64.chess.Color
 import io.github.cigizeta.aio64.chess.Status
@@ -104,6 +108,11 @@ private val ROW_HEIGHT = 36.dp
 /** One engine line's height: three lines fit the panel's former 64 dp. */
 private val ENGINE_LINE = 21.dp
 private val GAP = 6.dp
+
+/** The evaluation bar's width, its gap to the board, and the two together. */
+private val BAR_WIDTH = 12.dp
+private val BAR_GAP = 6.dp
+private val BAR_SPACE = BAR_WIDTH + BAR_GAP
 
 /** The engine panel's height for [lines] lines (at least one, for messages). */
 // At least two lines: room for the one row of a live game's buttons, and the
@@ -129,19 +138,18 @@ private val RIGHT_MIN = 320.dp
 private val COMPACT = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
 /** Room on the right for a scroll bar. */
 private val SCROLLBAR_GAP = 12.dp
-/** Pixels from the bottom that still count as "at the bottom". */
-private const val FOLLOW_SLACK = 40
 
 /**
  * The analysis screen. Left: tree row, board (as tall as fits), engine
- * lines, controls. Right: the tabs on top and Explain below, split by a
- * draggable divider.
+ * lines, controls. Right: the tabs.
  */
 @Composable
 fun AnalysisScreen(state: AnalysisState, modifier: Modifier = Modifier) {
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
-    val explainScope = rememberCoroutineScope()
+    // The arrow keys belong to the board, but for while a prompt is typed;
+    // a move on the board takes them back.
+    LaunchedEffect(state.typing) { if (!state.typing) focus.requestFocus() }
+    LaunchedEffect(state.revision) { focus.requestFocus() }
 
     BoxWithConstraints(
         modifier
@@ -149,7 +157,7 @@ fun AnalysisScreen(state: AnalysisState, modifier: Modifier = Modifier) {
             .focusRequester(focus)
             .focusable()
             .onPreviewKeyEvent { event ->
-                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                if (event.type != KeyEventType.KeyDown || state.typing) return@onPreviewKeyEvent false
                 when (event.key) {
                     Key.DirectionLeft -> state.back()
                     Key.DirectionRight -> state.forward()
@@ -160,17 +168,22 @@ fun AnalysisScreen(state: AnalysisState, modifier: Modifier = Modifier) {
                 true
             },
     ) {
-        val boardSize = minOf(maxHeight - leftReserved(state.engineLines), maxWidth - RIGHT_MIN - PADDING * 2)
+        val boardSize = minOf(maxHeight - leftReserved(state.engineLines), maxWidth - RIGHT_MIN - PADDING * 2 - BAR_SPACE)
             .coerceAtLeast(200.dp)
         Row(Modifier.fillMaxSize()) {
-            BoardColumn(state, boardSize, Modifier.width(boardSize + PADDING * 2).fillMaxHeight())
+            BoardColumn(state, boardSize, Modifier.width(boardSize + PADDING * 2 + BAR_SPACE).fillMaxHeight())
             VerticalDivider()
-            RightSide(state, explainScope, Modifier.weight(1f).fillMaxHeight())
+            RightSide(state, Modifier.weight(1f).fillMaxHeight())
         }
     }
 
+    ScreenDialogs(state)
+}
+
+/** The dialogs shown over either screen: promotion, a notice. */
+@Composable
+internal fun ScreenDialogs(state: AnalysisState) {
     if (state.promotionChoices.isNotEmpty()) PromotionDialog(state)
-    ProfileHost(state)
     state.notice?.let { message ->
         AlertDialog(
             onDismissRequest = { state.notice = null },
@@ -192,7 +205,15 @@ private fun BoardColumn(state: AnalysisState, boardSize: Dp, modifier: Modifier)
         // board by a small gap, as in Lichess's mobile app. Top: the side
         // playing down the board.
         Column(verticalArrangement = Arrangement.spacedBy(STRIP_GAP)) {
-        PlayerStrip(state, white = tree.flipped, Modifier.width(boardSize).height(STRIP))
+        PlayerStrip(state, white = tree.flipped, Modifier.padding(start = BAR_SPACE).width(boardSize).height(STRIP))
+        Row {
+        // A live game gets no engine help, so no bar; its room stays empty,
+        // so the board keeps the same size and place.
+        if (state.isLive) Spacer(Modifier.width(BAR_SPACE))
+        else {
+            EvalBar(state, Modifier.width(BAR_WIDTH).height(boardSize))
+            Spacer(Modifier.width(BAR_GAP))
+        }
         Board(
             position = node.position,
             flipped = tree.flipped,
@@ -206,7 +227,8 @@ private fun BoardColumn(state: AnalysisState, boardSize: Dp, modifier: Modifier)
             // Blue only where moves are real: a live game in play mode.
             colors = if (state.inPlayMode) BoardColors.Play else BoardColors.Analysis,
         )
-        PlayerStrip(state, white = !tree.flipped, Modifier.width(boardSize).height(STRIP))
+        }
+        PlayerStrip(state, white = !tree.flipped, Modifier.padding(start = BAR_SPACE).width(boardSize).height(STRIP))
         }
         // A little more room after the bottom strip, so it is not crowded
         // by the line below.
@@ -216,10 +238,39 @@ private fun BoardColumn(state: AnalysisState, boardSize: Dp, modifier: Modifier)
     }
 }
 
-/** The engine's lines (1 to 5, from Settings): White-side score and the
- * line in SAN. Game over or no engine: a one-line message instead. */
+/**
+ * The evaluation bar left of the board: White's expected score from the
+ * engine's first line (Elo's formula, see [Uci.whiteExpected]) as the light
+ * grey share, from the bottom, or from the top when the board is flipped.
+ * No numbers. Without a result for this position it keeps its last value,
+ * so it does not jump to the middle on every move; faded while paused.
+ * Portrait uses it too, beside its board, never faded ([dimWhenPaused]
+ * false: its chip's pause bars say it, developer).
+ */
 @Composable
-private fun EngineLines(state: AnalysisState, modifier: Modifier) {
+internal fun EvalBar(state: AnalysisState, modifier: Modifier, dimWhenPaused: Boolean = true) {
+    state.revision
+    val position = state.tree.current.position
+    val best = state.resultFor(position.fen)?.lines?.minByOrNull { it.multipv }
+    val target = best?.let { Uci.whiteExpected(it, position.sideToMove).toFloat() }
+    val lastKnown = remember { mutableStateOf(0.5f) }
+    if (target != null) SideEffect { lastKnown.value = target }
+    val shown by animateFloatAsState(target ?: lastKnown.value, tween(300))
+    val flipped = state.tree.flipped
+    val white = androidx.compose.ui.graphics.Color(0xFFDDDDDD)
+    val black = androidx.compose.ui.graphics.Color.Black
+    Canvas(modifier.alpha(if (dimWhenPaused && state.enginePaused) 0.38f else 1f).clip(RoundedCornerShape(3.dp))) {
+        drawRect(black)
+        val h = size.height * shown
+        drawRect(white, Offset(0f, if (flipped) 0f else size.height - h), Size(size.width, h))
+    }
+}
+
+/** The engine's lines (1 to 5, from Settings): White-side score and the
+ * line in SAN. Game over or no engine: a one-line message instead.
+ * [full] (portrait's Engine tab): two rows per line instead of one. */
+@Composable
+internal fun EngineLines(state: AnalysisState, modifier: Modifier, full: Boolean = false) {
     state.revision
     val position = state.tree.current.position
     val small = MaterialTheme.typography.bodySmall
@@ -263,25 +314,61 @@ private fun EngineLines(state: AnalysisState, modifier: Modifier) {
         val result = state.resultFor(position.fen)
         val paused = state.enginePaused
         if (result == null) {
-            Text(if (paused) "Engine paused: click the depth square to resume." else "Analyzing...", style = small, color = muted)
+            // Portrait's pause is the Engine tab's chip, not a depth square.
+            val resume = if (full) "tap the chip to resume" else "click the depth square to resume"
+            Text(if (paused) "Engine paused: $resume." else "Analyzing...", style = small, color = muted)
             return@Column
         }
-        // Paused: the known lines stay, greyed out.
-        CompositionLocalProvider(LocalContentColor provides if (paused) muted else LocalContentColor.current) {
+        // Paused: the known lines stay, greyed out; not in portrait
+        // ([full]), where the Engine tab's chip shows the pause (developer).
+        val dim = paused && !full
+        CompositionLocalProvider(LocalContentColor provides if (dim) muted else LocalContentColor.current) {
+        // Every badge has the same width, measured from the font: the widest
+        // score text plus the horizontal padding, so it follows font scaling.
+        val badgeStyle = small.copy(fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
+        val measurer = rememberTextMeasurer()
+        val density = LocalDensity.current
+        val badgeWidth = remember(badgeStyle, density) {
+            with(density) { measurer.measure("-00.00", badgeStyle).size.width.toDp() } + 8.dp
+        }
         result.lines.sortedBy { it.multipv }.take(state.engineLines).forEach { line ->
-            Row {
+            // Portrait: a tap anywhere on a line plays its first move. Not the
+            // move touched: they are too small for a finger.
+            val first = if (full) line.pv.firstOrNull()?.let(position::moveFromUci) else null
+            // Vertical padding keeps the badges of adjacent lines apart.
+            Row(
+                (if (first != null) Modifier.fillMaxWidth().clickable { state.play(first) } else Modifier)
+                    .padding(vertical = if (full) 4.dp else 2.dp),
+                verticalAlignment = if (full) Alignment.Top else Alignment.CenterVertically,
+            ) {
+                // Inverted colors: a light grey badge when White is at least
+                // equal (grey, not white, so it shows on a light theme), a
+                // black one otherwise; faded as a whole while paused.
+                val whiteAhead = Uci.whiteAhead(line, position.sideToMove)
+                val badgeBg = if (whiteAhead) androidx.compose.ui.graphics.Color(0xFFDDDDDD) else androidx.compose.ui.graphics.Color.Black
+                val badgeFg = if (whiteAhead) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color.White
+                val badgeShape = RoundedCornerShape(3.dp)
                 Text(
                     Uci.whiteScore(line, position.sideToMove),
-                    Modifier.width(56.dp),
-                    style = small,
-                    fontWeight = FontWeight.SemiBold,
-                    fontFamily = FontFamily.Monospace,
+                    Modifier
+                        .width(badgeWidth)
+                        .alpha(if (dim) 0.38f else 1f)
+                        .background(badgeBg, badgeShape)
+                        .padding(horizontal = 4.dp),
+                    color = badgeFg,
+                    textAlign = TextAlign.End,
+                    maxLines = 1,
+                    style = badgeStyle,
                 )
+                Spacer(Modifier.width(6.dp))
                 Text(
-                    Uci.pvSan(position, line.pv, maxPlies = 12),
+                    Uci.pvSan(position, line.pv, maxPlies = if (full) 30 else 12),
                     Modifier.weight(1f),
                     style = small,
-                    maxLines = 1,
+                    // Portrait: always two rows, even for a short line, so the
+                    // scores stay in place while the engine thinks.
+                    minLines = if (full) 2 else 1,
+                    maxLines = if (full) 2 else 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -302,7 +389,7 @@ internal fun countdown(millis: Long): String {
  * try, and Try now.
  */
 @Composable
-private fun ConnectionLine(state: AnalysisState, small: TextStyle, muted: androidx.compose.ui.graphics.Color) {
+internal fun ConnectionLine(state: AnalysisState, small: TextStyle, muted: androidx.compose.ui.graphics.Color) {
     val sync = state.liveSync() ?: return
     if (sync == LiveSync.Live || state.liveState()?.isOver == true) return
     val service = state.correspondence
@@ -402,8 +489,20 @@ private fun LivePlay(state: AnalysisState, small: TextStyle, muted: androidx.com
     }
 }
 
+/** The analysis selector, +, × and the app menu. [selectorOnly] (portrait):
+ * the selector alone, the rest being in the ☰ menu; there [onOpenList]
+ * opens the portrait's boards dialog instead of the dropdown, [title]
+ * replaces the board's name (the Ongoing games screen). */
 @Composable
-private fun TreeRow(state: AnalysisState, modifier: Modifier) {
+internal fun TreeRow(
+    state: AnalysisState,
+    modifier: Modifier,
+    selectorOnly: Boolean = false,
+    onOpenList: (() -> Unit)? = null,
+    title: String? = null,
+    badge: Int = 0,
+    icon: (@Composable () -> Unit)? = null,
+) {
     // The trees are plain objects: reading revision is what redraws this
     // row when they change (label, count, close enabled).
     state.revision
@@ -411,19 +510,44 @@ private fun TreeRow(state: AnalysisState, modifier: Modifier) {
     var expanded by remember { mutableStateOf(false) }
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) {
-            TextButton(onClick = { expanded = true }, contentPadding = COMPACT) {
+            // Portrait: the whole strip is the button, the triangle at its
+            // right end.
+            TextButton(
+                onClick = { if (onOpenList != null) onOpenList() else expanded = true },
+                modifier = if (selectorOnly) Modifier.fillMaxWidth() else Modifier,
+                contentPadding = COMPACT,
+            ) {
                 // No tree count here (developer: it was ambiguous next to a
                 // live game); reaching the limit is said when it happens.
                 // A long name ends in "…" (cut at a word, it left a dangling
                 // comma); the ▾ stays visible.
-                Text(
-                    trees.label(trees.currentIndex),
-                    Modifier.weight(1f, fill = false),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    softWrap = false,
-                )
-                Text("  ▾", maxLines = 1)
+                // The badge (Ongoing's games on your turn) right after the
+                // title, the triangle still at the end.
+                Row(Modifier.weight(1f, fill = selectorOnly), verticalAlignment = Alignment.CenterVertically) {
+                    // Portrait's fixed entries: the postcard, the two pawns.
+                    if (icon != null) {
+                        icon()
+                        Spacer(Modifier.width(10.dp))
+                    }
+                    Text(
+                        title ?: trees.label(trees.currentIndex),
+                        Modifier.weight(1f, fill = false),
+                        // Portrait: larger, as the bar's title.
+                        style = if (selectorOnly) MaterialTheme.typography.titleMedium else LocalTextStyle.current,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        softWrap = false,
+                    )
+                    if (badge > 0) CircledCount(badge, Modifier.padding(start = 8.dp))
+                }
+                if (selectorOnly) {
+                    // Portrait: a drawn triangle, larger than the ▾
+                    // character, which strained the eye on the phone.
+                    DropTriangle()
+                    Spacer(Modifier.width(8.dp))
+                } else {
+                    Text("  ▾", maxLines = 1)
+                }
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 val order = trees.menuOrder()
@@ -448,54 +572,90 @@ private fun TreeRow(state: AnalysisState, modifier: Modifier) {
                 }
             }
         }
+        if (selectorOnly) return@Row
         TextButton(onClick = { state.open(GameTree()) }, contentPadding = COMPACT) { CrossIcon(rotated = false) }
         var confirmClose by remember { mutableStateOf(false) }
         TextButton(onClick = { confirmClose = true }, enabled = trees.canClose, contentPadding = COMPACT) {
             CrossIcon(rotated = true)
         }
-        if (confirmClose) {
-            AlertDialog(
-                onDismissRequest = { confirmClose = false },
-                title = { Text("Close this board?") },
-                text = {
-                    // Numbers run without gaps, so later trees of the same
-                    // kind are renamed; said here, or the renamed tree on
-                    // the board would look as if nothing was closed.
-                    val renames = trees.renamesOnClose(trees.currentIndex)
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        // A live game has no variations.
-                        Text(
-                            if (state.isLive) {
-                                "\"${trees.label(trees.currentIndex)}\" will be closed."
-                            } else {
-                                "\"${trees.label(trees.currentIndex)}\" and all its variations will be closed."
-                            },
-                        )
-                        if (renames.isNotEmpty()) {
-                            Text("Renamed: " + renames.joinToString(", ") { (now, then) -> "$now becomes $then" } + ".")
-                        }
-                    }
-                },
-                confirmButton = {
-                    TextButton(onClick = {
-                        confirmClose = false
-                        state.closeTree()
-                    }) { Text("Close") }
-                },
-                dismissButton = { TextButton(onClick = { confirmClose = false }) { Text("Cancel") } },
-            )
-        }
+        if (confirmClose) CloseBoardDialog(state, onClose = { confirmClose = false })
         AppMenu(state)
     }
 }
 
-/** The app menu (⋮): Paste PGN or FEN, Find player, Settings, About. More items enter only once each is designed. */
+/** A solid downward triangle, the selector's "opens a list" mark, in the
+ * button's color. */
+@Composable
+internal fun DropTriangle() {
+    val color = LocalContentColor.current
+    Canvas(Modifier.size(width = 14.dp, height = 9.dp)) {
+        val path = androidx.compose.ui.graphics.Path().apply {
+            moveTo(0f, 0f)
+            lineTo(size.width, 0f)
+            lineTo(size.width / 2, size.height)
+            close()
+        }
+        drawPath(path, color)
+    }
+}
+
+/** A left arrow, the play screen's way back to the Ongoing games list;
+ * drawn with the same stroke as the bottom bar's arrows. */
+@Composable
+internal fun BackArrowIcon() {
+    val color = LocalContentColor.current
+    Canvas(Modifier.size(24.dp)) {
+        val w = size.width
+        val stroke = 2.5.dp.toPx()
+        drawLine(color, androidx.compose.ui.geometry.Offset(w * 0.2f, w / 2), androidx.compose.ui.geometry.Offset(w * 0.82f, w / 2), stroke, androidx.compose.ui.graphics.StrokeCap.Round)
+        drawLine(color, androidx.compose.ui.geometry.Offset(w * 0.2f, w / 2), androidx.compose.ui.geometry.Offset(w * 0.44f, w * 0.26f), stroke, androidx.compose.ui.graphics.StrokeCap.Round)
+        drawLine(color, androidx.compose.ui.geometry.Offset(w * 0.2f, w / 2), androidx.compose.ui.geometry.Offset(w * 0.44f, w * 0.74f), stroke, androidx.compose.ui.graphics.StrokeCap.Round)
+    }
+}
+
+/** Asks before closing the board's tree, naming the trees renamed by it. */
+@Composable
+internal fun CloseBoardDialog(state: AnalysisState, onClose: () -> Unit, onClosed: () -> Unit = {}) {
+    val trees = state.trees
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Close this board?") },
+        text = {
+            // Numbers run without gaps, so later trees of the same
+            // kind are renamed; said here, or the renamed tree on
+            // the board would look as if nothing was closed.
+            val renames = trees.renamesOnClose(trees.currentIndex)
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                // A live game has no variations.
+                Text(
+                    if (state.isLive) {
+                        "\"${trees.label(trees.currentIndex)}\" will be closed."
+                    } else {
+                        "\"${trees.label(trees.currentIndex)}\" and all its variations will be closed."
+                    },
+                )
+                if (renames.isNotEmpty()) {
+                    Text("Renamed: " + renames.joinToString(", ") { (now, then) -> "$now becomes $then" } + ".")
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                onClose()
+                state.closeTree()
+                onClosed()
+            }) { Text("Close") }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } },
+    )
+}
+
+/** The app menu (⋮): Paste PGN or FEN, Settings, About. More items enter only once each is designed. */
 @Composable
 private fun AppMenu(state: AnalysisState) {
     var open by remember { mutableStateOf(false) }
     var about by remember { mutableStateOf(false) }
     var paste by remember { mutableStateOf(false) }
-    var find by remember { mutableStateOf(false) }
     Box {
         TextButton(onClick = { open = true }, contentPadding = COMPACT) { DotsIcon() }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
@@ -506,15 +666,6 @@ private fun AppMenu(state: AnalysisState) {
                 onClick = {
                     open = false
                     if (state.canPaste()) paste = true
-                },
-            )
-            // Allowed in a live game too: a profile is no help with it.
-            DropdownMenuItem(
-                text = { Text("Find player") },
-                leadingIcon = { MagnifierIcon() },
-                onClick = {
-                    open = false
-                    find = true
                 },
             )
             DropdownMenuItem(
@@ -537,13 +688,12 @@ private fun AppMenu(state: AnalysisState) {
     }
     if (about) AboutDialog(onClose = { about = false })
     if (paste) PasteDialog(onOpen = state::paste, onClose = { paste = false })
-    if (find) FindPlayerDialog(state, onClose = { find = false })
 }
 
-/** "Find player": a magnifying glass (a ring and a handle). Same size,
+/** A magnifying glass (a ring and a handle), for searching. Same size,
  * stroke and color as [GearIcon]. */
 @Composable
-private fun MagnifierIcon() {
+internal fun MagnifierIcon() {
     val color = LocalContentColor.current
     Canvas(Modifier.size(16.dp)) {
         val w = size.width
@@ -557,7 +707,7 @@ private fun MagnifierIcon() {
  * success the box closes and the new tree is current; otherwise the box
  * stays, with the reason under the text, which is kept for correcting. */
 @Composable
-private fun PasteDialog(onOpen: (String) -> String?, onClose: () -> Unit) {
+internal fun PasteDialog(onOpen: (String) -> String?, onClose: () -> Unit) {
     var text by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     val focus = remember { FocusRequester() }
@@ -605,7 +755,7 @@ private fun DotsIcon() {
 /** "Paste": a clipboard, an outlined board with a filled clip on top.
  * Same size, stroke and color as [GearIcon]. */
 @Composable
-private fun PasteIcon() {
+internal fun PasteIcon() {
     val color = LocalContentColor.current
     Canvas(Modifier.size(16.dp)) {
         val w = size.width
@@ -624,7 +774,7 @@ private fun PasteIcon() {
 /** "About": an "i" in a ring (a dot over a bar). Same size, stroke and
  * color as [GearIcon]. */
 @Composable
-private fun InfoIcon() {
+internal fun InfoIcon() {
     val color = LocalContentColor.current
     Canvas(Modifier.size(16.dp)) {
         val w = size.width
@@ -639,24 +789,36 @@ private fun InfoIcon() {
  * require (Stockfish's GPL with its exact source, the piece set's and the
  * opening names' licenses). Links open in the browser. */
 @Composable
-private fun AboutDialog(onClose: () -> Unit) {
+internal fun AboutDialog(onClose: () -> Unit, widthShare: Float? = null) {
     val link = SpanStyle(color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline)
     fun AnnotatedString.Builder.url(text: String, url: String = text) {
         withLink(LinkAnnotation.Url(url, TextLinkStyles(link))) { append(text) }
     }
     AlertDialog(
         onDismissRequest = onClose,
+        // Portrait: a share of the screen's width, as its ☰ dialog.
+        modifier = if (widthShare != null) Modifier.fillMaxWidth(widthShare) else Modifier,
+        properties = DialogProperties(usePlatformDefaultWidth = widthShare == null),
         title = { Text("Aio64 $appVersion") },
         text = {
             // One paragraph per subject, with clear gaps between them.
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text("Copyright (C) 2026 Calogero Zarba\nFree software under the GNU Affero General Public License, version 3.")
+                Text("Copyright (C) 2026-2027 Calogero Zarba\nFree software under the GNU Affero General Public License, version 3.")
                 Text("Stockfish 19, under the GNU General Public License, version 3.")
                 Text(
                     buildAnnotatedString {
                         append("Opening names: ")
                         url("lichess-org/chess-openings", "https://github.com/lichess-org/chess-openings")
                         append(", public domain (CC0).")
+                    },
+                )
+                Text(
+                    buildAnnotatedString {
+                        append("Wikibook: texts of ")
+                        url("Chess Opening Theory", "https://en.wikibooks.org/wiki/Chess_Opening_Theory")
+                        append(" on Wikibooks, shortened, under ")
+                        url("CC BY-SA 4.0", CC_BY_SA)
+                        append(".")
                     },
                 )
                 Text("Pieces: cburnett set by Colin M.L. Burnett, GPLv2 or later.")
@@ -695,29 +857,7 @@ private fun Controls(state: AnalysisState, modifier: Modifier) {
             // Delete from here, after a confirmation naming what goes.
             var confirmDelete by remember { mutableStateOf(false) }
             TextButton(onClick = { confirmDelete = true }, enabled = state.canDeleteHere(), contentPadding = COMPACT) { TrashIcon() }
-            if (confirmDelete) {
-                val n = state.movesFromHere()
-                AlertDialog(
-                    onDismissRequest = { confirmDelete = false },
-                    title = { Text("Delete from ${moveLabel(node)}?") },
-                    text = {
-                        Text(
-                            if (n == 1) {
-                                "This move will be deleted."
-                            } else {
-                                "This move and everything after it will be deleted: $n moves, variations included."
-                            },
-                        )
-                    },
-                    confirmButton = {
-                        TextButton(onClick = {
-                            confirmDelete = false
-                            state.deleteFromHere()
-                        }) { Text("Delete") }
-                    },
-                    dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
-                )
-            }
+            if (confirmDelete) DeleteDialog(state, onClose = { confirmDelete = false })
             // Copies the board's FEN; a check mark stays until the board
             // shows another position (so it says "this position is copied").
             val fen = node.position.fen
@@ -734,10 +874,37 @@ private fun Controls(state: AnalysisState, modifier: Modifier) {
     }
 }
 
+/** Asks before deleting the board's move and everything after it. */
+@Composable
+internal fun DeleteDialog(state: AnalysisState, onClose: () -> Unit) {
+    val node = state.tree.current
+    val n = state.movesFromHere()
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Delete from ${moveLabel(node)}?") },
+        text = {
+            Text(
+                if (n == 1) {
+                    "This move will be deleted."
+                } else {
+                    "This move and everything after it will be deleted: $n moves, variations included."
+                },
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                onClose()
+                state.deleteFromHere()
+            }) { Text("Delete") }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } },
+    )
+}
+
 /** "Game review": a light bulb (a ring for the glass, two short bars for
  * the base). Same size, stroke and color as [GearIcon]. */
 @Composable
-private fun ReviewIcon() {
+internal fun ReviewIcon() {
     val color = LocalContentColor.current
     Canvas(Modifier.size(16.dp)) {
         val w = size.width
@@ -752,7 +919,7 @@ private fun ReviewIcon() {
  * back one (upper right) by a thin gap in the background color. Same size
  * and color as [GearIcon]. */
 @Composable
-private fun CopyIcon() {
+internal fun CopyIcon() {
     val color = LocalContentColor.current
     val background = MaterialTheme.colorScheme.background
     Canvas(Modifier.size(16.dp)) {
@@ -788,7 +955,7 @@ private fun CheckIcon() {
  * equal strokes drawn in the button's color, so both match in size and
  * weight, and the disabled one greys out with its button. */
 @Composable
-private fun CrossIcon(rotated: Boolean) {
+internal fun CrossIcon(rotated: Boolean) {
     val color = LocalContentColor.current
     Canvas(Modifier.size(16.dp)) {
         rotate(if (rotated) 45f else 0f) {
@@ -804,7 +971,7 @@ private fun CrossIcon(rotated: Boolean) {
 /** The settings gear, drawn like [CrossIcon] (same size, stroke and
  * color): a ring with eight teeth and a hole in the middle. */
 @Composable
-private fun GearIcon() {
+internal fun GearIcon() {
     val color = LocalContentColor.current
     Canvas(Modifier.size(16.dp)) {
         val stroke = 2.dp.toPx()
@@ -830,10 +997,13 @@ private fun GearIcon() {
  * circled digit, which depends on the font. Ongoing's games on your turn. */
 @Composable
 internal fun CircledCount(count: Int, modifier: Modifier = Modifier) {
+    // A circle for one digit, a pill that widens for more.
     Box(
         modifier
-            .size(20.dp)
-            .background(MaterialTheme.colorScheme.primary, CircleShape),
+            .height(20.dp)
+            .widthIn(min = 20.dp)
+            .background(MaterialTheme.colorScheme.primary, CircleShape)
+            .padding(horizontal = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -848,7 +1018,7 @@ internal fun CircledCount(count: Int, modifier: Modifier = Modifier) {
  * without analysis); a click pauses or resumes the engine, as in Lichess's
  * mobile app. Paused, it shows a pause mark instead of the depth. */
 @Composable
-private fun DepthBox(depth: Int?, paused: Boolean, enabled: Boolean, onClick: () -> Unit) {
+internal fun DepthBox(depth: Int?, paused: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(4.dp)
     Box(
         Modifier
@@ -885,7 +1055,7 @@ private fun PauseIcon() {
 /** "Delete from here": a bin with a lid and handle, drawn like [GearIcon]
  * (same size, stroke and color). */
 @Composable
-private fun TrashIcon() {
+internal fun TrashIcon() {
     val color = LocalContentColor.current
     Canvas(Modifier.size(16.dp)) {
         val w = size.width
@@ -905,24 +1075,24 @@ private fun TrashIcon() {
 }
 
 /** "3. Bb5" or "3... a6": a move as the PGN writes it. */
-private fun moveLabel(node: Node): String {
+internal fun moveLabel(node: Node): String {
     // From the position before the move, so custom starts number right too.
     val before = node.parent?.position ?: return ""
     val number = before.fullmoveNumber
     return if (before.sideToMove == Color.WHITE) "$number. ${node.san}" else "$number... ${node.san}"
 }
 
-/** In display order; Explain stays last as tabs are added. */
+/** In display order, as on the phone: first what is about the position on
+ * the board, then the lists of other games. */
 private enum class AnalysisTab(val title: String) {
-    Pgn("PGN"), Explorer("Explorer"), AllGames("All Games"), Ongoing("Ongoing"), Explain("Explain"),
+    Pgn("PGN"), Explorer("Explorer"), AskAi("Ask AI"), AllGames("Finished games"), Ongoing("Ongoing games"),
 }
 
-/** The right side: tabs at full height. [scope] belongs to the whole
- * screen, so an explanation keeps streaming while another tab is shown. */
+/** The right side: tabs at full height. */
 // PrimaryTabRow was experimental in some Material 3 releases.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun RightSide(state: AnalysisState, scope: CoroutineScope, modifier: Modifier) {
+private fun RightSide(state: AnalysisState, modifier: Modifier) {
     var tab by remember { mutableStateOf(AnalysisTab.Pgn) }
     Column(modifier) {
         PrimaryTabRow(selectedTabIndex = tab.ordinal) {
@@ -933,7 +1103,7 @@ private fun RightSide(state: AnalysisState, scope: CoroutineScope, modifier: Mod
         val content = Modifier.fillMaxWidth().weight(1f)
         when (tab) {
             AnalysisTab.Pgn -> PgnText(state, content)
-            AnalysisTab.Explain -> ExplainPane(state, scope, content)
+            AnalysisTab.AskAi -> AskTab(state, content)
             AnalysisTab.Explorer -> ExplorerTab(state, content)
             AnalysisTab.AllGames -> AllGamesTab(state, content)
             AnalysisTab.Ongoing -> OngoingTab(state, content)
@@ -943,7 +1113,14 @@ private fun RightSide(state: AnalysisState, scope: CoroutineScope, modifier: Mod
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PgnText(state: AnalysisState, modifier: Modifier) {
+internal fun PgnText(
+    state: AnalysisState,
+    modifier: Modifier,
+    players: Boolean = false,
+    copyButton: Boolean = true,
+    onNote: () -> Unit = {},
+    header: @Composable () -> Unit = {},
+) {
     state.revision
     val tree = state.tree
     val tokens = Pgn.tokens(tree)
@@ -954,7 +1131,9 @@ private fun PgnText(state: AnalysisState, modifier: Modifier) {
         // next to it, at the Android milestone.
         val pgn = Pgn.write(tree)
         var copied by remember(pgn) { mutableStateOf(false) }
-        Row(Modifier.fillMaxWidth().padding(end = SCROLLBAR_GAP), verticalAlignment = Alignment.CenterVertically) {
+        // Portrait has neither: the opening's name belongs to the Explorer
+        // (developer), and Copy PGN is in its ☰ menu.
+        if (copyButton) Row(Modifier.fillMaxWidth().padding(end = SCROLLBAR_GAP), verticalAlignment = Alignment.CenterVertically) {
             // The opening of the board's position, as in the Explorer; its
             // name is no help in a live game, so it shows there too.
             Text(
@@ -974,8 +1153,16 @@ private fun PgnText(state: AnalysisState, modifier: Modifier) {
                 contentPadding = COMPACT,
             ) { if (copied) CheckIcon() else CopyIcon() }
         }
+        val result = if (players) gameEnd(tree) else null
         Box(Modifier.fillMaxWidth().weight(1f)) {
-            PgnFlow(state, tokens, tree.current, Modifier.fillMaxSize().padding(end = SCROLLBAR_GAP).verticalScroll(scroll).padding(PADDING))
+            // Portrait: [header] (the play screen's status) and the players,
+            // which have no strips there, scroll away with the moves
+            // (fixed, they took the moves' room, developer).
+            Column(Modifier.fillMaxSize().padding(end = SCROLLBAR_GAP).verticalScroll(scroll)) {
+                header()
+                if (players) PlayersLine(state, Modifier.fillMaxWidth().padding(start = PADDING, top = 8.dp, end = PADDING))
+                PgnFlow(state, tokens, tree.current, result, onNote, Modifier.fillMaxWidth().padding(PADDING))
+            }
             VerticalScrollbarFor(scroll, Modifier.align(Alignment.CenterEnd).fillMaxHeight())
         }
     }
@@ -983,11 +1170,18 @@ private fun PgnText(state: AnalysisState, modifier: Modifier) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PgnFlow(state: AnalysisState, tokens: List<Pgn.Token>, current: Node, modifier: Modifier) {
+private fun PgnFlow(
+    state: AnalysisState,
+    tokens: List<Pgn.Token>,
+    current: Node,
+    result: String?,
+    onNote: () -> Unit,
+    modifier: Modifier,
+) {
     // [current] is a parameter, not read from the tree here: navigating
     // leaves the tokens equal, and Compose then skipped this function, so the
     // highlight stayed on the previous move.
-    Box(modifier) {
+    Column(modifier) {
         if (tokens.isEmpty()) {
             Text("Play a move on the board.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -1007,134 +1201,35 @@ private fun PgnFlow(state: AnalysisState, tokens: List<Pgn.Token>, current: Node
                         .padding(horizontal = 2.dp),
                     fontWeight = if (node.isMainLine) FontWeight.SemiBold else FontWeight.Normal,
                 )
-            }
-        }
-    }
-}
-
-/**
- * Keeps [scroll] at the bottom as content grows (text being typed), as
- * long as it was at the bottom before: scrolling up to reread stops the
- * following, scrolling back down resumes it.
- */
-@Composable
-private fun FollowBottom(scroll: ScrollState) {
-    val lastMax = remember { intArrayOf(0) }
-    LaunchedEffect(scroll.maxValue) {
-        val wasAtBottom = scroll.value >= lastMax[0] - FOLLOW_SLACK
-        lastMax[0] = scroll.maxValue
-        if (wasAtBottom) scroll.scrollTo(scroll.maxValue)
-    }
-}
-
-/**
- * The model's reasoning, as DeepSeek's chat shows it: a clickable header
- * ("Thinking..." while it runs, then "Thought for N seconds") that folds
- * the block, and the text in smaller grey type behind a thin line on its
- * left. It stays above the answer.
- */
-@Composable
-private fun ThinkingBlock(answer: ExplainAnswer, arriving: Boolean) {
-    var expanded by remember { mutableStateOf(true) }
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    val line = MaterialTheme.colorScheme.outlineVariant
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        val seconds = answer.thinkingSeconds
-        val header = when {
-            seconds != null -> "Thought for $seconds second${if (seconds == 1) "" else "s"}"
-            arriving -> "Thinking..."
-            else -> "Thoughts"
-        }
-        Text(
-            "$header  ${if (expanded) "▴" else "▾"}",
-            Modifier.clickable { expanded = !expanded },
-            style = MaterialTheme.typography.labelMedium,
-            color = muted,
-        )
-        if (expanded) {
-            Text(
-                answer.thinking,
-                Modifier
-                    .drawBehind {
-                        drawLine(line, Offset(1.dp.toPx(), 0f), Offset(1.dp.toPx(), size.height), strokeWidth = 2.dp.toPx())
-                    }
-                    .padding(start = 12.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = muted,
-            )
-        }
-    }
-}
-
-/** The explanation of the board's move only: an answer belongs to one move
- * of one tree, and on another move it is not shown (it stays in memory,
- * and returns with its move). One request runs at a time; its Stop shows
- * on every move. The answer is selectable, to copy. */
-@Composable
-private fun ExplainPane(state: AnalysisState, scope: CoroutineScope, modifier: Modifier) {
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    val answer = state.answerHere()
-    val running = state.running
-    val runningHere = state.runningHere()
-    Column(modifier.padding(PADDING)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                answer?.title ?: "",
-                style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier.weight(1f),
-            )
-            when {
-                running != null -> OutlinedButton(onClick = state::stopExplain) { Text("Stop") }
-                // canExplainHere is false in a live game.
-                answer == null -> Button(onClick = { state.explain(scope) }, enabled = state.canExplainHere()) {
-                    Text("Explain this position")
-                }
-                else -> Button(onClick = { state.explain(scope) }, enabled = state.canExplainHere()) {
-                    Text("Explain again")
-                }
-            }
-        }
-        if (running != null && !runningHere) {
-            Text(
-                "Wait: the answer for ${running.title} is still arriving.",
-                Modifier.padding(top = 4.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = muted,
-            )
-        }
-        HorizontalDivider(Modifier.padding(vertical = 8.dp))
-        // Never asked: the button above says it all.
-        if (answer == null) return@Column
-        answer.status?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = muted) }
-        // A fresh scroll per answer: another move starts at the top.
-        key(answer) {
-            val scroll = rememberScrollState()
-            FollowBottom(scroll)
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                SelectionContainer(Modifier.fillMaxSize().padding(end = SCROLLBAR_GAP).verticalScroll(scroll)) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (answer.thinking.isNotEmpty()) ThinkingBlock(answer, arriving = runningHere)
-                        if (answer.text.isNotEmpty()) Markdown(answer.text, typography = explainTypography())
+                // A note exists for the position after this move: a mark,
+                // not a comment (notes are never in the PGN). A tap shows it.
+                if (state.hasNote(node)) {
+                    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.primary) {
+                        NoteIcon(
+                            16.dp,
+                            Modifier
+                                .align(Alignment.CenterVertically)
+                                .clickable {
+                                    state.goTo(node)
+                                    onNote()
+                                }
+                                .semantics { contentDescription = "Note" },
+                        )
                     }
                 }
-                VerticalScrollbarFor(scroll, Modifier.align(Alignment.CenterEnd).fillMaxHeight())
             }
         }
+        // On its own line below everything, not after the last move: your own
+        // moves may follow the game's.
+        if (result != null) {
+            Text(
+                result,
+                Modifier.fillMaxWidth().padding(top = 12.dp),
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+            )
+        }
     }
-}
-
-/** The renderer's defaults make a `#` heading as large as a page title;
- * in a side pane, headings stay a step above the body text. */
-@Composable
-private fun explainTypography() = MaterialTheme.typography.let { t ->
-    markdownTypography(
-        h1 = t.titleMedium,
-        h2 = t.titleSmall,
-        h3 = t.titleSmall,
-        h4 = t.labelLarge,
-        h5 = t.labelLarge,
-        h6 = t.labelLarge,
-    )
 }
 
 @Composable

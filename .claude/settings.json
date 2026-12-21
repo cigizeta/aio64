@@ -1,6 +1,7 @@
 {
   "permissions": {
-    "deny": ["Bash", "PowerShell", "NotebookEdit", "Monitor"],
-    "ask": ["Edit", "Write"]
+    "allow": ["WebSearch", "mcp__claude-vscode__getDiagnostics"],
+    "ask": ["Edit", "Write"],
+    "deny": ["Bash", "PowerShell", "NotebookEdit", "Monitor"]
   }
 }

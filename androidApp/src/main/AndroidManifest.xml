@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Lichess, Chess.com and Wikibooks. Granted without asking. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- The Ask AI tab lists the AI apps installed: Android hides other apps unless the kind
+         looked for is declared here. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.SEND" />
+            <data android:mimeType="text/plain" />
+        </intent>
+    </queries>
+
+    <!-- No backup: the app's files stay on the phone, never copied to a Google account. -->
+    <application
+        android:allowBackup="false"
+        android:label="Aio64"
+        android:icon="@mipmap/ic_launcher"
+        android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+
+        <!-- Portrait only for now: the landscape layout is not designed yet. Android ignores this
+             on large screens (tablets).
+             singleTask: Lichess's answer comes back to the open app, not to a second copy.
+             adjustResize: the app itself makes room for the keyboard. -->
+        <activity
+            android:name=".MainActivity"
+            android:windowSoftInputMode="adjustResize"
+            android:launchMode="singleTask"
+            android:screenOrientation="portrait"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Where the browser brings Lichess's answer: LichessOAuth.REDIRECT. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="io.github.cigizeta.aio64" android:host="lichess-token" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

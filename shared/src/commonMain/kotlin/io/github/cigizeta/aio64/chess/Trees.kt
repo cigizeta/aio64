@@ -45,7 +45,9 @@ class Trees(initial: GameTree = GameTree()) {
      */
     fun open(tree: GameTree): OpenResult {
         tree.ref?.let { ref ->
-            val existing = _list.indexOfFirst { it.ref == ref }
+            // A finished game's copy is not the playing board holding the
+            // same game, ended (the phone's Analyse).
+            val existing = _list.indexOfFirst { it.ref == ref && it.isLive == tree.isLive }
             if (existing >= 0) {
                 currentIndex = existing
                 return OpenResult.AlreadyOpen(existing)
@@ -133,7 +135,9 @@ class Trees(initial: GameTree = GameTree()) {
             val opponent = tree.headers[if (black) "Black" else "White"] ?: "?"
             // The rating too, as every played game's name has it.
             val elo = tree.headers[if (black) "BlackElo" else "WhiteElo"]?.takeIf { it.isNotBlank() && it != "?" }
-            return "Lichess: vs $opponent" + (elo?.let { " ($it)" } ?: "")
+            // No "Lichess:" (developer): the playing icon beside it says it
+            // is the ongoing game, and every game is from Lichess.
+            return "vs $opponent" + (elo?.let { " ($it)" } ?: "")
         }
         if (tree.isPlayedGame) return players(tree)
         val prefix = numberedPrefix(tree) ?: return "PGN: ${players(tree)}"
@@ -206,10 +210,12 @@ class Trees(initial: GameTree = GameTree()) {
             return result
         }
 
-        const val MAX = 10
+        // 8: the phone's boards list then fits on one screen, with the
+        // fixed entries and two-line finished games (developer, 2026-12-21).
+        const val MAX = 8
         // The user's word is "board" (developer, 2026-12-01), never "tree";
         // the limit says what counts.
         const val FULL_MESSAGE =
-            "You can have at most 10 boards open; the ongoing Lichess game does not count. Close one to open another."
+            "You can have at most 8 boards open; the ongoing Lichess game does not count. Close one to open another."
     }
 }
