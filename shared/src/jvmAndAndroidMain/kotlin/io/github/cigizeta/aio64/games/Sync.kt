@@ -39,7 +39,8 @@ object Sync {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    private fun enc(s: String): String = URLEncoder.encode(s, Charsets.UTF_8).replace("+", "%20")
+    // The charset by name: the Charset overload is missing before Android 13.
+    private fun enc(s: String): String = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
 
     /**
      * Sends one request to [site] and hands the open connection to [read]

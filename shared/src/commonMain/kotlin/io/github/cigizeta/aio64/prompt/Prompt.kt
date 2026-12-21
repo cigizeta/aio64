@@ -9,7 +9,9 @@ import io.github.cigizeta.aio64.engine.Uci
 
 /** The question for an AI app: the user's words and the facts. */
 object Prompt {
-    /** The engine's lines are sent from this depth on. */
+    /** The engine's lines are sent from this depth on. Asked earlier, the
+     * question waits and goes by itself (developer: 20 kept, the wait no
+     * longer needing a second tap). */
     const val MIN_DEPTH = 20
 
     /** Asked when nothing is typed. No more than this: a frontier model

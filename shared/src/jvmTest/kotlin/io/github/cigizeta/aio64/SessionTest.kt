@@ -6,7 +6,9 @@ import io.github.cigizeta.aio64.chess.GameTree
 import io.github.cigizeta.aio64.chess.LiveGame
 import io.github.cigizeta.aio64.chess.Trees
 import io.github.cigizeta.aio64.chess.moveFromSan
+import io.github.cigizeta.aio64.settings.Account
 import io.github.cigizeta.aio64.settings.SessionStore
+import io.github.cigizeta.aio64.settings.Site
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -51,6 +53,19 @@ class SessionTest {
         assertEquals(GameRef("lichess", "abcd1234"), p.ref)
         assertEquals("Alice vs Bob, 1-0", restored.label(1))
         assertTrue(p.current === p.root)
+    }
+
+    @Test
+    fun finishedGamesPageAndAccountRoundTrip() {
+        val dir = Files.createTempDirectory("aio64-session-test")
+        val account = Account(Site.Lichess, "Alice")
+        val session = Trees.of(listOf(GameTree()), current = 0).toSession(null)
+            .copy(finishedShown = true, finishedPage = 3, finishedAccount = account)
+        SessionStore(dir).save(session)
+        val loaded = assertNotNull(SessionStore(dir).load())
+        assertTrue(loaded.finishedShown)
+        assertEquals(3, loaded.finishedPage)
+        assertEquals(account, loaded.finishedAccount)
     }
 
     @Test

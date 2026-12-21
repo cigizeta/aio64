@@ -41,8 +41,7 @@ import io.github.cigizeta.aio64.wikibook.movesTo
 fun WikibookTab(state: AnalysisState, modifier: Modifier) {
     state.revision
     val area = modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-    // A book is help: off, as the Explorer, and nothing is even asked.
-    if (state.isLive) return Message("Live game on Lichess: the Wikibook is off.", area)
+    // On in a live game too: a book is fair in correspondence (developer).
     val reader = state.wikibook ?: return Message("No Wikibook in this build.", area)
 
     val node = state.tree.current

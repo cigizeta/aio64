@@ -185,9 +185,9 @@ class TreeTest {
         assertFalse(trees.canClose)
         trees.close(0)
         assertEquals(1, trees.list.size)
-        repeat(9) { assertIs<Trees.OpenResult.Opened>(trees.open(GameTree())) }
+        repeat(Trees.MAX - 1) { assertIs<Trees.OpenResult.Opened>(trees.open(GameTree())) }
         assertEquals(Trees.OpenResult.Full, trees.open(GameTree()))
-        assertEquals(10, trees.list.size)
+        assertEquals(Trees.MAX, trees.list.size)
     }
 
     @Test

@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import io.github.cigizeta.aio64.chess.Color
 import io.github.cigizeta.aio64.games.GameLine
 import io.github.cigizeta.aio64.lichess.Challenge
+import io.github.cigizeta.aio64.lichess.ChallengeLists
 import io.github.cigizeta.aio64.lichess.OngoingGame
 import io.github.cigizeta.aio64.lichess.Player
 import io.github.cigizeta.aio64.settings.Site
@@ -45,9 +46,25 @@ import androidx.compose.runtime.LaunchedEffect
  * click on a game opens it as a live game. No analysis of any kind here:
  * finished games are in All Games. Kept current by the Correspondence
  * service (events, and a read every 5 minutes); no Refresh button.
+ * [gamesOnly] (the phone's Ongoing games screen): the games alone, the
+ * challenges and seeks being for the ☰ menu later.
  */
+/** "34 ongoing games" ("Ongoing games" without a Lichess token) and how many
+ * are on your turn: the top bar's and the boards list's title. */
+internal fun ongoingTitle(state: AnalysisState): Pair<String, Int> {
+    val service = state.correspondence ?: return "Ongoing games" to 0
+    if (state.lichessOwner() == null) return "Ongoing games" to 0
+    val games = service.games
+    val text = when (games.size) {
+        0 -> "No ongoing games"
+        1 -> "1 ongoing game"
+        else -> "${games.size} ongoing games"
+    }
+    return text to games.count { it.isMyTurn }
+}
+
 @Composable
-fun OngoingTab(state: AnalysisState, modifier: Modifier) {
+fun OngoingTab(state: AnalysisState, modifier: Modifier, gamesOnly: Boolean = false) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val small = MaterialTheme.typography.bodySmall
     val service = state.correspondence
@@ -68,8 +85,8 @@ fun OngoingTab(state: AnalysisState, modifier: Modifier) {
     }
 
     val games = service.games
-    // Redraws every 15 seconds: the time left counts down between reads,
-    // so the minute shown is never more than a few seconds late.
+    // Redraws every 15 seconds: the time left counts down between reads;
+    // the text may lag by that much (the developer does not mind).
     var tick by remember { mutableStateOf(0) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -78,24 +95,24 @@ fun OngoingTab(state: AnalysisState, modifier: Modifier) {
         }
     }
     tick
-    val challenges = service.challenges
-    val seeks = service.seeks.orEmpty()
+    val challenges = if (gamesOnly) ChallengeLists(emptyList(), emptyList()) else service.challenges
+    val seeks = if (gamesOnly) emptyList() else service.seeks.orEmpty()
     Column(modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            // "34 ongoing games", then games on your turn in a circle, only
-            // when there are any.
-            val myTurn = games.count { it.isMyTurn }
-            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    if (games.size == 1) "1 ongoing game" else "${games.size} ongoing games",
-                    style = MaterialTheme.typography.titleSmall,
-                )
-                if (myTurn > 0) CircledCount(myTurn, Modifier.padding(start = 8.dp))
+        // Portrait (gamesOnly): the count and the badge are in the top bar.
+        if (!gamesOnly) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // "34 ongoing games", then games on your turn in a badge,
+                // only when there are any.
+                val (title, myTurn) = ongoingTitle(state)
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    Text(title, style = MaterialTheme.typography.titleSmall)
+                    if (myTurn > 0) CircledCount(myTurn, Modifier.padding(start = 8.dp))
+                }
+                OutlinedButton(onClick = { seekDialog = true }) { Text("New seek") }
             }
-            OutlinedButton(onClick = { seekDialog = true }) { Text("New seek") }
         }
         service.problem?.let { Text(it, style = small, color = MaterialTheme.colorScheme.error) }
-        HorizontalDivider()
+        if (!gamesOnly) HorizontalDivider()
 
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             items(challenges.incoming, key = { "in-" + it.id }) { c ->
@@ -123,11 +140,12 @@ fun OngoingTab(state: AnalysisState, modifier: Modifier) {
                     modifier = Modifier.fillMaxWidth(),
                     marker = { TurnMarker(g.isMyTurn) },
                     onOpen = { state.openLive(g, me) },
-                    onPlayer = state::showProfile,
                 )
             }
         }
-        if (games.isEmpty() && challenges.incoming.isEmpty() && challenges.outgoing.isEmpty() && seeks.isEmpty()) {
+        if (gamesOnly && games.isEmpty()) {
+            Text("No correspondence games in progress.", style = small, color = muted)
+        } else if (games.isEmpty() && challenges.incoming.isEmpty() && challenges.outgoing.isEmpty() && seeks.isEmpty()) {
             Text("No correspondence games in progress.", style = small, color = muted)
         }
     }
@@ -162,12 +180,77 @@ private fun RequestRow(title: AnnotatedString, terms: String, buttons: @Composab
     }
 }
 
-/** A filled dot on your turn; a hollow one while the opponent thinks. */
+/** The turn's play triangle, filling a square canvas. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPlayTriangle(color: androidx.compose.ui.graphics.Color) {
+    val w = size.width
+    val play = androidx.compose.ui.graphics.Path().apply {
+        moveTo(w * 0.2f, w * 0.08f)
+        lineTo(w * 0.92f, w * 0.5f)
+        lineTo(w * 0.2f, w * 0.92f)
+        close()
+    }
+    drawPath(play, color)
+}
+
+/** The side to move, before its name in the play screen's strips: the
+ * same triangle as the Ongoing list's "your turn". */
+@Composable
+internal fun TurnTriangle(modifier: Modifier = Modifier) {
+    val color = MaterialTheme.colorScheme.primary
+    androidx.compose.foundation.Canvas(modifier.size(12.dp)) { drawPlayTriangle(color) }
+}
+
+/**
+ * A play triangle on your turn, an hourglass while the opponent thinks.
+ * Not filled and hollow dots: those read as Black and White (developer).
+ */
 @Composable
 private fun TurnMarker(myTurn: Boolean) {
-    val color = MaterialTheme.colorScheme.primary
-    val dot = Modifier.size(10.dp)
-    Box(if (myTurn) dot.background(color, CircleShape) else dot.border(1.5.dp, color, CircleShape))
+    val color = if (myTurn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    // A little larger than the dots were: the hourglass needs room to read.
+    androidx.compose.foundation.Canvas(Modifier.size(16.dp)) {
+        val w = size.width
+        if (myTurn) {
+            drawPlayTriangle(color)
+        } else {
+            // Rounded bulbs meeting at a narrow neck, between a top and a
+            // bottom bar (plain crossed lines read as a bow tie); the lower
+            // bulb filled, one solid shape as the play triangle is (finer
+            // sand blurred at this size, developer).
+            val thin = w * 0.09f
+            val stroke = androidx.compose.ui.graphics.drawscope.Stroke(
+                thin,
+                cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                join = androidx.compose.ui.graphics.StrokeJoin.Round,
+            )
+            val top = w * 0.12f
+            val bottom = w * 0.88f
+            val mid = w * 0.5f
+            val glass = androidx.compose.ui.graphics.Path().apply {
+                moveTo(w * 0.24f, top)
+                // Left side: out, then in to the neck, out again, in to the bottom.
+                cubicTo(w * 0.22f, w * 0.34f, w * 0.44f, w * 0.42f, w * 0.45f, mid)
+                cubicTo(w * 0.44f, w * 0.58f, w * 0.22f, w * 0.66f, w * 0.24f, bottom)
+                lineTo(w * 0.76f, bottom)
+                cubicTo(w * 0.78f, w * 0.66f, w * 0.56f, w * 0.58f, w * 0.55f, mid)
+                cubicTo(w * 0.56f, w * 0.42f, w * 0.78f, w * 0.34f, w * 0.76f, top)
+                close()
+            }
+            drawPath(glass, color, style = stroke)
+            val lower = androidx.compose.ui.graphics.Path().apply {
+                // The lower half of the outline, from the neck down.
+                moveTo(w * 0.45f, mid)
+                cubicTo(w * 0.44f, w * 0.58f, w * 0.22f, w * 0.66f, w * 0.24f, bottom)
+                lineTo(w * 0.76f, bottom)
+                cubicTo(w * 0.78f, w * 0.66f, w * 0.56f, w * 0.58f, w * 0.55f, mid)
+                close()
+            }
+            drawPath(lower, color)
+            val bar = w * 0.11f
+            drawLine(color, androidx.compose.ui.geometry.Offset(w * 0.12f, top), androidx.compose.ui.geometry.Offset(w * 0.88f, top), bar, androidx.compose.ui.graphics.StrokeCap.Round)
+            drawLine(color, androidx.compose.ui.geometry.Offset(w * 0.12f, bottom), androidx.compose.ui.geometry.Offset(w * 0.88f, bottom), bar, androidx.compose.ui.graphics.StrokeCap.Round)
+        }
+    }
 }
 
 private fun who(p: Player): AnnotatedString = titledName(p.title, p.name, p.rating?.let { " ($it)" } ?: "")
@@ -184,13 +267,16 @@ private fun OngoingGame.toLine(me: String, secondsLeft: Long?): GameLine {
     val iAmWhite = myColor == Color.WHITE
     val turn = if (isMyTurn) "Your turn" else "Waiting for opponent"
     return GameLine(
-        date = "$turn · ${timeLeft(secondsLeft)}",
+        // The side to move's time: yours, or the opponent's.
+        date = if (secondsLeft == null) turn else "$turn · ${leftText(secondsLeft)}",
         white = if (iAmWhite) me else opponent.name,
         whiteElo = if (iAmWhite) null else opponent.rating,
         black = if (iAmWhite) opponent.name else me,
         blackElo = if (iAmWhite) opponent.rating else null,
         result = "*",
-        where = "Lichess · ${if (rated) "rated" else "casual"}",
+        // Neither the site (always Lichess) nor rated: an uncluttered row
+        // (developer).
+        where = "",
         mine = null,
         whiteIsYou = iAmWhite,
         blackIsYou = !iAmWhite,
@@ -199,28 +285,35 @@ private fun OngoingGame.toLine(me: String, secondsLeft: Long?): GameLine {
 }
 
 /**
- * The time left, in words, never seconds, always rounded down (never
- * more time than there is; the developer's rules, to be judged by use):
- * - 36 hours or more: days and hours ("2 days 4 hours", "3 days").
- * - From 90 minutes to 36 hours: hours and minutes, rounded down ("35
- *   hours 59 minutes", "1 hour 30 minutes").
- * - Under 90 minutes: minutes, rounded down ("89 minutes", "1 minute").
+ * The time left, always rounded down, pessimistic (never more time than
+ * there is; the developer's rules):
+ * - A day or more: days and hours ("2 days 23 hours", "1 day 1 hour").
+ * - From 2 hours to a day: hours ("23 hours", "2 hours").
+ * - Under 2 hours: minutes ("119 minutes" down to "1 minute"); so
+ *   "1 hour" alone never shows. Never seconds.
  * - Under a minute: "less than a minute".
- * So "1 day" or "1 hour" alone never shows. "∞" for an unlimited game.
+ * - At zero or below: "time is up". The game is not taken as over: only
+ *   Lichess says so.
+ * "∞" for an unlimited game.
  */
 fun timeLeft(seconds: Long?): String {
     if (seconds == null) return "∞"
     val minutes = seconds / 60
+    val hours = seconds / 3600
     return when {
-        seconds >= 36 * 3600 -> {
-            val hours = seconds / 3600
-            words(hours / 24, "day", hours % 24, "hour")
-        }
-        minutes >= 90 -> words(minutes / 60, "hour", minutes % 60, "minute")
+        seconds <= 0 -> TIME_IS_UP
+        hours >= 24 -> words(hours / 24, "day", hours % 24, "hour")
+        hours >= 2 -> unit(hours, "hour")
         minutes >= 1 -> unit(minutes, "minute")
         else -> "less than a minute"
     }
 }
+
+private const val TIME_IS_UP = "time is up"
+
+/** [timeLeft] in a sentence: "2 hours left", but "time is up" alone. */
+fun leftText(seconds: Long?): String =
+    timeLeft(seconds).let { if (it == TIME_IS_UP) it else "$it left" }
 
 private fun unit(n: Long, name: String): String = if (n == 1L) "1 $name" else "$n ${name}s"
 

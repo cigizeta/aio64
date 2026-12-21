@@ -71,7 +71,8 @@ internal fun NoteIcon(size: Dp = 24.dp, modifier: Modifier = Modifier) {
  * The Notes tab, reading: the board's position's note in a frame like Ask
  * AI's, its text scrolling and deaf to taps (scrolling never starts the
  * editing), and "Edit" pinned in the lower right corner, where Ask AI has
- * its button. Off in a live game: a note could carry engine lines.
+ * its button. On the playing board too, editable: notes are allowed in
+ * correspondence, as books are (developer).
  */
 @Composable
 internal fun NotesTab(state: AnalysisState, modifier: Modifier) {
@@ -80,7 +81,6 @@ internal fun NotesTab(state: AnalysisState, modifier: Modifier) {
     val notes = state.notes
     val message = when {
         notes == null -> "No notes in this build."
-        state.isLive -> "Live game on Lichess: notes are off."
         else -> null
     }
     if (message != null || notes == null) {

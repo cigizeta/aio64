@@ -36,9 +36,9 @@ import kotlin.time.TimeSource
 /**
  * One player, above or below the board, on every tree (developer,
  * 2026-12-01), so the board keeps one size whichever tree is shown:
- * a filled dot before the side to move, then the title, name and rating; on a live
+ * a play triangle before the side to move, then the title, name and rating; on a live
  * game only, the clock on the right. Analyses have no players: "White"
- * and "Black", muted. A known player's name opens the profile popup.
+ * and "Black", muted.
  */
 @Composable
 internal fun PlayerStrip(state: AnalysisState, white: Boolean, modifier: Modifier) {
@@ -54,28 +54,20 @@ internal fun PlayerStrip(state: AnalysisState, white: Boolean, modifier: Modifie
     // elsewhere, the side to move in the position shown.
     val toMove = (if (live != null) tree.end else tree.current).position.sideToMove == color
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    val site = tree.ref?.site?.let { key -> Site.entries.firstOrNull { it.key == key } }
 
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        // A filled dot, as Ongoing's "your turn" marker: a status, not a
-        // control (a triangle looked clickable).
+        // The play triangle, as Ongoing's "your turn" marker (a dot read as
+        // a piece color, developer).
         Box(Modifier.width(18.dp)) {
-            if (toMove) Box(Modifier.size(10.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
+            if (toMove) TurnTriangle()
         }
         if (name == null) {
             Text(if (white) "White" else "Black", color = muted)
         } else {
-            val open = if (site != null) {
-                Modifier.clickable { state.showProfile(site, name) }.pointerHoverIcon(PointerIcon.Hand)
-            } else {
-                Modifier
-            }
-            // The room up to the clock, a long name ending in "…"; only the
-            // name itself is clickable, not the blank after it.
+            // The room up to the clock, a long name ending in "…".
             Box(Modifier.weight(1f)) {
                 Text(
                     titledName(title, name, rating?.let { " ($it)" } ?: ""),
-                    open,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -93,10 +85,10 @@ internal fun PlayerStrip(state: AnalysisState, white: Boolean, modifier: Modifie
 }
 
 /**
- * Both players on one line, "White (rating) – Black (rating)", for the
+ * Both players on one line, "White (rating) - Black (rating)", for the
  * portrait Moves tab, where there are no strips. Only when the game names
- * someone (analyses show nothing); no turn dot (developer). A known
- * player's name opens the profile popup; a long line wraps.
+ * someone (analyses show nothing); no turn mark (developer). A long line
+ * wraps.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -106,7 +98,6 @@ internal fun PlayersLine(state: AnalysisState, modifier: Modifier) {
     val h = tree.headers
     fun known(key: String) = h[key]?.takeIf { it.isNotBlank() && it != "?" }
     if (known("White") == null && known("Black") == null) return
-    val site = tree.ref?.site?.let { key -> Site.entries.firstOrNull { it.key == key } }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
 
     @Composable
@@ -117,16 +108,13 @@ internal fun PlayersLine(state: AnalysisState, modifier: Modifier) {
             Text(side, color = muted)
         } else {
             val rating = known("${side}Elo")
-            Text(
-                titledName(h["${side}Title"], name, rating?.let { " ($it)" } ?: ""),
-                if (site != null) Modifier.clickable { state.showProfile(site, name) } else Modifier,
-            )
+            Text(titledName(h["${side}Title"], name, rating?.let { " ($it)" } ?: ""))
         }
     }
 
     FlowRow(modifier, verticalArrangement = Arrangement.Center) {
         Player(white = true)
-        Text(" – ", color = muted)
+        Text(" - ", color = muted)
         Player(white = false)
     }
 }

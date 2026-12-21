@@ -140,7 +140,7 @@ class PasteTest {
         )
         assertEquals(
             listOf(
-                "Lichess: vs Bob",
+                "vs Bob",
                 "Analysis 1", "Analysis 2", "PGN 1", "FEN 1",
                 "Wlong vs Blong, *", "Wlater vs Blater, *", "Wnew vs Bnew, *", "Wunknown vs Bunknown, *",
             ),

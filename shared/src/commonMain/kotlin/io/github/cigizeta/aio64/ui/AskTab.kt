@@ -1,5 +1,6 @@
 package io.github.cigizeta.aio64.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -24,6 +25,8 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -34,6 +37,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,6 +50,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -90,8 +96,8 @@ internal fun AskMessage(state: AnalysisState, modifier: Modifier) {
 /**
  * A question about the board's position, handed to one of the AI apps on the
  * phone (copied, on the desktop): the answer stays there. As a chat's field,
- * its button inside. Empty, it asks the default question, shown in gray: the
- * usual one is one tap. The text takes all the height that [modifier] gives,
+ * its button inside. Empty, it asks the default question, shown as a gray
+ * placeholder: the usual one is one tap; Clear empties a typed one. The text takes all the height that [modifier] gives,
  * and scrolls when longer. [cursor]: whether to draw it; on the phone, only
  * with the keyboard in view.
  */
@@ -103,41 +109,40 @@ internal fun AskField(state: AnalysisState, modifier: Modifier, cursor: Boolean 
 
     val colors = MaterialTheme.colorScheme
     val focus = LocalFocusManager.current
-    // The question with its cursor. Until something is typed, the field holds
-    // the default question in gray, as real text: the cursor can go inside it
-    // or at its end, to edit or extend it, and typing at its start replaces it.
-    // The cursor starts at the start of the default, or at the end of a typed
-    // question; after that it is where the tap put it (moving it when the
-    // keyboard opened would undo the tap that opened it).
-    fun shown(question: String) =
-        if (question.isEmpty()) TextFieldValue(Prompt.DEFAULT, TextRange(0))
-        else TextFieldValue(question, TextRange(question.length))
-    var value by remember { mutableStateOf(shown(state.question)) }
+    // The question with its cursor. Empty, the field shows the default
+    // question as a gray placeholder, not as text: a tap anywhere and typing
+    // writes your own question, with nothing to place or delete first (the
+    // default as real gray text was hard to replace on the phone,
+    // developer). Asked while empty, the default is asked. A typed question
+    // starts with its cursor at the end.
+    var value by remember { mutableStateOf(TextFieldValue(state.question, TextRange(state.question.length))) }
     fun edit(new: TextFieldValue) {
-        val untouched = state.question.isEmpty()
-        when {
-            new.text.isEmpty() -> {
-                state.question = ""
-                value = shown("")
-            }
-            untouched && new.text == Prompt.DEFAULT -> value = new
-            // Typed at the start of the default: an alternative, not an edit.
-            untouched && value.selection == TextRange(0) && new.text.endsWith(Prompt.DEFAULT) -> {
-                val typed = new.text.removeSuffix(Prompt.DEFAULT)
-                state.question = typed
-                value = TextFieldValue(typed, TextRange(typed.length))
-            }
-            else -> {
-                state.question = new.text
-                value = new
-            }
-        }
+        state.question = new.text
+        value = new
     }
     var message by remember { mutableStateOf<String?>(null) }
-    // Never disabled for lack of depth: a tap says what to wait for.
+    // Asked before the engine's depth: the question waits, in a dialog with
+    // Cancel (the button stays as it is, developer), and goes by itself once
+    // the depth is reached. Another position cancels it too, the question
+    // being about this one.
+    var waiting by remember(state.tree.current) { mutableStateOf<((String) -> Unit)?>(null) }
     fun ask(send: (String) -> Unit) {
+        if (state.askWaitsForDepth()) {
+            waiting = send
+            return
+        }
         message = state.askRefusal()
         if (message == null) state.questionHere()?.let(send)
+    }
+    // The engine's results are snapshot state: watched until the question
+    // can go, or can no longer wait (the engine stopped or was paused).
+    LaunchedEffect(waiting) {
+        val send = waiting ?: return@LaunchedEffect
+        val ready = snapshotFlow { (state.askRefusal() == null) to state.askWaitsForDepth() }
+            .first { (ready, waits) -> ready || !waits }
+            .first
+        waiting = null
+        if (ready) state.questionHere()?.let(send)
     }
 
     DisposableEffect(Unit) { onDispose { state.typing = false } }
@@ -150,15 +155,36 @@ internal fun AskField(state: AnalysisState, modifier: Modifier, cursor: Boolean 
                 value = value,
                 onValueChange = ::edit,
                 modifier = Modifier.fillMaxWidth().weight(1f).onFocusChanged { state.typing = it.isFocused },
-                textStyle = MaterialTheme.typography.bodyMedium.copy(
-                    color = if (state.question.isEmpty()) colors.onSurfaceVariant else colors.onSurface,
-                ),
+                textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.onSurface),
                 cursorBrush = SolidColor(if (cursor) colors.primary else Color.Transparent),
                 decorationBox = { text ->
-                    Box(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) { text() }
+                    Box(Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 8.dp)) {
+                        // Clearly gray and italic: not typed text.
+                        if (value.text.isEmpty()) {
+                            Text(
+                                Prompt.DEFAULT,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontStyle = FontStyle.Italic,
+                                color = colors.onSurfaceVariant.copy(alpha = 0.5f),
+                            )
+                        }
+                        text()
+                    }
                 },
             )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                // Clear on the left, Ask on the right, on one line: clears a
+                // typed question in one tap, the placeholder coming back.
+                // Its border always shows: disabled, Material's is all but
+                // invisible (developer).
+                val canClear = value.text.isNotEmpty()
+                OutlinedButton(
+                    onClick = { edit(TextFieldValue("")) },
+                    enabled = canClear,
+                    modifier = Modifier.height(40.dp),
+                    border = BorderStroke(1.dp, if (canClear) colors.primary else colors.outline),
+                ) { Text("Clear") }
+                Spacer(Modifier.weight(1f))
                 if (sharesText) {
                     val app = apps.firstOrNull { it.id == state.aiApp } ?: apps.first()
                     AskButton(
@@ -192,6 +218,17 @@ internal fun AskField(state: AnalysisState, modifier: Modifier, cursor: Boolean 
                 }
             }
         }
+    }
+
+    if (waiting != null) {
+        // The depth reached so far, read as it grows.
+        val depth = state.resultFor(state.tree.current.position.fen)?.depth ?: 0
+        AlertDialog(
+            onDismissRequest = { waiting = null },
+            confirmButton = { TextButton(onClick = { waiting = null }) { Text("Cancel") } },
+            title = { Text("Waiting for depth ${Prompt.MIN_DEPTH}") },
+            text = { Text("The engine is at depth $depth. The question goes as soon as it reaches depth ${Prompt.MIN_DEPTH}.") },
+        )
     }
 
     message?.let {

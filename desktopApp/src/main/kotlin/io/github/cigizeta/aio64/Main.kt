@@ -29,7 +29,6 @@ import io.github.cigizeta.aio64.lichess.HttpLichessApi
 import io.github.cigizeta.aio64.lichess.HttpTokenApi
 import io.github.cigizeta.aio64.lichess.LichessToken
 import io.github.cigizeta.aio64.lichess.Sent
-import io.github.cigizeta.aio64.players.HttpProfiles
 import io.github.cigizeta.aio64.lichess.lichessAccount
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -148,7 +147,6 @@ fun main() {
     // a refused move leaves the board. The game stream's updates reach the
     // board's live tree.
     state.correspondence = correspondence
-    state.profiles = HttpProfiles()
     state.lichessOwner = { currentSettings.lichessTokenOwner }
     correspondence.onGameUpdate = state::applyLive
     correspondence.onSync = state::syncChanged

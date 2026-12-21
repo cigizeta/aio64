@@ -54,6 +54,12 @@ interface TokenApi {
 interface LichessApi {
     fun ongoing(): List<OngoingGame>
 
+    /** When the side to move runs out of time in each of [gameIds], in
+     * epoch milliseconds: the last move's time plus the days per move (in
+     * correspondence, each move gives back the whole time). One request for
+     * all; games without a clock are left out. */
+    fun deadlines(gameIds: List<String>): Map<String, Long>
+
     fun challenges(): ChallengeLists
 
     /** Every correspondence seek in the lobby. Undocumented endpoint: it may
@@ -62,8 +68,6 @@ interface LichessApi {
 
     /** Posts a correspondence seek; returns its ID. */
     fun postSeek(request: GameRequest): String
-
-    fun createChallenge(username: String, request: GameRequest)
 
     fun acceptChallenge(id: String)
 
@@ -81,12 +85,6 @@ interface LichessApi {
     /** The finished game as one NDJSON line of Lichess's game export, for
      * the games database (games.Lichess.parse). */
     fun exportGame(gameId: String): String
-
-    /** Players whose name starts with [term] (4 characters at least). */
-    fun playerAutocomplete(term: String): List<PlayerHit>
-
-    /** A public profile, or null if there is no such player. */
-    fun user(username: String): LichessProfile?
 
     /** The event stream: games starting and finishing, challenges. */
     fun events(): LineStream

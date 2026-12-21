@@ -1,7 +1,16 @@
 # TODO
 
-**Resume here (2026-12-19), branch `dante`, all committed and
-pushed.**
+**Resume here (2026-12-21), branch `dante`.** Next steps, in this order
+(developer, 2026-12-21):
+
+1. Pull request and squash merge of `dante` into `main`.
+2. Landscape for tablets, perhaps with landscape kept off on phones; it may
+   need a 32 GB PC and a tablet emulator.
+3. The Windows pass.
+4. Game review (game-review-brainstorm.md).
+
+Postponed, hard and unclear (developer, 2026-12-21): search of notes and
+positions, the Chessable-like repertoire slot and its EPUB (below).
 
 Done on 2026-12-02: score badges (eval-badge-v1.md) and the evaluation bar
 (eval-bar-v1.md) on the desktop; Android restored (android-restore-v1.md:
@@ -114,6 +123,37 @@ the desktop's Notes tab in the Windows pass (its PGN tab shows no
 marks until then); search, tags, similar positions later. It settles two
 decisions below: notes are the one exception to "not a database", and
 they are not PGN comments (never in the PGN).
+
+**Postponed, to design later (developer, 2026-12-21): a Chessable-like
+repertoire slot.**
+A fixed slot in the boards list, built from the notes, with an open
+design. Settled in the discussion: the worry behind "Search notes" was
+text typed once and never found again, since a note shows only at its
+position; the repertoire is what lets it be found. It resembles a PGN but
+cannot be one: notes belong to positions, so transpositions make a graph
+of positions joined by moves, not a tree (exporting to other apps would
+repeat the transposed parts). Reading it is the core; drilling, as
+Chessable does, is a separate question. Themes for search come from game
+review, not from tags typed by hand. The boards list has no room left
+(8 boards and three fixed entries fill the phone's screen): a fourth
+fixed entry means 7 boards, or a list that scrolls. Search notes was
+dropped from ☰ meanwhile.
+
+The problem the other apps do not have: orphans, notes at positions
+reached any way at all (a pasted FEN, a deep analysis), with no path from
+the start. Ideas, not decided: record the board's moves with each new
+note; find a path for old ones in the games database or the book; link
+notes one move apart to each other; keep the rest in an "Unlinked"
+chapter, never hidden.
+
+**An EPUB, one page per position** (developer, 2026-12-21), a way around
+the graph: a diagram, the note, links forward ("after 3...Bb4, see page
+57") and back ("reached from pages 12 and 40"); transpositions are two
+pages linking to one, an orphan is a page only the index reaches. Pages in
+opening and move order; an index by opening, later by theme. An EPUB is a
+zip of small XHTML pages with SVG diagrams: shared code, no new library,
+the same on phone and desktop, read in any e-book reader without Aio64.
+No PDF: never printed (developer).
 
 **No desktop app checks until the Android work is complete (developer,
 2026-12-19).** Plans ask only for phone checks, `:shared:jvmTest` and

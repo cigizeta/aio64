@@ -68,15 +68,16 @@ class NotesStateTest {
     }
 
     @Test
-    fun noNotesInALiveGame() {
+    fun notesShowInALiveGame() {
         // Written while analyzing...
         val analysis = state()
         analysis.notes!!.startEditing(analysis.tree.current)
         analysis.notes!!.type("prepared")
         analysis.notes!!.endEditing()
-        // ...the same position in a live game shows nothing.
+        // ...the same position in a live game shows it: your own notes are
+        // fair in correspondence (developer, 2026-12-21).
         val live = state(GameTree(live = LiveGame("abcdefgh", Color.WHITE)))
-        assertFalse(live.hasNote())
+        assertTrue(live.hasNote())
     }
 
     @Test

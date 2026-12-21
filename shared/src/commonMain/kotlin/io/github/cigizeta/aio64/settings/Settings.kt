@@ -31,7 +31,10 @@ data class Settings(
 data class Account(val site: Site, val username: String)
 
 @Serializable
-enum class Site { Lichess, ChessCom }
+/** In the order of the sites' names, so no site is favored: Chess.com, then
+ * Lichess (developer). Accounts and the choice of site follow it. Stored by
+ * name, never by position: the order can change. */
+enum class Site { ChessCom, Lichess }
 
 /** One secret in the operating system's credential store. */
 interface SecretStore {

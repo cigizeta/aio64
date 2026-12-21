@@ -33,8 +33,12 @@ import io.github.cigizeta.aio64.games.AccountCheck
 import io.github.cigizeta.aio64.games.LocalGames
 import io.github.cigizeta.aio64.games.MAX_ACCOUNTS
 import io.github.cigizeta.aio64.games.ResourceOpenings
+import io.github.cigizeta.aio64.lichess.Correspondence
+import io.github.cigizeta.aio64.lichess.HttpLichessApi
 import io.github.cigizeta.aio64.lichess.HttpTokenApi
 import io.github.cigizeta.aio64.lichess.LichessException
+import io.github.cigizeta.aio64.lichess.Sent
+import io.github.cigizeta.aio64.lichess.lichessAccount
 import io.github.cigizeta.aio64.lichess.LichessOAuth
 import io.github.cigizeta.aio64.lichess.LichessToken
 import io.github.cigizeta.aio64.settings.Account
@@ -63,9 +67,9 @@ import kotlin.concurrent.thread
 
 /**
  * The analysis board with Stockfish, the Explorer's book, the Wikibook, Ask AI, notes, the
- * followed accounts' finished games, the saved session and the settings, for now without
- * playing on Lichess. The desktop wiring
- * (desktopApp's main) comes over one service at a time.
+ * followed accounts' finished games, Lichess correspondence play (while the app is in
+ * front), the saved session and the settings. The desktop wiring (desktopApp's main)
+ * comes over one service at a time.
  */
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -90,6 +94,10 @@ class MainActivity : ComponentActivity() {
                     AppState.save(this@MainActivity)
                 }
             }
+            // Back: from the play screen to the Ongoing games list, from the
+            // list to an analysis board. Settings' own Back, registered
+            // later, comes first while they are open.
+            BackHandler(enabled = state.ongoingShown || state.finishedShown || state.isLive) { state.portraitBack() }
             App(state, settings = {
                 // The open section, or null for the list. The arrow and the
                 // system's Back both go one step back: section, list, board.
@@ -150,11 +158,13 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         AppState.analysis(this).appHidden(false)
+        AppState.appShown(this, true)
     }
 
     // Saved here too: Android may kill an app out of sight without notice.
     override fun onStop() {
         AppState.analysis(this).appHidden(true)
+        AppState.appShown(this, false)
         AppState.save(this)
         super.onStop()
     }
@@ -191,7 +201,16 @@ private object AppState {
         state = it
         settings = settingsStore(context).load()
         checkTokenOwner(context)
+        // Back where the user left: the last board, or the Ongoing list.
+        val last = store(context).load()
+        if (last?.ongoingShown == true) it.showOngoing()
+        if (last?.finishedShown == true) it.showFinished()
+        // The account first: setting it goes to page 1.
+        it.filterFinished(last?.finishedAccount)
+        it.finishedPage = last?.finishedPage ?: 0
         it.aiApp = settings.aiApp
+        // An ended game stays on the playing board; Analyse copies it.
+        it.keepEndedOnPlayingBoard = true
         val app = context.applicationContext
         it.onAiAppChosen = { id -> updateSettings(app, settings.copy(aiApp = id)) }
         it.book = { ResourceBook.book }
@@ -201,8 +220,10 @@ private object AppState {
         it.notes = NotesState(NoteStore(File(context.filesDir, "notes")))
         // The followed accounts' finished games, read from Settings each
         // time; synced from ☰ and once a day in the background.
-        games = LocalGames(accounts = { settings.accounts }, gamesFile(context)).also { games -> it.games = games }
+        val localGames = LocalGames(accounts = { settings.accounts }, gamesFile(context)).also { games -> it.games = games }
+        games = localGames
         GamesSyncWorker.schedule(context.applicationContext)
+        startCorrespondence(context.applicationContext, it, localGames)
         // Both read ahead in the background, at once. At normal priority: at a
         // low one, Stockfish's search would leave them almost no processor time.
         thread(isDaemon = true, name = "opening-names") { ResourceOpenings.name(0) }
@@ -213,6 +234,89 @@ private object AppState {
     private fun settingsStore(context: Context) = SettingsStore(context.filesDir.toPath())
 
     private var games: LocalGames? = null
+
+    /** Lichess correspondence play; runs only while the app is in front. */
+    private var correspondence: Correspondence? = null
+
+    /** The token, read from its encrypted store when the service starts or
+     * the token changes; null without one. */
+    @Volatile private var lichessToken: String? = null
+
+    /**
+     * Lichess correspondence games, wired as the desktop does: the board's
+     * confirmed moves, draws and Resign go to Lichess, the board's live game
+     * is followed through its stream. Started by [appShown], not here: the
+     * service runs only while the app is in front (no notifications, nothing
+     * in the background).
+     */
+    private fun startCorrespondence(context: Context, state: AnalysisState, localGames: LocalGames) {
+        lichessToken = tokenStore(context).load()
+        val service = Correspondence(
+            api = HttpLichessApi(token = { lichessToken }),
+            store = localGames,
+            owner = { lichessAccount(settings.lichessTokenOwner) },
+            scope = scope,
+            io = Dispatchers.IO,
+            onFinished = { record ->
+                state.liveEnded(record)
+                state.gamesChanged()
+            },
+        )
+        correspondence = service
+        state.correspondence = service
+        state.lichessOwner = { settings.lichessTokenOwner }
+        service.onGameUpdate = state::applyLive
+        service.onSync = state::syncChanged
+        state.onLiveMove = { live, move ->
+            scope.launch {
+                when (val sent = service.move(live.gameId, move.uci)) {
+                    Sent.Done -> state.moveSent(live.gameId)
+                    // No message: the connection line shows what is true now.
+                    Sent.Offline -> state.moveNotSent(live.gameId)
+                    is Sent.Refused -> state.moveRefused(live.gameId, move, sent.message)
+                }
+            }
+        }
+        // Draws and resigning go the same way as a move.
+        fun actionResult(gameId: String, sent: Sent) = when (sent) {
+            Sent.Done -> state.actionSent(gameId)
+            Sent.Offline -> state.actionNotSent(gameId)
+            is Sent.Refused -> state.actionRefused(gameId, sent.message)
+        }
+        state.onResign = { gameId -> scope.launch { actionResult(gameId, service.resign(gameId)) } }
+        state.onDraw = { gameId, accept -> scope.launch { actionResult(gameId, service.draw(gameId, accept)) } }
+        // One game stream at most: the live game on the board, followed from
+        // when it is shown until another board is.
+        scope.launch {
+            snapshotFlow { state.revision; state.tree.live?.gameId }
+                .collect { if (shown) service.watch(it) }
+        }
+    }
+
+    /** Whether the app is in front, so the service may run. */
+    private var shown = false
+
+    /**
+     * In front: everything read again and the board's live game followed
+     * (an opponent's move while away arrives now). Out of sight: the
+     * connections close, as Stockfish freezes.
+     */
+    fun appShown(context: Context, visible: Boolean) {
+        shown = visible
+        val service = correspondence ?: return
+        if (visible) {
+            service.restart()
+            service.watch(analysis(context).tree.live?.gameId)
+        } else {
+            service.stop()
+        }
+    }
+
+    /** After the token was stored or removed: read it again and restart. */
+    private fun tokenChanged(context: Context) {
+        lichessToken = tokenStore(context).load()
+        if (shown) appShown(context, true)
+    }
 
     private val handler = Handler(Looper.getMainLooper())
 
@@ -345,18 +449,22 @@ private object AppState {
             return "The token could not be stored on this phone."
         }
         updateSettings(context, updated)
+        tokenChanged(context)
         return null
     }
 
     fun removeToken(context: Context) {
         dropToken(context)
         updateSettings(context, LichessToken.withoutToken(settings))
+        tokenChanged(context)
     }
 
     /** The token goes with the account that owns it, and so do its games. */
     fun deleteAccount(context: Context, account: Account) {
-        if (LichessToken.ownedBy(settings, account)) dropToken(context)
+        val owned = LichessToken.ownedBy(settings, account)
+        if (owned) dropToken(context)
         updateSettings(context, LichessToken.withoutAccount(settings, account))
+        if (owned) tokenChanged(context)
         val games = games ?: return
         scope.launch {
             games.delete(account)
@@ -379,15 +487,20 @@ private object AppState {
     // The app's private folder: kept by updates, deleted on uninstall.
     private fun store(context: Context) = SessionStore(context.filesDir.toPath())
 
-    // Without a Lichess token a live game's state could not be checked.
-    private fun savedTrees(context: Context): Trees? = store(context).load()?.restoreTrees(liveAllowed = false)
+    // Live games come back live only with a token: without one their state
+    // cannot be checked, so they are dropped. (settings are loaded first.)
+    private fun savedTrees(context: Context): Trees? = store(context).load()?.restoreTrees(
+        liveAllowed = settingsStore(context).load().lichessTokenOwner != null && tokenStore(context).load() != null,
+    )
 
     /** Saves the open trees. A failure (a full disk) must not stop the app:
      * the next change tries again. */
     fun save(context: Context) {
         val state = state ?: return
         try {
-            store(context).save(state.trees.toSession(window = null, realMoves = state::realMoves))
+            store(context).save(
+                state.trees.toSession(window = null, realMoves = state::realMoves).copy(ongoingShown = state.ongoingShown, finishedShown = state.finishedShown, finishedPage = state.finishedPage, finishedAccount = state.finishedAccount),
+            )
         } catch (e: IOException) {
             Log.w("Aio64", "The session was not saved", e)
         }

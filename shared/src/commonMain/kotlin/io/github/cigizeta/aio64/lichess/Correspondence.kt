@@ -51,6 +51,8 @@ class Correspondence(
     private val silenceMillis: Long = 20_000L,
     /** A monotonic clock in milliseconds. */
     private val now: () -> Long = monotonicMillis(),
+    /** The wall clock, in epoch milliseconds: deadlines are given in it. */
+    private val wallNow: () -> Long = ::epochMillis,
 ) {
     /** The ongoing games: your turn first, then the least time left. */
     var games: List<OngoingGame> by mutableStateOf(emptyList())
@@ -59,14 +61,19 @@ class Correspondence(
     /** When [games] was read, on [now]'s clock. */
     private var readAt = 0L
 
+    /** The games whose time left came from their deadline: the side to
+     * move's, yours or the opponent's. */
+    private var fromDeadline: Set<String> = emptySet()
+
     /**
-     * Your time left in [game] now, in seconds: the time Lichess gave at
-     * the last read, counted down since, on your turn only (the clock runs
-     * only for the side to move). Null for an unlimited game.
+     * The time left now, in seconds, of the side to move in [game] (yours on
+     * your turn, the opponent's on theirs): the time at the last read,
+     * counted down since. Without a deadline, only Lichess's own figure,
+     * counted down on your turn only. Null for an unlimited game.
      */
     fun secondsLeft(game: OngoingGame): Long? {
         val left = game.secondsLeft ?: return null
-        if (!game.isMyTurn) return left
+        if (!game.isMyTurn && game.gameId !in fromDeadline) return left
         return (left - (now() - readAt) / 1000).coerceAtLeast(0)
     }
 
@@ -294,7 +301,18 @@ class Correspondence(
      * is stored. Internal for tests. */
     internal suspend fun readAll() {
         val me = owner() ?: return
-        val listed = withContext(io) { api.ongoing() }
+        val read = withContext(io) { api.ongoing() }
+        // The side to move's real time left, from each game's deadline; a
+        // failed read keeps Lichess's own figure (the list still shows).
+        val deadlines = try {
+            withContext(io) { api.deadlines(read.map { it.gameId }) }
+        } catch (e: LichessException) {
+            emptyMap()
+        }
+        val wall = wallNow()
+        val listed = read.map { g ->
+            deadlines[g.gameId]?.let { g.copy(secondsLeft = ((it - wall) / 1000).coerceAtLeast(0)) } ?: g
+        }
         val listedIds = listed.map { it.gameId }.toSet()
 
         // Games stored as ongoing but no longer listed have ended. One that
@@ -309,6 +327,7 @@ class Correspondence(
         }
         store.saveOngoing(me, listed)
         readAt = now()
+        fromDeadline = deadlines.keys
         games = sorted(listed)
 
         challenges = withContext(io) { api.challenges() }
@@ -353,8 +372,6 @@ class Correspondence(
     suspend fun cancel(challenge: Challenge): String? = act { api.cancelChallenge(challenge.id) }
 
     suspend fun postSeek(request: GameRequest): String? = act { api.postSeek(request) }
-
-    suspend fun challenge(username: String, request: GameRequest): String? = act { api.createChallenge(username, request) }
 
     /**
      * Runs a play action in game [gameId]. No answer at all means the
@@ -402,6 +419,9 @@ private fun monotonicMillis(): () -> Long {
     val start = TimeSource.Monotonic.markNow()
     return { start.elapsedNow().inWholeMilliseconds }
 }
+
+@OptIn(kotlin.time.ExperimentalTime::class)
+private fun epochMillis(): Long = kotlin.time.Clock.System.now().toEpochMilliseconds()
 
 /** The token owner's Lichess account. */
 fun lichessAccount(owner: String?): Account? = owner?.let { Account(Site.Lichess, it) }

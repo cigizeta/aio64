@@ -52,16 +52,8 @@ fun ExplorerTab(state: AnalysisState, modifier: Modifier) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
 
     state.revision
-    // A live game: the whole Explorer is off. A book would be help.
-    if (state.isLive) {
-        Text(
-            "Live game on Lichess: the Explorer is off.",
-            modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            style = MaterialTheme.typography.bodySmall,
-            color = muted,
-        )
-        return
-    }
+    // On in a live game too: books were always fair in correspondence; only
+    // engines and AI are help (developer, 2026-12-21).
     // Null only for a moment, when the app has just started.
     val shown = state.explorer ?: return
 
@@ -82,7 +74,7 @@ fun ExplorerTab(state: AnalysisState, modifier: Modifier) {
                 when {
                     shown.minGames == null -> item { Text("No book in this build.", color = muted) }
                     // Not "Out of book": ours is only one book, not theory (developer).
-                    shown.moves.isEmpty() -> item { Text("No moves in the book.", color = muted) }
+                    shown.moves.isEmpty() -> item { Text("No moves in the book for this position.", color = muted) }
                     else -> {
                         items(shown.moves, key = { "book/${it.move.uci}" }) { played ->
                             BookRow(
@@ -112,7 +104,6 @@ fun ExplorerTab(state: AnalysisState, modifier: Modifier) {
 @Composable
 fun ExplorerReader(state: AnalysisState) {
     state.revision
-    if (state.isLive) return
     val node = state.tree.current
     LaunchedEffect(node) {
         val position = node.position

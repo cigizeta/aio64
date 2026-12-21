@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -179,11 +180,10 @@ fun AnalysisScreen(state: AnalysisState, modifier: Modifier = Modifier) {
     ScreenDialogs(state)
 }
 
-/** The dialogs shown over either screen: promotion, a player's profile, a notice. */
+/** The dialogs shown over either screen: promotion, a notice. */
 @Composable
 internal fun ScreenDialogs(state: AnalysisState) {
     if (state.promotionChoices.isNotEmpty()) PromotionDialog(state)
-    ProfileHost(state)
     state.notice?.let { message ->
         AlertDialog(
             onDismissRequest = { state.notice = null },
@@ -389,7 +389,7 @@ internal fun countdown(millis: Long): String {
  * try, and Try now.
  */
 @Composable
-private fun ConnectionLine(state: AnalysisState, small: TextStyle, muted: androidx.compose.ui.graphics.Color) {
+internal fun ConnectionLine(state: AnalysisState, small: TextStyle, muted: androidx.compose.ui.graphics.Color) {
     val sync = state.liveSync() ?: return
     if (sync == LiveSync.Live || state.liveState()?.isOver == true) return
     val service = state.correspondence
@@ -491,13 +491,17 @@ private fun LivePlay(state: AnalysisState, small: TextStyle, muted: androidx.com
 
 /** The analysis selector, +, × and the app menu. [selectorOnly] (portrait):
  * the selector alone, the rest being in the ☰ menu; there [onOpenList]
- * opens the portrait's boards dialog instead of the dropdown. */
+ * opens the portrait's boards dialog instead of the dropdown, [title]
+ * replaces the board's name (the Ongoing games screen). */
 @Composable
 internal fun TreeRow(
     state: AnalysisState,
     modifier: Modifier,
     selectorOnly: Boolean = false,
     onOpenList: (() -> Unit)? = null,
+    title: String? = null,
+    badge: Int = 0,
+    icon: (@Composable () -> Unit)? = null,
 ) {
     // The trees are plain objects: reading revision is what redraws this
     // row when they change (label, count, close enabled).
@@ -517,15 +521,25 @@ internal fun TreeRow(
                 // live game); reaching the limit is said when it happens.
                 // A long name ends in "…" (cut at a word, it left a dangling
                 // comma); the ▾ stays visible.
-                Text(
-                    trees.label(trees.currentIndex),
-                    Modifier.weight(1f, fill = selectorOnly),
-                    // Portrait: larger, as the bar's title.
-                    style = if (selectorOnly) MaterialTheme.typography.titleMedium else LocalTextStyle.current,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    softWrap = false,
-                )
+                // The badge (Ongoing's games on your turn) right after the
+                // title, the triangle still at the end.
+                Row(Modifier.weight(1f, fill = selectorOnly), verticalAlignment = Alignment.CenterVertically) {
+                    // Portrait's fixed entries: the postcard, the two pawns.
+                    if (icon != null) {
+                        icon()
+                        Spacer(Modifier.width(10.dp))
+                    }
+                    Text(
+                        title ?: trees.label(trees.currentIndex),
+                        Modifier.weight(1f, fill = false),
+                        // Portrait: larger, as the bar's title.
+                        style = if (selectorOnly) MaterialTheme.typography.titleMedium else LocalTextStyle.current,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        softWrap = false,
+                    )
+                    if (badge > 0) CircledCount(badge, Modifier.padding(start = 8.dp))
+                }
                 if (selectorOnly) {
                     // Portrait: a drawn triangle, larger than the ▾
                     // character, which strained the eye on the phone.
@@ -585,6 +599,20 @@ internal fun DropTriangle() {
     }
 }
 
+/** A left arrow, the play screen's way back to the Ongoing games list;
+ * drawn with the same stroke as the bottom bar's arrows. */
+@Composable
+internal fun BackArrowIcon() {
+    val color = LocalContentColor.current
+    Canvas(Modifier.size(24.dp)) {
+        val w = size.width
+        val stroke = 2.5.dp.toPx()
+        drawLine(color, androidx.compose.ui.geometry.Offset(w * 0.2f, w / 2), androidx.compose.ui.geometry.Offset(w * 0.82f, w / 2), stroke, androidx.compose.ui.graphics.StrokeCap.Round)
+        drawLine(color, androidx.compose.ui.geometry.Offset(w * 0.2f, w / 2), androidx.compose.ui.geometry.Offset(w * 0.44f, w * 0.26f), stroke, androidx.compose.ui.graphics.StrokeCap.Round)
+        drawLine(color, androidx.compose.ui.geometry.Offset(w * 0.2f, w / 2), androidx.compose.ui.geometry.Offset(w * 0.44f, w * 0.74f), stroke, androidx.compose.ui.graphics.StrokeCap.Round)
+    }
+}
+
 /** Asks before closing the board's tree, naming the trees renamed by it. */
 @Composable
 internal fun CloseBoardDialog(state: AnalysisState, onClose: () -> Unit, onClosed: () -> Unit = {}) {
@@ -622,13 +650,12 @@ internal fun CloseBoardDialog(state: AnalysisState, onClose: () -> Unit, onClose
     )
 }
 
-/** The app menu (⋮): Paste PGN or FEN, Find player, Settings, About. More items enter only once each is designed. */
+/** The app menu (⋮): Paste PGN or FEN, Settings, About. More items enter only once each is designed. */
 @Composable
 private fun AppMenu(state: AnalysisState) {
     var open by remember { mutableStateOf(false) }
     var about by remember { mutableStateOf(false) }
     var paste by remember { mutableStateOf(false) }
-    var find by remember { mutableStateOf(false) }
     Box {
         TextButton(onClick = { open = true }, contentPadding = COMPACT) { DotsIcon() }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
@@ -639,15 +666,6 @@ private fun AppMenu(state: AnalysisState) {
                 onClick = {
                     open = false
                     if (state.canPaste()) paste = true
-                },
-            )
-            // Allowed in a live game too: a profile is no help with it.
-            DropdownMenuItem(
-                text = { Text("Find player") },
-                leadingIcon = { MagnifierIcon() },
-                onClick = {
-                    open = false
-                    find = true
                 },
             )
             DropdownMenuItem(
@@ -670,10 +688,9 @@ private fun AppMenu(state: AnalysisState) {
     }
     if (about) AboutDialog(onClose = { about = false })
     if (paste) PasteDialog(onOpen = state::paste, onClose = { paste = false })
-    if (find) FindPlayerDialog(state, onClose = { find = false })
 }
 
-/** "Find player": a magnifying glass (a ring and a handle). Same size,
+/** A magnifying glass (a ring and a handle), for searching. Same size,
  * stroke and color as [GearIcon]. */
 @Composable
 internal fun MagnifierIcon() {
@@ -980,10 +997,13 @@ internal fun GearIcon() {
  * circled digit, which depends on the font. Ongoing's games on your turn. */
 @Composable
 internal fun CircledCount(count: Int, modifier: Modifier = Modifier) {
+    // A circle for one digit, a pill that widens for more.
     Box(
         modifier
-            .size(20.dp)
-            .background(MaterialTheme.colorScheme.primary, CircleShape),
+            .height(20.dp)
+            .widthIn(min = 20.dp)
+            .background(MaterialTheme.colorScheme.primary, CircleShape)
+            .padding(horizontal = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -1055,7 +1075,7 @@ internal fun TrashIcon() {
 }
 
 /** "3. Bb5" or "3... a6": a move as the PGN writes it. */
-private fun moveLabel(node: Node): String {
+internal fun moveLabel(node: Node): String {
     // From the position before the move, so custom starts number right too.
     val before = node.parent?.position ?: return ""
     val number = before.fullmoveNumber
@@ -1099,6 +1119,7 @@ internal fun PgnText(
     players: Boolean = false,
     copyButton: Boolean = true,
     onNote: () -> Unit = {},
+    header: @Composable () -> Unit = {},
 ) {
     state.revision
     val tree = state.tree
@@ -1132,11 +1153,16 @@ internal fun PgnText(
                 contentPadding = COMPACT,
             ) { if (copied) CheckIcon() else CopyIcon() }
         }
-        // Portrait: the players and the result, which have no strips there.
-        if (players) PlayersLine(state, Modifier.fillMaxWidth().padding(start = PADDING, top = 8.dp, end = PADDING))
         val result = if (players) gameEnd(tree) else null
         Box(Modifier.fillMaxWidth().weight(1f)) {
-            PgnFlow(state, tokens, tree.current, result, onNote, Modifier.fillMaxSize().padding(end = SCROLLBAR_GAP).verticalScroll(scroll).padding(PADDING))
+            // Portrait: [header] (the play screen's status) and the players,
+            // which have no strips there, scroll away with the moves
+            // (fixed, they took the moves' room, developer).
+            Column(Modifier.fillMaxSize().padding(end = SCROLLBAR_GAP).verticalScroll(scroll)) {
+                header()
+                if (players) PlayersLine(state, Modifier.fillMaxWidth().padding(start = PADDING, top = 8.dp, end = PADDING))
+                PgnFlow(state, tokens, tree.current, result, onNote, Modifier.fillMaxWidth().padding(PADDING))
+            }
             VerticalScrollbarFor(scroll, Modifier.align(Alignment.CenterEnd).fillMaxHeight())
         }
     }

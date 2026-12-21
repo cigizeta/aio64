@@ -20,8 +20,7 @@ data class GameLine(
     val mine: Outcome?,
     val whiteIsYou: Boolean,
     val blackIsYou: Boolean,
-    /** Where the game was played: the players' names open their profiles
-     * there. Null when unknown (names then not clickable). */
+    /** Where the game was played. Null when unknown. */
     val site: io.github.cigizeta.aio64.settings.Site? = null,
 )
 

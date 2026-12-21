@@ -21,8 +21,8 @@ val Site.title: String get() = when (this) {
 /** "Lichess: alice". */
 val Account.label: String get() = "${site.title}: $username"
 
-/** The order accounts are listed in everywhere: by site (Lichess, then
- * Chess.com), then by name, ignoring case. */
+/** The order accounts are listed in everywhere: by site ([Site]'s order:
+ * Chess.com, then Lichess), then by name, ignoring case. */
 fun List<Account>.inOrder(): List<Account> =
     sortedWith(compareBy<Account> { it.site }.thenBy { it.username.lowercase() })
 

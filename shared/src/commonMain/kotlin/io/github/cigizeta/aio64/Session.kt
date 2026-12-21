@@ -7,6 +7,7 @@ import io.github.cigizeta.aio64.chess.GameTree
 import io.github.cigizeta.aio64.chess.Pgn
 import io.github.cigizeta.aio64.chess.PgnException
 import io.github.cigizeta.aio64.chess.Trees
+import io.github.cigizeta.aio64.settings.Account
 import kotlinx.serialization.Serializable
 
 /** What session.json holds: the open trees and the window. */
@@ -15,6 +16,14 @@ data class Session(
     val trees: List<SavedTree> = emptyList(),
     val currentTree: Int = 0,
     val window: SavedWindow? = null,
+    /** Portrait: the Ongoing games list was shown last, not a board. */
+    val ongoingShown: Boolean = false,
+    /** Portrait: the Finished games list was shown last. */
+    val finishedShown: Boolean = false,
+    /** Portrait: the Finished games page last shown, from 0. */
+    val finishedPage: Int = 0,
+    /** Portrait: the account Finished games is filtered by; null for all. */
+    val finishedAccount: Account? = null,
 )
 
 /** One tree as PGN (headers, moves, variations), plus what PGN cannot

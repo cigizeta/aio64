@@ -14,6 +14,7 @@ import io.github.cigizeta.aio64.games.key
 import io.github.cigizeta.aio64.games.title
 import io.github.cigizeta.aio64.games.isoDate
 import io.github.cigizeta.aio64.games.speedOf
+import io.github.cigizeta.aio64.settings.Account
 import io.github.cigizeta.aio64.settings.Site
 import io.github.cigizeta.aio64.chess.Color
 import io.github.cigizeta.aio64.chess.GameRef
@@ -60,9 +61,11 @@ class AnalysisState(val trees: Trees = Trees()) {
 
     /**
      * True while the board shows a Lichess correspondence game still being
-     * played. Then nothing that could help is allowed: no engine, no
-     * question to an AI, no Explorer, no copy or paste, no moves but your own on your
-     * turn at the game's last position. Every such feature checks this.
+     * played. Then no chip may help: no engine, no question to an AI; no
+     * copy or paste, no moves but your own on your turn at the game's last
+     * position. Books (the Explorer, the Wikibook) and your own notes stay
+     * on, as they always were fair in correspondence. Every such feature
+     * checks this.
      */
     val isLive: Boolean get() {
         revision
@@ -71,6 +74,106 @@ class AnalysisState(val trees: Trees = Trees()) {
 
     /** True while the Settings dialog is open. */
     var settingsOpen by mutableStateOf(false)
+
+    /**
+     * Portrait: the Ongoing games screen is shown, in place of the board. It
+     * is a fixed entry of the boards list, outside the boards; the live
+     * tree is the other, the playing board (its own play screen).
+     */
+    var ongoingShown by mutableStateOf(false)
+        private set
+
+    /** Portrait: the Finished games screen is shown, in place of the board:
+     * another fixed entry, above Ongoing games. */
+    var finishedShown by mutableStateOf(false)
+        private set
+
+    /** The Finished games page shown, from 0: kept while other screens are
+     * shown, and in the session. */
+    var finishedPage by mutableStateOf(0)
+
+    /** The first game of the Finished games page last read ("site/id"),
+     * and [gamesRevision] then: after a sync, the page is the one this
+     * game is on now (newer games push it down), so the same games stay in
+     * view (developer). */
+    var finishedAnchor: String? = null
+    var finishedReadAt: Int = -1
+
+    /** The followed account Finished games shows, or null for all of them;
+     * kept in the session. */
+    var finishedAccount by mutableStateOf<Account?>(null)
+        private set
+
+    /** Filters Finished games by [account] (null: all), from page 1. */
+    fun filterFinished(account: Account?) {
+        if (account == finishedAccount) return
+        finishedAccount = account
+        finishedPage = 0
+        finishedAnchor = null
+    }
+
+    fun showFinished() {
+        cancelMove()
+        playCardOpen = false
+        asking = null
+        ongoingShown = false
+        finishedShown = true
+        changed()
+    }
+
+    /** Portrait's play screen: ☰'s card (Offer draw, Resign, Flip board) is
+     * open over the moves. Back closes it first. */
+    var playCardOpen by mutableStateOf(false)
+        private set
+
+    fun openPlayCard() {
+        playCardOpen = true
+    }
+
+    /** Closes the card, and drops a question it was asking. */
+    fun closePlayCard() {
+        playCardOpen = false
+        asking = null
+        changed()
+    }
+
+    fun showOngoing() {
+        cancelMove()
+        playCardOpen = false
+        asking = null
+        finishedShown = false
+        ongoingShown = true
+        changed()
+    }
+
+    /**
+     * Portrait's Back: from the play screen to the Ongoing games list, from
+     * the list to an analysis board. False when there is nowhere to go back
+     * to (the system then does what it does).
+     */
+    fun portraitBack(): Boolean {
+        when {
+            isLive && pendingMove != null -> cancelMove()
+            playCardOpen -> closePlayCard()
+            ongoingShown || finishedShown -> leaveOngoing()
+            isLive -> showOngoing()
+            else -> return false
+        }
+        return true
+    }
+
+    /** Leaves a list (Ongoing or Finished games) for an analysis board: the
+     * board shown, unless it is the playing board, then the first analysis
+     * board (a new one if none). */
+    private fun leaveOngoing() {
+        ongoingShown = false
+        finishedShown = false
+        if (tree.isLive) {
+            val analysis = trees.list.indexOfFirst { !it.isLive }
+            if (analysis >= 0) trees.select(analysis) else trees.open(GameTree())
+        }
+        changed()
+    }
 
     /** The local game databases; set by the app at startup. */
     var games: GamesService? = null
@@ -81,24 +184,8 @@ class AnalysisState(val trees: Trees = Trees()) {
     /** The Lichess token's account, or null without a token; set by the app. */
     var lichessOwner: () -> String? = { null }
 
-    /** The seek and challenge dialog's last choices, for its next opening. */
+    /** The seek dialog's last choices, for its next opening. */
     var lastRequest: GameRequest = GameRequest(days = 3, rated = true, color = "random")
-
-    /** Reads players' public profiles; set by the app. */
-    var profiles: io.github.cigizeta.aio64.players.Profiles? = null
-
-    /** The player whose profile popup is open (site and username); null
-     * when none is. */
-    var profileShown by mutableStateOf<Pair<io.github.cigizeta.aio64.settings.Site, String>?>(null)
-
-    /** A player's name was clicked: opens the profile popup. */
-    fun showProfile(site: io.github.cigizeta.aio64.settings.Site, username: String) {
-        profileShown = site to username
-    }
-
-    /** The Lichess username a challenge is being prepared for (the
-     * request dialog is open); null when none. */
-    var challengeTo by mutableStateOf<String?>(null)
 
     /** Reads the Explorer's book of games, null when this build has none; set
      * by the app at startup. Slow the first time: not on the UI's thread. */
@@ -112,11 +199,12 @@ class AnalysisState(val trees: Trees = Trees()) {
      * there is no Notes tab. */
     var notes: NotesState? = null
 
-    /** Whether the board's position (or [at]'s) has a note to show: never
-     * in a live game (a note is free text, and could carry engine lines). */
+    /** Whether the board's position (or [at]'s) has a note to show. In a
+     * live game too: your own notes are fair in correspondence (developer,
+     * 2026-12-21). */
     fun hasNote(at: Node = tree.current): Boolean {
         val notes = notes ?: return false
-        return !isLive && notes.has(at.position)
+        return notes.has(at.position)
     }
 
     /** Opening names by position; set by the app at startup. */
@@ -231,6 +319,12 @@ class AnalysisState(val trees: Trees = Trees()) {
         }
     }
 
+    /** Ask is refused only until the running engine reaches the depth: the
+     * question can wait and go by itself. */
+    fun askWaitsForDepth(): Boolean =
+        !isLive && engine != null && !enginePaused && askRefusal() != null &&
+            tree.current.position.legalMoves.isNotEmpty()
+
     /** The question about the board's position, with the facts; null when it
      * cannot be sent. */
     fun questionHere(): String? {
@@ -338,6 +432,7 @@ class AnalysisState(val trees: Trees = Trees()) {
     fun canPlay(): Boolean {
         revision
         val live = tree.live ?: return false
+        if (live.gameId in endedLive) return false
         if (syncs[live.gameId] != LiveSync.Live) return false
         val state = liveStates[live.gameId] ?: return false
         if (state.isOver) return false
@@ -796,6 +891,9 @@ class AnalysisState(val trees: Trees = Trees()) {
     fun selectTree(index: Int) {
         cancelMove()
         asking = null
+        playCardOpen = false
+        ongoingShown = false
+        finishedShown = false
         trees.select(index)
         changed()
     }
@@ -811,7 +909,12 @@ class AnalysisState(val trees: Trees = Trees()) {
     fun open(newTree: GameTree) {
         cancelMove()
         asking = null
-        if (trees.open(newTree) == Trees.OpenResult.Full) notice = Trees.FULL_MESSAGE
+        if (trees.open(newTree) == Trees.OpenResult.Full) {
+            notice = Trees.FULL_MESSAGE
+        } else {
+            ongoingShown = false
+            finishedShown = false
+        }
         changed()
     }
 
@@ -893,8 +996,45 @@ class AnalysisState(val trees: Trees = Trees()) {
     }
 
     /**
+     * The phone keeps an ended game on the playing board, ended, never in
+     * analysis there ([liveEnded]); Analyse ([analyseEnded]) copies it to an
+     * analysis board. The desktop keeps the earlier way: the tree becomes a
+     * played game in place. Set by the app.
+     */
+    var keepEndedOnPlayingBoard = false
+
+    /** Games that ended on the playing board (Lichess ID to the finished
+     * game), with [keepEndedOnPlayingBoard]. */
+    private val endedLive = mutableStateMapOf<String, GameRecord>()
+
+    /** True when the board's live game is over (ended on the playing board,
+     * or reported over by its stream). */
+    fun liveIsOver(): Boolean {
+        revision
+        val live = tree.live ?: return false
+        return live.gameId in endedLive || liveStates[live.gameId]?.isOver == true
+    }
+
+    /**
+     * Opens the playing board's ended game on an analysis board, as any
+     * finished game (at most [Trees.MAX], the usual message when full). Read
+     * from the games database when it ended in an earlier run.
+     */
+    suspend fun analyseEnded() {
+        val live = tree.live ?: return
+        val record = endedLive[live.gameId]
+            ?: lichessOwner()?.let { owner -> games?.game(Account(Site.Lichess, owner), live.gameId) }
+        if (record == null) {
+            notice = "The finished game is not in the games database yet: try again in a moment."
+            return
+        }
+        openGame(GameTree.fromUci(record.initialFen, record.moves, playedHeaders(record), GameRef(record.site.key, record.siteId)), null)
+    }
+
+    /**
      * A live game has ended: its open tree, if any, becomes an ordinary
-     * played game, with the final moves and headers, and analysis enabled.
+     * played game, with the final moves and headers, and analysis enabled;
+     * with [keepEndedOnPlayingBoard], it stays on the playing board, ended.
      */
     fun liveEnded(record: GameRecord) {
         val index = trees.liveIndex(record.siteId)
@@ -905,6 +1045,10 @@ class AnalysisState(val trees: Trees = Trees()) {
         if (sendingAction?.gameId == record.siteId) sendingAction = null
         // Only the real moves go on: it becomes an ordinary tree.
         clearTries(trees.list[index], record.siteId)
+        if (keepEndedOnPlayingBoard) {
+            endPlayingBoard(index, record)
+            return
+        }
         realPly.remove(record.siteId)
         val tree = trees.list[index]
         val sameStart = tree.root.position.fen == (Position.fromFen(record.initialFen ?: START_FEN)?.fen)
@@ -922,6 +1066,29 @@ class AnalysisState(val trees: Trees = Trees()) {
             // Now a finished game: it moves among the finished games.
             trees.regroup()
         }
+        changed()
+    }
+
+    /**
+     * [liveEnded] on the phone: the tree keeps its place as the playing
+     * board (still live, so still blue and uncounted), with the final moves
+     * and headers, the result included; nothing can be played on it.
+     */
+    private fun endPlayingBoard(index: Int, record: GameRecord) {
+        endedLive[record.siteId] = record
+        val tree = trees.list[index]
+        val sameStart = tree.root.position.fen == (Position.fromFen(record.initialFen ?: START_FEN)?.fen)
+        if (sameStart && tree.extendMainLine(record.moves)) {
+            tree.headers = playedHeaders(record)
+        } else {
+            val rebuilt = GameTree.fromUci(record.initialFen, record.moves, playedHeaders(record), GameRef(record.site.key, record.siteId))
+                ?: return changed()
+            rebuilt.live = tree.live
+            rebuilt.flipped = tree.flipped
+            rebuilt.last()
+            trees.replace(index, rebuilt)
+        }
+        realPly[record.siteId] = record.moves.size
         changed()
     }
 
@@ -959,6 +1126,11 @@ class AnalysisState(val trees: Trees = Trees()) {
             is Trees.OpenResult.Opened -> moveTo(newTree, ply)
             is Trees.OpenResult.AlreadyOpen -> if (ply != null) moveTo(trees.list[result.index], ply)
             Trees.OpenResult.Full -> notice = Trees.FULL_MESSAGE
+        }
+        // Opened from a list (Finished games): the board is shown.
+        if (trees.current === newTree || trees.current.ref == newTree.ref) {
+            ongoingShown = false
+            finishedShown = false
         }
         changed()
     }

@@ -52,7 +52,7 @@ class AccountCheckTest {
         fun l(name: String) = Account(Site.Lichess, name)
         fun c(name: String) = Account(Site.ChessCom, name)
         assertEquals(
-            listOf(l("alice"), l("Bob"), l("carl"), c("Alice"), c("zoe")),
+            listOf(c("Alice"), c("zoe"), l("alice"), l("Bob"), l("carl")),
             listOf(c("zoe"), l("carl"), l("Bob"), c("Alice"), l("alice")).inOrder(),
         )
     }
