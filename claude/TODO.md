@@ -1,13 +1,12 @@
 # TODO
 
-**Resume here (2026-12-21), branch `dante`.** Next steps, in this order
-(developer, 2026-12-21):
+**Resume here (2026-12-21), branch `ettore`.** `dante` is squash-merged
+into `main`. Next steps, in this order (developer, 2026-12-21):
 
-1. Pull request and squash merge of `dante` into `main`.
-2. Landscape for tablets, perhaps with landscape kept off on phones; it may
+1. Landscape for tablets, perhaps with landscape kept off on phones; it may
    need a 32 GB PC and a tablet emulator.
-3. The Windows pass.
-4. Game review (game-review-brainstorm.md).
+2. The Windows pass.
+3. Game review (game-review-brainstorm.md).
 
 Postponed, hard and unclear (developer, 2026-12-21): search of notes and
 positions, the Chessable-like repertoire slot and its EPUB (below).
