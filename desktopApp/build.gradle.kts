@@ -69,6 +69,9 @@ compose.desktop {
             targetFormats(TargetFormat.Deb, TargetFormat.Msi, TargetFormat.Dmg)
             packageName = "Aio64"
             packageVersion = project.version.toString()
+            // The Lichess sign-in's short-lived loopback address (LichessSignIn):
+            // not in the runtime jpackage trims down by default.
+            modules("jdk.httpserver")
             // The bundled Stockfish (fetchStockfish in the root build), as an app
             // resource: windows/stockfish.exe lands in the app's resources folder,
             // found at run time through compose.application.resources.dir, both

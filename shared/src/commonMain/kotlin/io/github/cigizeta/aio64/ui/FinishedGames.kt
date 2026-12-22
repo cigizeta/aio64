@@ -16,8 +16,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import io.github.cigizeta.aio64.VerticalScrollbarFor
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
@@ -138,7 +141,9 @@ fun FinishedGames(state: AnalysisState, modifier: Modifier) {
     val accounts = followed
     val list = rows
     var choosing by remember { mutableStateOf(false) }
-    LazyColumn(modifier.padding(horizontal = 12.dp, vertical = 8.dp), state = listState) {
+    // The scroll bar (the desktop only) in the list's right margin.
+    Box(modifier) {
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp), state = listState) {
         // The one filter: which followed account; only when there is a choice.
         if (accounts != null && accounts.size >= 2) {
             item { AccountLine(account, onClick = { choosing = true }) }
@@ -173,6 +178,9 @@ fun FinishedGames(state: AnalysisState, modifier: Modifier) {
                 item { Pager(page, pages, hasNext, onPage = { page = it }) }
             }
         }
+    }
+    // Over the list, so it takes the mouse.
+    VerticalScrollbarFor(listState, Modifier.align(Alignment.CenterEnd).fillMaxHeight())
     }
     if (choosing && accounts != null) {
         PortraitDialog(onDismiss = { choosing = false }) {

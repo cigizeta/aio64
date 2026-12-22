@@ -56,7 +56,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
 import io.github.cigizeta.aio64.ShareApp
+import io.github.cigizeta.aio64.Shared
+import io.github.cigizeta.aio64.softKeyboard
 import io.github.cigizeta.aio64.aiApps
+import io.github.cigizeta.aio64.aiIconsArrived
 import io.github.cigizeta.aio64.copyToClipboard
 import io.github.cigizeta.aio64.prompt.Prompt
 import io.github.cigizeta.aio64.shareText
@@ -67,10 +70,10 @@ import io.github.cigizeta.aio64.sharesText
 private val KEEP_KEYBOARD = PopupProperties(focusable = false)
 
 /** The AI apps here; read again when the app comes back to the screen, since
- * one may have been installed or removed. */
+ * one may have been installed or removed, and when an icon arrives. */
 @Composable
 private fun rememberAiApps(state: AnalysisState): List<ShareApp> =
-    remember(state.timesShown) { if (sharesText) aiApps() else emptyList() }
+    remember(state.timesShown, aiIconsArrived.intValue) { if (sharesText) aiApps() else emptyList() }
 
 /** The tab where nothing floats over the screen (the desktop). */
 @Composable
@@ -164,8 +167,10 @@ internal fun AskField(state: AnalysisState, modifier: Modifier, cursor: Boolean 
                             Text(
                                 Prompt.DEFAULT,
                                 style = MaterialTheme.typography.bodyMedium,
+                                // Italic, not grey: grey was hard to read
+                                // (developer, 2026-12-22).
                                 fontStyle = FontStyle.Italic,
-                                color = colors.onSurfaceVariant.copy(alpha = 0.5f),
+                                color = colors.onSurface,
                             )
                         }
                         text()
@@ -192,13 +197,22 @@ internal fun AskField(state: AnalysisState, modifier: Modifier, cursor: Boolean 
                         apps,
                         onAsk = {
                             ask {
-                                if (shareText(it, app)) {
-                                    // The question stays: back from the AI
-                                    // app, one often asks it again elsewhere
-                                    // or edits it, as with Copy.
-                                    focus.clearFocus()
-                                } else {
-                                    message = "${app.name} is no longer on this phone."
+                                // The question stays: back from the AI app,
+                                // one often asks it again elsewhere or edits
+                                // it, as with Copy.
+                                when (shareText(it, app)) {
+                                    Shared.Sent -> focus.clearFocus()
+                                    // The desktop, a question too long for the
+                                    // site's address (developer, 2026-12-22).
+                                    Shared.Pasted -> {
+                                        focus.clearFocus()
+                                        message = "The question is copied: paste it into ${app.name} with Ctrl+V."
+                                    }
+                                    Shared.Gone -> message = if (softKeyboard) {
+                                        "${app.name} is no longer on this phone."
+                                    } else {
+                                        "No browser to open ${app.name} with. The question is copied."
+                                    }
                                 }
                             }
                         },

@@ -22,6 +22,8 @@ actual val portraitLayouts: Boolean = true
 
 actual val landscapeLayouts: Boolean = true
 
+actual val softKeyboard: Boolean = true
+
 actual val cpuCores: Int = Runtime.getRuntime().availableProcessors()
 
 actual val maxHashMb: Int = 256
@@ -88,15 +90,15 @@ private fun Drawable.toImage(): ImageBitmap {
     return bitmap.asImageBitmap()
 }
 
-actual fun shareText(text: String, app: ShareApp): Boolean = try {
+actual fun shareText(text: String, app: ShareApp): Shared = try {
     // The context is the application's, not an activity's: Android then
     // requires a new task.
     AndroidPlatform.context.startActivity(
         sendIntent().putExtra(Intent.EXTRA_TEXT, text).setPackage(app.id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
     )
-    true
+    Shared.Sent
 } catch (_: ActivityNotFoundException) {
-    false
+    Shared.Gone
 }
 
 // Android shows no scroll bars.

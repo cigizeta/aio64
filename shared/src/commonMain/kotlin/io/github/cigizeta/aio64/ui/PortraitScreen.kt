@@ -75,6 +75,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -85,6 +86,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.cigizeta.aio64.chess.Pgn
 import io.github.cigizeta.aio64.copyToClipboard
+import io.github.cigizeta.aio64.softKeyboard
 import io.github.cigizeta.aio64.supportsDrag
 import io.github.cigizeta.aio64.ui.board.Board
 import io.github.cigizeta.aio64.ui.board.BoardColors
@@ -111,7 +113,7 @@ private val BAR_WIDTH = 12.dp
 private val BAR_GAP = 10.dp
 private val BAR_SPACE = BAR_WIDTH + BAR_GAP
 private val TAB_ROW = 48.dp
-private val BOTTOM_BAR = 56.dp
+internal val BOTTOM_BAR = 56.dp
 private val SIDE = 8.dp
 
 /** Landscape: the least width left right of the board, for the symbols
@@ -125,7 +127,7 @@ private val MIN_CONTENT = 160.dp
 /** In display order. Ongoing games are not a tab here: they are a bottom
  * tab, with their own screen. Nor are the games at the board's position:
  * tapping one had no good default, it was dropped (developer, 2026-12-22). */
-private enum class PortraitTab {
+enum class PortraitTab {
     Moves, Engine, Explorer, Wikibook, Notes, AskAi;
 
     /** Kept on the play screen: books and your own notes are fair in
@@ -159,7 +161,9 @@ fun PortraitScreen(
     // Saveable: kept while Settings is shown in place of this screen. The
     // analysis boards keep their last tab; the playing board always opens on
     // the moves, where the game's status and a draw offer are (developer).
-    var analysisTab by rememberSaveable { mutableStateOf(PortraitTab.Moves) }
+    // Starts from the state's, which the desktop's session restores.
+    var analysisTab by rememberSaveable { mutableStateOf(state.analysisTab) }
+    SideEffect { state.analysisTab = analysisTab }
     var playTab by remember(live, ongoing, state.finishedShown) { mutableStateOf(PortraitTab.Moves) }
     // Notes left open on a game shows Moves on an analysis, which has none.
     val tab = (if (live) playTab else analysisTab)
@@ -176,7 +180,9 @@ fun PortraitScreen(
     // Closing the keyboard leaves the focus, and a blinking cursor, in the
     // field: it ends the typing too.
     val focus = LocalFocusManager.current
-    val keyboardOpen = keyboard > 0.dp
+    // The desktop's keyboard is always there: the cursor shows and the
+    // focus stays as in any desktop field.
+    val keyboardOpen = !softKeyboard || keyboard > 0.dp
     LaunchedEffect(keyboardOpen) { if (!keyboardOpen && state.typing) focus.clearFocus() }
 
     // A tinted strip, so the top bar reads as a bar.
@@ -335,7 +341,12 @@ fun PortraitScreen(
                 NoteEditor(
                     notes,
                     keyboardOpen,
-                    Modifier.align(Alignment.TopEnd).padding(top = TOP_BAR).width(rightWidth).fillMaxHeight(),
+                    // Under the tab row, which stays; above a soft keyboard,
+                    // so Done stays in sight.
+                    Modifier.align(Alignment.TopEnd)
+                        .padding(top = TOP_BAR + TAB_ROW, bottom = if (keyboardOpen && softKeyboard) keyboard else 0.dp)
+                        .width(rightWidth).fillMaxHeight(),
+                    bar = false,
                 )
             }
             return@BoxWithConstraints
@@ -437,7 +448,7 @@ internal fun PortraitDialog(onDismiss: () -> Unit, content: @Composable () -> Un
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 12.dp)) { content() }
+            ScrollColumn(inner = Modifier.padding(vertical = 12.dp)) { content() }
         }
     }
 }
@@ -750,7 +761,7 @@ private fun pawnPath(ox: Float, oy: Float, s: Float): Path {
  * controls instead. */
 @Composable
 private fun EngineTab(state: AnalysisState, modifier: Modifier) {
-    Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp)) {
+    ScrollColumn(modifier, Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
         // The depth and the pause are on the tab's chip.
         if (state.isLive) {
             // Play: the clocks first, seen while deciding the move.

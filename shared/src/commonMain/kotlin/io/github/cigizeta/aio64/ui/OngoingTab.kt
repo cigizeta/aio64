@@ -5,6 +5,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import io.github.cigizeta.aio64.VerticalScrollbarFor
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -120,7 +123,9 @@ fun OngoingTab(state: AnalysisState, modifier: Modifier, gamesOnly: Boolean = fa
             if (gamesOnly) state.ongoingScroll else ListScroll(),
             ready = games.isNotEmpty(),
         ) { if (gamesOnly) state.scrolled(HomeTab.Ongoing, it) }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState) {
+        // The scroll bar (the desktop only) at the list's right edge.
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+        LazyColumn(Modifier.fillMaxSize(), state = listState) {
             items(challenges.incoming, key = { "in-" + it.id }) { c ->
                 RequestRow(AnnotatedString("Challenge from ") + who(c.challenger), terms(c.daysPerTurn, c.rated, c.color)) {
                     TextButton(onClick = { act { service.decline(c) } }) { Text("Decline") }
@@ -148,6 +153,9 @@ fun OngoingTab(state: AnalysisState, modifier: Modifier, gamesOnly: Boolean = fa
                     onOpen = { state.openLive(g, me) },
                 )
             }
+        }
+        // Over the list, so it takes the mouse.
+        VerticalScrollbarFor(listState, Modifier.align(Alignment.CenterEnd).fillMaxHeight())
         }
         if (gamesOnly && games.isEmpty()) {
             // Loading, or a failure (said above, in red) before any read,

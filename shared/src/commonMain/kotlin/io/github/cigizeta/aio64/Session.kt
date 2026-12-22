@@ -29,6 +29,9 @@ data class Session(
     val finishedPage: Int = 0,
     /** Portrait: the account Finished games is filtered by; null for all. */
     val finishedAccount: Account? = null,
+    /** The analysis boards' tab last shown, by name (PortraitTab); null
+     * for the moves. Kept by the desktop only. */
+    val analysisTab: String? = null,
 )
 
 /** One tree as PGN (headers, moves, variations), plus what PGN cannot

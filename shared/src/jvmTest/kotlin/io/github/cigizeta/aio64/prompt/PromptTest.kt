@@ -18,8 +18,6 @@ class PromptTest {
     private fun about(tree: GameTree, question: String = "", result: EngineResult? = null) =
         Prompt.about(question, tree.current, "Stockfish 19", result)
 
-    private fun moves(tree: GameTree) = about(tree).substringAfter("Moves: ").substringBefore("\nFEN: ")
-
     @Test
     fun theDefaultQuestionAndTheFacts() {
         val result = EngineResult(
@@ -32,7 +30,6 @@ class PromptTest {
         val expected = """
             Explain this position.
 
-            Moves: 1. e4
             FEN: rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1
             Stockfish 19, depth 21
             1) +0.25  1... c5 2. Nf3
@@ -44,35 +41,16 @@ class PromptTest {
     @Test
     fun aTypedQuestionReplacesTheDefault() {
         val text = about(GameTree(), " Why not {c4}?\n")
-        assertTrue(text.startsWith("Why not {c4}?\n\nMoves: none\nFEN: "))
+        assertTrue(text.startsWith("Why not {c4}?\n\nFEN:"))
         assertFalse(Prompt.DEFAULT in text)
     }
 
     @Test
-    fun theMovesThatLedToThePosition() {
-        val t = GameTree().playSans("e4", "e5", "Nf3", "Nc6")
-        assertEquals("1. e4 e5 2. Nf3 Nc6", moves(t))
-        // None after the board's move; a variation is told as it was played.
-        t.back()
-        t.back()
-        assertEquals("1. e4 e5", moves(t))
-        assertEquals("1. e4 e5 2. f4", moves(t.playSans("f4")))
-        t.first()
-        assertEquals("none", moves(t))
-    }
-
-    @Test
-    fun movesFromAnUnusualStart() {
-        val fen = "4k3/8/8/8/8/8/4P3/4K3 b - - 0 30"
-        val t = GameTree(fen).playSans("Kd7", "e4")
-        assertEquals("[SetUp \"1\"]\n[FEN \"$fen\"]\n\n30... Kd7 31. e4", moves(t))
-    }
-
-    @Test
-    fun neverThePlayersNames() {
-        val t = GameTree(headers = mapOf("White" to "Somebody", "Black" to "Another")).playSans("e4")
+    fun neverTheMovesNorThePlayersNames() {
+        val t = GameTree(headers = mapOf("White" to "Somebody", "Black" to "Another")).playSans("e4", "e5", "Nf3")
         val text = about(t)
         assertFalse("Somebody" in text || "Another" in text)
+        assertFalse("Moves:" in text || "Nf3" in text)
     }
 
     @Test

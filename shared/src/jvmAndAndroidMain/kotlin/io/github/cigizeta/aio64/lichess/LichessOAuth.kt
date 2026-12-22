@@ -10,12 +10,18 @@ import java.util.Base64
  * needs no registration and no secret in the app):
  *
  * 1. The browser opens [authorizeUrl]; the user authorizes the app there.
- * 2. Lichess opens [REDIRECT] with a one-time code and the attempt's state.
+ * 2. Lichess opens [redirect] with a one-time code and the attempt's state.
  * 3. [token] exchanges the code for the token. That needs the attempt's
  *    verifier, which never left the app: another app that caught the code
  *    cannot use it.
+ *
+ * [redirect]: Android's own scheme ([REDIRECT]); the desktop's, a
+ * short-lived address on this computer (`http://127.0.0.1:<port>/...`).
  */
-class LichessOAuth(private val base: String = "https://lichess.org") {
+class LichessOAuth(
+    private val base: String = "https://lichess.org",
+    private val redirect: String = REDIRECT,
+) {
     companion object {
         /** Where Lichess sends the answer. Android's manifest has it too.
          * Lichess wants a scheme with dots for an app. */
@@ -38,7 +44,7 @@ class LichessOAuth(private val base: String = "https://lichess.org") {
         return "$base/oauth?" + form(
             "response_type" to "code",
             "client_id" to CLIENT_ID,
-            "redirect_uri" to REDIRECT,
+            "redirect_uri" to redirect,
             "code_challenge_method" to "S256",
             "code_challenge" to challenge,
             "scope" to REQUIRED_SCOPES.sorted().joinToString(" "),
@@ -55,7 +61,7 @@ class LichessOAuth(private val base: String = "https://lichess.org") {
                     "grant_type" to "authorization_code",
                     "code" to code,
                     "code_verifier" to verifier,
-                    "redirect_uri" to REDIRECT,
+                    "redirect_uri" to redirect,
                     "client_id" to CLIENT_ID,
                 ),
             )

@@ -78,7 +78,7 @@ fun PortraitSettings(
         }
         Box(Modifier.fillMaxWidth().weight(1f)) {
             when (section) {
-                null -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                null -> ScrollColumn(Modifier.fillMaxSize()) {
                     SettingsSection.entries.forEach {
                         val value = when (it) {
                             SettingsSection.Engine -> summary(engine)
@@ -116,15 +116,15 @@ fun PortraitSettings(
                     }
                 }
 
-                SettingsSection.Engine -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+                SettingsSection.Engine -> ScrollColumn(Modifier.fillMaxSize(), Modifier.padding(16.dp)) {
                     EngineSettings(engine, onEngine, narrow = true)
                 }
 
-                SettingsSection.Accounts -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+                SettingsSection.Accounts -> ScrollColumn(Modifier.fillMaxSize(), Modifier.padding(16.dp)) {
                     AccountSettings(accounts, tokenOwner, checkAccount, onAddAccount, onDeleteAccount)
                 }
 
-                SettingsSection.LichessToken -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+                SettingsSection.LichessToken -> ScrollColumn(Modifier.fillMaxSize(), Modifier.padding(16.dp)) {
                     TokenSettings(tokenOwner, tokenExpires, tokenStatus, tokenBusy, onGetToken, onRemoveToken)
                 }
             }

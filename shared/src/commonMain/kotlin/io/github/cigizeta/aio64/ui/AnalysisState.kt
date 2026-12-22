@@ -174,6 +174,10 @@ class AnalysisState(val trees: Trees = Trees()) {
      * shown, and in the session. */
     var finishedPage by mutableStateOf(0)
 
+    /** The analysis boards' tab last shown: where a board opens, and kept in
+     * the session by the desktop. */
+    var analysisTab by mutableStateOf(PortraitTab.Moves)
+
     /** The first game of the Finished games page last read ("site/id"),
      * and [gamesRevision] then: after a sync, the page is the one this
      * game is on now (newer games push it down), so the same games stay in
