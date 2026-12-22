@@ -94,10 +94,12 @@ class MainActivity : ComponentActivity() {
                     AppState.save(this@MainActivity)
                 }
             }
-            // Back: from the play screen to the Ongoing games list, from the
-            // list to an analysis board. Settings' own Back, registered
+            // Back: from the board to its list; on a bottom tab, the
+            // system's (the app closes). Settings' own Back, registered
             // later, comes first while they are open.
-            BackHandler(enabled = state.ongoingShown || state.finishedShown || state.isLive) { state.portraitBack() }
+            BackHandler(enabled = state.boardShown) { state.portraitBack() }
+            // About, as Settings, in place of the app: Back closes it.
+            BackHandler(enabled = state.aboutOpen) { state.aboutOpen = false }
             App(state, settings = {
                 // The open section, or null for the list. The arrow and the
                 // system's Back both go one step back: section, list, board.
@@ -201,10 +203,13 @@ private object AppState {
         state = it
         settings = settingsStore(context).load()
         checkTokenOwner(context)
-        // Back where the user left: the last board, or the Ongoing list.
+        // Back where the user left: the tab, the board or the list, and
+        // the list positions.
         val last = store(context).load()
-        if (last?.ongoingShown == true) it.showOngoing()
-        if (last?.finishedShown == true) it.showFinished()
+        if (last != null) it.restorePlace(last.portraitPlace())
+        // One board: opening a game replaces it; an older session's other
+        // boards are dropped.
+        it.useOneBoard()
         // The account first: setting it goes to page 1.
         it.filterFinished(last?.finishedAccount)
         it.finishedPage = last?.finishedPage ?: 0
@@ -499,7 +504,7 @@ private object AppState {
         val state = state ?: return
         try {
             store(context).save(
-                state.trees.toSession(window = null, realMoves = state::realMoves).copy(ongoingShown = state.ongoingShown, finishedShown = state.finishedShown, finishedPage = state.finishedPage, finishedAccount = state.finishedAccount),
+                state.trees.toSession(window = null, realMoves = state::realMoves).copy(place = state.place, finishedPage = state.finishedPage, finishedAccount = state.finishedAccount),
             )
         } catch (e: IOException) {
             Log.w("Aio64", "The session was not saved", e)

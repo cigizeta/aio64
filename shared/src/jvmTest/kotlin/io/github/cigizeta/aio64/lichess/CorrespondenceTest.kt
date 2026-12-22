@@ -52,6 +52,15 @@ class CorrespondenceTest {
         )
 
     @Test
+    fun anEmptyListIsNoGamesOnlyOnceRead() = runBlocking {
+        val service = service(FakeLichessApi(), MemoryStore())
+        assertTrue(!service.listRead, "not read yet: the tab says Reading...")
+        service.readAll()
+        assertTrue(service.listRead)
+        assertTrue(service.games.isEmpty())
+    }
+
+    @Test
     fun aGameNoLongerListedHasEndedAndMovesToTheFinishedGames() = runBlocking {
         val api = FakeLichessApi()
         val store = MemoryStore()

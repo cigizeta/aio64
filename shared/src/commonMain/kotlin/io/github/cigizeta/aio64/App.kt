@@ -12,6 +12,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
+import io.github.cigizeta.aio64.ui.AboutScreen
 import io.github.cigizeta.aio64.ui.AnalysisScreen
 import io.github.cigizeta.aio64.ui.AnalysisState
 import io.github.cigizeta.aio64.ui.ExplorerReader
@@ -36,6 +37,7 @@ fun App(state: AnalysisState, settings: @Composable () -> Unit) {
                 when {
                     // Its text fields stay above the keyboard.
                     state.settingsOpen -> Box(Modifier.fillMaxSize().imePadding()) { settings() }
+                    state.aboutOpen -> AboutScreen(onBack = { state.aboutOpen = false })
                     // It sees to the keyboard itself.
                     portraitLayouts && maxHeight > maxWidth -> saved.SaveableStateProvider("portrait") { PortraitScreen(state) }
                     else -> Box(Modifier.fillMaxSize().imePadding()) { AnalysisScreen(state) }

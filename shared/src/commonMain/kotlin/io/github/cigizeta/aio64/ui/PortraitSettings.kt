@@ -126,7 +126,7 @@ private fun summary(o: EngineOptions): String {
 
 /** An arrow pointing left, drawn like the app's other icons. */
 @Composable
-private fun BackIcon() {
+internal fun BackIcon() {
     val color = LocalContentColor.current
     Canvas(Modifier.size(24.dp)) {
         val w = size.width

@@ -70,6 +70,33 @@ class Trees(initial: GameTree = GameTree()) {
         return OpenResult.Opened(currentIndex)
     }
 
+    /**
+     * The phone's one board: [tree] becomes current in place of every
+     * other analysis or finished game, whatever they held (going back to a
+     * list discards the board's work, developer 2026-12-22). A live tree
+     * stays, or is replaced by a live [tree], as [open] does.
+     */
+    fun openAlone(tree: GameTree) {
+        if (tree.isLive) {
+            open(tree)
+            return
+        }
+        _list.removeAll { !it.isLive }
+        _list += tree
+        currentIndex = _list.lastIndex
+        regroup()
+    }
+
+    /** The phone's one board, for a session saved with several: the
+     * current analysis board (or the first, when the live game is current)
+     * and the live game are kept, the others dropped. */
+    fun keepAlone() {
+        val cur = current
+        val kept = if (cur.isLive) _list.firstOrNull { !it.isLive } else cur
+        _list.removeAll { !it.isLive && it !== kept }
+        currentIndex = _list.indexOfFirst { it === cur }
+    }
+
     fun select(index: Int) {
         require(index in _list.indices)
         currentIndex = index
@@ -210,8 +237,8 @@ class Trees(initial: GameTree = GameTree()) {
             return result
         }
 
-        // 8: the phone's boards list then fits on one screen, with the
-        // fixed entries and two-line finished games (developer, 2026-12-21).
+        // 8: the desktop's limit, from when the phone listed its boards
+        // (developer, 2026-12-21); the phone now has one board.
         const val MAX = 8
         // The user's word is "board" (developer, 2026-12-01), never "tree";
         // the limit says what counts.

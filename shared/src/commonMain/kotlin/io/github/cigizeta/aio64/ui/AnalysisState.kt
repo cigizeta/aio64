@@ -75,18 +75,65 @@ class AnalysisState(val trees: Trees = Trees()) {
     /** True while the Settings dialog is open. */
     var settingsOpen by mutableStateOf(false)
 
-    /**
-     * Portrait: the Ongoing games screen is shown, in place of the board. It
-     * is a fixed entry of the boards list, outside the boards; the live
-     * tree is the other, the playing board (its own play screen).
-     */
-    var ongoingShown by mutableStateOf(false)
+    /** Portrait: About is shown in place of the app, as Settings. */
+    var aboutOpen by mutableStateOf(false)
+
+    /** Portrait: the bottom tab shown, or under the board. */
+    var homeTab by mutableStateOf(HomeTab.Finished)
         private set
 
-    /** Portrait: the Finished games screen is shown, in place of the board:
-     * another fixed entry, above Ongoing games. */
-    var finishedShown by mutableStateOf(false)
+    /** Portrait: the board is shown, over [homeTab]. The app opens on the
+     * Finished list. */
+    var boardShown by mutableStateOf(false)
         private set
+
+    // Plain fields, not observed: a list scrolling must not redraw the
+    // screen at every frame. Read only when a list is shown again.
+    var finishedScroll = ListScroll()
+        private set
+    var ongoingScroll = ListScroll()
+        private set
+
+    /** Portrait: where the user is, as the session keeps it. */
+    val place: PortraitPlace get() = PortraitPlace(homeTab, boardShown, finishedScroll, ongoingScroll)
+
+    /** Portrait: the Ongoing games list is shown, in place of the board. */
+    val ongoingShown: Boolean get() = !boardShown && homeTab == HomeTab.Ongoing
+
+    /** Portrait: the Finished games list is shown, in place of the board. */
+    val finishedShown: Boolean get() = !boardShown && homeTab == HomeTab.Finished
+
+    /** Back where a session left the user. */
+    fun restorePlace(saved: PortraitPlace) {
+        homeTab = saved.tab
+        boardShown = saved.board
+        finishedScroll = saved.finishedScroll
+        ongoingScroll = saved.ongoingScroll
+    }
+
+    /** Remembers where [tab]'s list is scrolled to, for coming back to it. */
+    fun scrolled(tab: HomeTab, scroll: ListScroll) {
+        when (tab) {
+            HomeTab.Finished -> finishedScroll = scroll
+            HomeTab.Ongoing -> ongoingScroll = scroll
+            HomeTab.More -> {}
+        }
+    }
+
+    /** Portrait: a bottom tab, its list (or More) in place of the board. */
+    fun showTab(tab: HomeTab) {
+        cancelMove()
+        playCardOpen = false
+        asking = null
+        homeTab = tab
+        boardShown = false
+        changed()
+    }
+
+    /** The board is shown, over the current tab. */
+    private fun showBoard() {
+        boardShown = true
+    }
 
     /** The Finished games page shown, from 0: kept while other screens are
      * shown, and in the session. */
@@ -112,14 +159,7 @@ class AnalysisState(val trees: Trees = Trees()) {
         finishedAnchor = null
     }
 
-    fun showFinished() {
-        cancelMove()
-        playCardOpen = false
-        asking = null
-        ongoingShown = false
-        finishedShown = true
-        changed()
-    }
+    fun showFinished() = showTab(HomeTab.Finished)
 
     /** Portrait's play screen: ☰'s card (Offer draw, Resign, Flip board) is
      * open over the moves. Back closes it first. */
@@ -137,43 +177,24 @@ class AnalysisState(val trees: Trees = Trees()) {
         changed()
     }
 
-    fun showOngoing() {
-        cancelMove()
-        playCardOpen = false
-        asking = null
-        finishedShown = false
-        ongoingShown = true
-        changed()
-    }
+    fun showOngoing() = showTab(HomeTab.Ongoing)
 
     /**
-     * Portrait's Back: from the play screen to the Ongoing games list, from
-     * the list to an analysis board. False when there is nowhere to go back
-     * to (the system then does what it does).
+     * Portrait's Back, the system's and the title row's alike: a move waiting
+     * to be sent, then the play card, then the board back to its list (the
+     * playing board to Ongoing). False on a bottom tab: the system then does
+     * what it does (the app closes).
      */
     fun portraitBack(): Boolean {
         when {
             isLive && pendingMove != null -> cancelMove()
             playCardOpen -> closePlayCard()
-            ongoingShown || finishedShown -> leaveOngoing()
-            isLive -> showOngoing()
+            boardShown -> showTab(if (isLive) HomeTab.Ongoing else homeTab)
             else -> return false
         }
         return true
     }
 
-    /** Leaves a list (Ongoing or Finished games) for an analysis board: the
-     * board shown, unless it is the playing board, then the first analysis
-     * board (a new one if none). */
-    private fun leaveOngoing() {
-        ongoingShown = false
-        finishedShown = false
-        if (tree.isLive) {
-            val analysis = trees.list.indexOfFirst { !it.isLive }
-            if (analysis >= 0) trees.select(analysis) else trees.open(GameTree())
-        }
-        changed()
-    }
 
     /** The local game databases; set by the app at startup. */
     var games: GamesService? = null
@@ -892,8 +913,7 @@ class AnalysisState(val trees: Trees = Trees()) {
         cancelMove()
         asking = null
         playCardOpen = false
-        ongoingShown = false
-        finishedShown = false
+        showBoard()
         trees.select(index)
         changed()
     }
@@ -909,12 +929,29 @@ class AnalysisState(val trees: Trees = Trees()) {
     fun open(newTree: GameTree) {
         cancelMove()
         asking = null
-        if (trees.open(newTree) == Trees.OpenResult.Full) {
+        if (oneBoard) {
+            trees.openAlone(newTree)
+            showBoard()
+        } else if (trees.open(newTree) == Trees.OpenResult.Full) {
             notice = Trees.FULL_MESSAGE
         } else {
-            ongoingShown = false
-            finishedShown = false
+            showBoard()
         }
+        changed()
+    }
+
+    /**
+     * The phone: one board only, never a set of open boards. Opening a game
+     * (or pasting) replaces the analysis board, whatever it held; the live
+     * game is the only other tree. The desktop keeps its several boards.
+     */
+    var oneBoard = false
+        private set
+
+    /** Turns [oneBoard] on, dropping the boards an older session kept. */
+    fun useOneBoard() {
+        oneBoard = true
+        trees.keepAlone()
         changed()
     }
 
@@ -922,7 +959,8 @@ class AnalysisState(val trees: Trees = Trees()) {
      * instead, before anything is typed. */
     fun canPaste(): Boolean {
         if (tree.isLive) return false
-        if (trees.list.size < Trees.MAX) return true
+        // Pasting replaces the one board: never full.
+        if (oneBoard || trees.list.size < Trees.MAX) return true
         notice = Trees.FULL_MESSAGE
         return false
     }
@@ -1122,16 +1160,24 @@ class AnalysisState(val trees: Trees = Trees()) {
             notice = "This game's moves could not be read."
             return
         }
+        // The phone: fresh from the database, in place of the one board,
+        // even when it held this game (its work was discarded on back).
+        if (oneBoard) {
+            cancelMove()
+            asking = null
+            trees.openAlone(newTree)
+            moveTo(newTree, ply)
+            showBoard()
+            changed()
+            return
+        }
         when (val result = trees.open(newTree)) {
             is Trees.OpenResult.Opened -> moveTo(newTree, ply)
             is Trees.OpenResult.AlreadyOpen -> if (ply != null) moveTo(trees.list[result.index], ply)
             Trees.OpenResult.Full -> notice = Trees.FULL_MESSAGE
         }
         // Opened from a list (Finished games): the board is shown.
-        if (trees.current === newTree || trees.current.ref == newTree.ref) {
-            ongoingShown = false
-            finishedShown = false
-        }
+        if (trees.current === newTree || trees.current.ref == newTree.ref) showBoard()
         changed()
     }
 

@@ -46,11 +46,11 @@ import androidx.compose.runtime.LaunchedEffect
  * click on a game opens it as a live game. No analysis of any kind here:
  * finished games are in All Games. Kept current by the Correspondence
  * service (events, and a read every 5 minutes); no Refresh button.
- * [gamesOnly] (the phone's Ongoing games screen): the games alone, the
- * challenges and seeks being for the ☰ menu later.
+ * [gamesOnly] (the phone's Ongoing tab): the games alone; challenges are
+ * dropped on the phone, and seeks not done there (developer, 2026-12-22).
  */
 /** "34 ongoing games" ("Ongoing games" without a Lichess token) and how many
- * are on your turn: the top bar's and the boards list's title. */
+ * are on your turn: the Ongoing tab's title. */
 internal fun ongoingTitle(state: AnalysisState): Pair<String, Int> {
     val service = state.correspondence ?: return "Ongoing games" to 0
     if (state.lichessOwner() == null) return "Ongoing games" to 0
@@ -114,7 +114,13 @@ fun OngoingTab(state: AnalysisState, modifier: Modifier, gamesOnly: Boolean = fa
         service.problem?.let { Text(it, style = small, color = MaterialTheme.colorScheme.error) }
         if (!gamesOnly) HorizontalDivider()
 
-        LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+        // Portrait (gamesOnly) comes back where the list was; the desktop
+        // tab starts at the top.
+        val listState = rememberPlacedList(
+            if (gamesOnly) state.ongoingScroll else ListScroll(),
+            ready = games.isNotEmpty(),
+        ) { if (gamesOnly) state.scrolled(HomeTab.Ongoing, it) }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState) {
             items(challenges.incoming, key = { "in-" + it.id }) { c ->
                 RequestRow(AnnotatedString("Challenge from ") + who(c.challenger), terms(c.daysPerTurn, c.rated, c.color)) {
                     TextButton(onClick = { act { service.decline(c) } }) { Text("Decline") }
@@ -144,7 +150,13 @@ fun OngoingTab(state: AnalysisState, modifier: Modifier, gamesOnly: Boolean = fa
             }
         }
         if (gamesOnly && games.isEmpty()) {
-            Text("No correspondence games in progress.", style = small, color = muted)
+            // Loading, or a failure (said above, in red) before any read,
+            // is not "none".
+            if (service.listRead) {
+                Text("No correspondence games in progress.", style = small, color = muted)
+            } else if (service.problem == null) {
+                Text("Reading...", style = small, color = muted)
+            }
         } else if (games.isEmpty() && challenges.incoming.isEmpty() && challenges.outgoing.isEmpty() && seeks.isEmpty()) {
             Text("No correspondence games in progress.", style = small, color = muted)
         }

@@ -7,7 +7,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -489,20 +488,10 @@ private fun LivePlay(state: AnalysisState, small: TextStyle, muted: androidx.com
     }
 }
 
-/** The analysis selector, +, × and the app menu. [selectorOnly] (portrait):
- * the selector alone, the rest being in the ☰ menu; there [onOpenList]
- * opens the portrait's boards dialog instead of the dropdown, [title]
- * replaces the board's name (the Ongoing games screen). */
+/** The desktop's board selector, +, × and the app menu. (The phone has one
+ * board, and its own title row.) */
 @Composable
-internal fun TreeRow(
-    state: AnalysisState,
-    modifier: Modifier,
-    selectorOnly: Boolean = false,
-    onOpenList: (() -> Unit)? = null,
-    title: String? = null,
-    badge: Int = 0,
-    icon: (@Composable () -> Unit)? = null,
-) {
+internal fun TreeRow(state: AnalysisState, modifier: Modifier) {
     // The trees are plain objects: reading revision is what redraws this
     // row when they change (label, count, close enabled).
     state.revision
@@ -510,44 +499,19 @@ internal fun TreeRow(
     var expanded by remember { mutableStateOf(false) }
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) {
-            // Portrait: the whole strip is the button, the triangle at its
-            // right end.
-            TextButton(
-                onClick = { if (onOpenList != null) onOpenList() else expanded = true },
-                modifier = if (selectorOnly) Modifier.fillMaxWidth() else Modifier,
-                contentPadding = COMPACT,
-            ) {
+            TextButton(onClick = { expanded = true }, contentPadding = COMPACT) {
                 // No tree count here (developer: it was ambiguous next to a
                 // live game); reaching the limit is said when it happens.
                 // A long name ends in "…" (cut at a word, it left a dangling
                 // comma); the ▾ stays visible.
-                // The badge (Ongoing's games on your turn) right after the
-                // title, the triangle still at the end.
-                Row(Modifier.weight(1f, fill = selectorOnly), verticalAlignment = Alignment.CenterVertically) {
-                    // Portrait's fixed entries: the postcard, the two pawns.
-                    if (icon != null) {
-                        icon()
-                        Spacer(Modifier.width(10.dp))
-                    }
-                    Text(
-                        title ?: trees.label(trees.currentIndex),
-                        Modifier.weight(1f, fill = false),
-                        // Portrait: larger, as the bar's title.
-                        style = if (selectorOnly) MaterialTheme.typography.titleMedium else LocalTextStyle.current,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        softWrap = false,
-                    )
-                    if (badge > 0) CircledCount(badge, Modifier.padding(start = 8.dp))
-                }
-                if (selectorOnly) {
-                    // Portrait: a drawn triangle, larger than the ▾
-                    // character, which strained the eye on the phone.
-                    DropTriangle()
-                    Spacer(Modifier.width(8.dp))
-                } else {
-                    Text("  ▾", maxLines = 1)
-                }
+                Text(
+                    trees.label(trees.currentIndex),
+                    Modifier.weight(1f, fill = false),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    softWrap = false,
+                )
+                Text("  ▾", maxLines = 1)
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 val order = trees.menuOrder()
@@ -572,7 +536,6 @@ internal fun TreeRow(
                 }
             }
         }
-        if (selectorOnly) return@Row
         TextButton(onClick = { state.open(GameTree()) }, contentPadding = COMPACT) { CrossIcon(rotated = false) }
         var confirmClose by remember { mutableStateOf(false) }
         TextButton(onClick = { confirmClose = true }, enabled = trees.canClose, contentPadding = COMPACT) {
@@ -599,23 +562,9 @@ internal fun DropTriangle() {
     }
 }
 
-/** A left arrow, the play screen's way back to the Ongoing games list;
- * drawn with the same stroke as the bottom bar's arrows. */
-@Composable
-internal fun BackArrowIcon() {
-    val color = LocalContentColor.current
-    Canvas(Modifier.size(24.dp)) {
-        val w = size.width
-        val stroke = 2.5.dp.toPx()
-        drawLine(color, androidx.compose.ui.geometry.Offset(w * 0.2f, w / 2), androidx.compose.ui.geometry.Offset(w * 0.82f, w / 2), stroke, androidx.compose.ui.graphics.StrokeCap.Round)
-        drawLine(color, androidx.compose.ui.geometry.Offset(w * 0.2f, w / 2), androidx.compose.ui.geometry.Offset(w * 0.44f, w * 0.26f), stroke, androidx.compose.ui.graphics.StrokeCap.Round)
-        drawLine(color, androidx.compose.ui.geometry.Offset(w * 0.2f, w / 2), androidx.compose.ui.geometry.Offset(w * 0.44f, w * 0.74f), stroke, androidx.compose.ui.graphics.StrokeCap.Round)
-    }
-}
-
 /** Asks before closing the board's tree, naming the trees renamed by it. */
 @Composable
-internal fun CloseBoardDialog(state: AnalysisState, onClose: () -> Unit, onClosed: () -> Unit = {}) {
+internal fun CloseBoardDialog(state: AnalysisState, onClose: () -> Unit) {
     val trees = state.trees
     AlertDialog(
         onDismissRequest = onClose,
@@ -643,7 +592,6 @@ internal fun CloseBoardDialog(state: AnalysisState, onClose: () -> Unit, onClose
             TextButton(onClick = {
                 onClose()
                 state.closeTree()
-                onClosed()
             }) { Text("Close") }
         },
         dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } },
@@ -785,48 +733,71 @@ internal fun InfoIcon() {
     }
 }
 
-/** Version, copyright, license, and the credits the embedded parts
- * require (Stockfish's GPL with its exact source, the piece set's and the
- * opening names' licenses). Links open in the browser. */
+/** About's title: the app and its version. */
+internal val ABOUT_TITLE = "Aio64 $appVersion"
+
+/** The desktop's About: a dialog with [AboutText]. */
 @Composable
 internal fun AboutDialog(onClose: () -> Unit, widthShare: Float? = null) {
-    val link = SpanStyle(color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline)
-    fun AnnotatedString.Builder.url(text: String, url: String = text) {
-        withLink(LinkAnnotation.Url(url, TextLinkStyles(link))) { append(text) }
-    }
     AlertDialog(
         onDismissRequest = onClose,
         // Portrait: a share of the screen's width, as its ☰ dialog.
         modifier = if (widthShare != null) Modifier.fillMaxWidth(widthShare) else Modifier,
         properties = DialogProperties(usePlatformDefaultWidth = widthShare == null),
-        title = { Text("Aio64 $appVersion") },
-        text = {
-            // One paragraph per subject, with clear gaps between them.
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text("Copyright (C) 2026-2027 Calogero Zarba\nFree software under the GNU Affero General Public License, version 3.")
-                Text("Stockfish 19, under the GNU General Public License, version 3.")
-                Text(
-                    buildAnnotatedString {
-                        append("Opening names: ")
-                        url("lichess-org/chess-openings", "https://github.com/lichess-org/chess-openings")
-                        append(", public domain (CC0).")
-                    },
-                )
-                Text(
-                    buildAnnotatedString {
-                        append("Wikibook: texts of ")
-                        url("Chess Opening Theory", "https://en.wikibooks.org/wiki/Chess_Opening_Theory")
-                        append(" on Wikibooks, shortened, under ")
-                        url("CC BY-SA 4.0", CC_BY_SA)
-                        append(".")
-                    },
-                )
-                Text("Pieces: cburnett set by Colin M.L. Burnett, GPLv2 or later.")
-                Text("Built in Kotlin with Compose Multiplatform.")
-            }
-        },
+        title = { Text(ABOUT_TITLE) },
+        text = { AboutText() },
         confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
     )
+}
+
+/** Version aside, About's text: copyright, license, and the credits the
+ * embedded parts require (Stockfish's GPL with its exact source, the piece
+ * set's and the opening names' licenses). Links open in the browser. */
+@Composable
+internal fun AboutText(modifier: Modifier = Modifier) {
+    val link = SpanStyle(color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline)
+    fun AnnotatedString.Builder.url(text: String, url: String = text) {
+        withLink(LinkAnnotation.Url(url, TextLinkStyles(link))) { append(text) }
+    }
+    // One paragraph per subject, with clear gaps between them.
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text("Copyright (C) 2026-2027 Calogero Zarba\nFree software under the GNU Affero General Public License, version 3.")
+        Text("Stockfish 19, under the GNU General Public License, version 3.")
+        Text(
+            buildAnnotatedString {
+                append("Opening names: ")
+                url("lichess-org/chess-openings", "https://github.com/lichess-org/chess-openings")
+                append(", public domain (CC0).")
+            },
+        )
+        Text(
+            buildAnnotatedString {
+                append("Wikibook: texts of ")
+                url("Chess Opening Theory", "https://en.wikibooks.org/wiki/Chess_Opening_Theory")
+                append(" on Wikibooks, shortened, under ")
+                url("CC BY-SA 4.0", CC_BY_SA)
+                append(".")
+            },
+        )
+        Text("Pieces: cburnett set by Colin M.L. Burnett, GPLv2 or later.")
+        Text("Built in Kotlin with Compose Multiplatform.")
+    }
+}
+
+/** Portrait's About: a screen in place of the app, as Settings, with the
+ * same tinted title row and back arrow. */
+@Composable
+internal fun AboutScreen(onBack: () -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().height(48.dp).background(MaterialTheme.colorScheme.surfaceVariant),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextButton(onClick = onBack, modifier = Modifier.semantics { contentDescription = "Back" }) { BackIcon() }
+            Text(ABOUT_TITLE, style = MaterialTheme.typography.titleMedium)
+        }
+        AboutText(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp))
+    }
 }
 
 @Composable
@@ -994,7 +965,9 @@ internal fun GearIcon() {
 }
 
 /** A number in a filled circle (a badge), drawn rather than a Unicode
- * circled digit, which depends on the font. Ongoing's games on your turn. */
+ * circled digit, which depends on the font. Ongoing's games on your turn,
+ * in red as the bottom tab's badge: they are urgent, and one color says
+ * it is one count (developer, 2026-12-22). */
 @Composable
 internal fun CircledCount(count: Int, modifier: Modifier = Modifier) {
     // A circle for one digit, a pill that widens for more.
@@ -1002,14 +975,14 @@ internal fun CircledCount(count: Int, modifier: Modifier = Modifier) {
         modifier
             .height(20.dp)
             .widthIn(min = 20.dp)
-            .background(MaterialTheme.colorScheme.primary, CircleShape)
+            .background(MaterialTheme.colorScheme.error, CircleShape)
             .padding(horizontal = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             count.toString(),
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onPrimary,
+            color = MaterialTheme.colorScheme.onError,
         )
     }
 }

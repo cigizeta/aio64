@@ -58,6 +58,11 @@ class Correspondence(
     var games: List<OngoingGame> by mutableStateOf(emptyList())
         private set
 
+    /** The list has been read from Lichess since the last (re)start: until
+     * then an empty [games] means "reading", not "none". */
+    var listRead: Boolean by mutableStateOf(false)
+        private set
+
     /** When [games] was read, on [now]'s clock. */
     private var readAt = 0L
 
@@ -100,6 +105,7 @@ class Correspondence(
         val following = watched
         stop()
         games = emptyList()
+        listRead = false
         challenges = ChallengeLists(emptyList(), emptyList())
         seeks = null
         problem = null
@@ -329,6 +335,7 @@ class Correspondence(
         readAt = now()
         fromDeadline = deadlines.keys
         games = sorted(listed)
+        listRead = true
 
         challenges = withContext(io) { api.challenges() }
         seeks = try {

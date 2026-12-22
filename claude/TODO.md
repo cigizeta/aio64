@@ -8,6 +8,26 @@ into `main`. Next steps, in this order (developer, 2026-12-21):
 2. The Windows pass.
 3. Game review (game-review-brainstorm.md).
 
+**In progress (2026-12-22): the navigation redesign on the phone**
+(navigation-redesign.md, plan in navigation-redesign-plan.md, its
+"Progress" section for what changed along the way). Steps 1 to 6 done and
+tried on the emulator (`Medium_Phone_API_37.0`, set as `aio64.avd`): bottom
+tabs Finished, Ongoing, More; one board; About as a screen. Step 7, the
+design doc's acceptance criteria, is dog-fooding in daily use, not a
+five-minute check (developer). Once they hold, move both documents to
+`done/`. Desktop untouched, compiling only: its redesign is in the Windows
+pass.
+
+**To do when the phone is plugged in again (developer, 2026-12-22):** the
+`local.properties` of the current development setup names no signing key,
+so its builds use that setup's own debug key, and `installDebug` replaces
+the phone's app by uninstalling it first, deleting its saved boards (the
+emulator, installed from this setup, updates in place). Fix: give this
+setup the key the phone's app was signed with, either the personal key,
+named in `local.properties`, or a copy of the other setup's
+`~/.android/debug.keystore` (see "a personal signing key" below); check
+that the next install updates in place.
+
 Postponed, hard and unclear (developer, 2026-12-21): search of notes and
 positions, the Chessable-like repertoire slot and its EPUB (below).
 
