@@ -11,9 +11,6 @@ actual val supportsDrag: Boolean = true
 
 actual val portraitLayouts: Boolean = false
 
-// The desktop is the tablet held sideways (developer, 2026-12-22).
-actual val landscapeLayouts: Boolean = true
-
 actual val softKeyboard: Boolean = false
 
 actual val cpuCores: Int = Runtime.getRuntime().availableProcessors()

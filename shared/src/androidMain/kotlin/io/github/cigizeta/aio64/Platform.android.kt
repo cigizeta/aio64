@@ -20,8 +20,6 @@ actual val supportsDrag: Boolean = false
 
 actual val portraitLayouts: Boolean = true
 
-actual val landscapeLayouts: Boolean = true
-
 actual val softKeyboard: Boolean = true
 
 actual val cpuCores: Int = Runtime.getRuntime().availableProcessors()

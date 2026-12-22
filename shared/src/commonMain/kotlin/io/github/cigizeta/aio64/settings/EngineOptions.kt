@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 /**
  * The engine options in Settings > Engine. The stop rule is depth, as on
  * Chessable's analysis board, plus "infinite" (null); never below 20, the
- * depth Explain waits for, so Explain always gets its answer.
+ * depth Ask AI waits for (Prompt.MIN_DEPTH), so a question always goes.
  */
 @Serializable
 data class EngineOptions(

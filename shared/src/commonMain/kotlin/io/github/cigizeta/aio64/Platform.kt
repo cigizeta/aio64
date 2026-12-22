@@ -4,12 +4,9 @@ package io.github.cigizeta.aio64
 expect val supportsDrag: Boolean
 
 /** Whether a window taller than wide gets the portrait layout: on Android
- * only; the desktop always keeps its own layout. */
+ * only. Every other window gets the landscape layout: the desktop is the
+ * tablet held sideways (developer, 2026-12-22). */
 expect val portraitLayouts: Boolean
-
-/** Whether a window wider than tall gets the landscape layout: on Android
- * (tablets) and on the desktop, which always has it. */
-expect val landscapeLayouts: Boolean
 
 /** Whether typing goes through an on-screen keyboard (Android), which the
  * screens make room for and whose closing ends the typing; the desktop's

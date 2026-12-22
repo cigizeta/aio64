@@ -14,7 +14,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import io.github.cigizeta.aio64.ui.AboutScreen
-import io.github.cigizeta.aio64.ui.AnalysisScreen
 import io.github.cigizeta.aio64.ui.AnalysisState
 import io.github.cigizeta.aio64.ui.ExplorerReader
 
@@ -42,8 +41,8 @@ fun App(state: AnalysisState, settings: @Composable () -> Unit) {
                     // It sees to the keyboard itself.
                     portraitLayouts && maxHeight > maxWidth -> saved.SaveableStateProvider("portrait") { PortraitScreen(state) }
                     // The same key: rotating keeps the tab and the lists.
-                    landscapeLayouts -> saved.SaveableStateProvider("portrait") { LandscapeScreen(state) }
-                    else -> Box(Modifier.fillMaxSize().imePadding()) { AnalysisScreen(state) }
+                    // Every window not taller than wide, the desktop's too.
+                    else -> saved.SaveableStateProvider("portrait") { LandscapeScreen(state) }
                 }
             }
         }
