@@ -28,6 +28,13 @@ named in `local.properties`, or a copy of the other setup's
 `~/.android/debug.keystore` (see "a personal signing key" below); check
 that the next install updates in place.
 
+**Decided (developer, 2026-12-22): the engine is checked on the phone
+only.** The emulator (x86_64) has no engine: Stockfish 19 publishes
+Android builds for ARM only, and its official Linux x86-64 build was
+tried on the emulator and does not run (dynamically linked: Android has
+no Linux program loader). Building Stockfish with the NDK for the
+emulator was judged not worth its build machinery.
+
 Postponed, hard and unclear (developer, 2026-12-21): search of notes and
 positions, the Chessable-like repertoire slot and its EPUB (below).
 
