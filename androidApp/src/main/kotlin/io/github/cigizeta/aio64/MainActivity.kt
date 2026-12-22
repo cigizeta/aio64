@@ -3,6 +3,7 @@ package io.github.cigizeta.aio64
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
@@ -28,6 +29,7 @@ import io.github.cigizeta.aio64.book.ResourceBook
 import io.github.cigizeta.aio64.chess.Trees
 import io.github.cigizeta.aio64.engine.EngineException
 import io.github.cigizeta.aio64.engine.EngineProcess
+import io.github.cigizeta.aio64.engine.FakeAnalyzer
 import io.github.cigizeta.aio64.engine.Signals
 import io.github.cigizeta.aio64.games.AccountCheck
 import io.github.cigizeta.aio64.games.LocalGames
@@ -525,14 +527,23 @@ private object AppState {
      * Stockfish from the app's native library folder, where Android put it at
      * install (packaged as libstockfish.so; see the build). Only the ARM
      * build is bundled: the x86 emulators cannot run it (it crashes under
-     * their ARM translation), so they get no engine.
+     * their ARM translation). There a debug build gets "Fake Stockfish",
+     * so the engine's screens can be tried (developer, 2026-12-22); a
+     * release build gets no engine.
      */
     private fun startEngine(context: Context, state: AnalysisState) {
+        val options = settings.engineOptions()
         if (Build.SUPPORTED_ABIS.firstOrNull() != "arm64-v8a") {
-            state.attachEngine(null, "No engine on this device.")
+            val debug = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+            if (!debug) {
+                state.attachEngine(null, "No engine on this device.")
+                return
+            }
+            startedWith = options
+            state.engineLines = options.lines
+            state.attachEngine(FakeAnalyzer(options.lines, state::onEngineLines))
             return
         }
-        val options = settings.engineOptions()
         startedWith = options
         state.engineRestarting()
         state.engineLines = options.lines

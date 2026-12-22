@@ -12,7 +12,11 @@ into `main`. Next steps, in this order (developer, 2026-12-21):
 (navigation-redesign.md, plan in navigation-redesign-plan.md, its
 "Progress" section for what changed along the way). Steps 1 to 6 done and
 tried on the emulator (`Medium_Phone_API_37.0`, set as `aio64.avd`): bottom
-tabs Finished, Ongoing, More; one board; About as a screen. Step 7, the
+tabs Ongoing, Finished, More; one board of each kind, the Analysis board
+reached from More (analysis-tab-plan.md); About as a screen; the games
+at a position tab dropped. Then, written and not yet tried: notes, one per
+game (game-notes-plan.md); "Fake Stockfish" on the emulator's debug builds
+(fake-engine-plan.md). Step 7, the
 design doc's acceptance criteria, is dog-fooding in daily use, not a
 five-minute check (developer). Once they hold, move both documents to
 `done/`. Desktop untouched, compiling only: its redesign is in the Windows
@@ -28,15 +32,17 @@ named in `local.properties`, or a copy of the other setup's
 `~/.android/debug.keystore` (see "a personal signing key" below); check
 that the next install updates in place.
 
-**Decided (developer, 2026-12-22): the engine is checked on the phone
-only.** The emulator (x86_64) has no engine: Stockfish 19 publishes
-Android builds for ARM only, and its official Linux x86-64 build was
-tried on the emulator and does not run (dynamically linked: Android has
-no Linux program loader). Building Stockfish with the NDK for the
-emulator was judged not worth its build machinery.
+**Decided (developer, 2026-12-22): the real engine is checked on the
+phone only.** The emulator (x86_64) cannot run Stockfish: Stockfish 19
+publishes Android builds for ARM only, and its official Linux x86-64
+build was tried on the emulator and does not run (dynamically linked:
+Android has no Linux program loader). Building Stockfish with the NDK for
+the emulator was judged not worth its build machinery. The emulator's
+debug builds get "Fake Stockfish" instead (fake-engine-plan.md), for the
+engine's screens and lifecycle.
 
-**To check on the phone (2026-12-22): Stockfish runs only while the
-analysis board is shown.** A list, More, Settings or About stops it
+**To check (2026-12-22), on the emulator with Fake Stockfish, then on
+the phone: the engine runs only while an analysis board is shown.** A list, More, Settings or About stops it
 (stopped, not frozen); back on the board it starts again on the board's
 position. The play board never runs it (fair play, as before). Covered by
 BoardHiddenTest; the desktop is unchanged.

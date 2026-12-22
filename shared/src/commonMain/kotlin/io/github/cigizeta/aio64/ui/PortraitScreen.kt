@@ -213,12 +213,17 @@ fun PortraitScreen(state: AnalysisState, modifier: Modifier = Modifier) {
         val boardRow = Modifier.width(boardSize + BAR_SPACE)
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             // The way back to its list, as the system's Back, and the
-            // board's name: "Analysis" whatever it holds (the players head
-            // the Moves tab); the play board "vs opponent (rating)", seen
-            // from every tab (developer).
+            // board's name: a finished game's players, the Analysis board
+            // "Analysis", the play board "vs opponent (rating)", seen from
+            // every tab (developer).
             PortraitTitle(
                 topBar,
-                if (live) state.trees.label(state.trees.currentIndex) else "Analysis",
+                when {
+                    live -> state.trees.label(state.trees.currentIndex)
+                    // A finished game: its players (developer, 2026-12-22).
+                    state.noteGame != null -> playersTitle(tree.headers)
+                    else -> "Analysis"
+                },
                 icon = if (live) ({ PlayingIcon() }) else null,
                 onBack = { state.portraitBack() },
             )
@@ -358,6 +363,14 @@ private fun PortraitTitle(
         if (badge > 0) CircledCount(badge, Modifier.padding(start = 8.dp))
         Spacer(Modifier.width(8.dp))
     }
+}
+
+/** A finished game's title: "White (1850) vs Black (1987)", without the
+ * result, which the Moves tab gives at the end. */
+private fun playersTitle(headers: Map<String, String>): String {
+    fun side(name: String, elo: String) =
+        (headers[name] ?: "?") + (headers[elo]?.takeIf { it.isNotBlank() && it != "?" }?.let { " ($it)" } ?: "")
+    return "${side("White", "WhiteElo")} vs ${side("Black", "BlackElo")}"
 }
 
 /** The portrait dialogs' frame: centered, rounded, tinted, [DIALOG_SHARE]
