@@ -1,6 +1,7 @@
 package io.github.cigizeta.aio64
 
 import androidx.compose.foundation.layout.BoxWithConstraints
+import io.github.cigizeta.aio64.ui.LandscapeScreen
 import io.github.cigizeta.aio64.ui.PortraitScreen
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.displayCutoutPadding
@@ -40,6 +41,8 @@ fun App(state: AnalysisState, settings: @Composable () -> Unit) {
                     state.aboutOpen -> AboutScreen(onBack = { state.aboutOpen = false })
                     // It sees to the keyboard itself.
                     portraitLayouts && maxHeight > maxWidth -> saved.SaveableStateProvider("portrait") { PortraitScreen(state) }
+                    // The same key: rotating keeps the tab and the lists.
+                    landscapeLayouts -> saved.SaveableStateProvider("portrait") { LandscapeScreen(state) }
                     else -> Box(Modifier.fillMaxSize().imePadding()) { AnalysisScreen(state) }
                 }
             }

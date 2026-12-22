@@ -7,6 +7,10 @@ expect val supportsDrag: Boolean
  * only; the desktop always keeps its own layout. */
 expect val portraitLayouts: Boolean
 
+/** Whether a window wider than tall gets the landscape layout: on Android
+ * (tablets) for now; the desktop keeps its own layout until its redesign. */
+expect val landscapeLayouts: Boolean
+
 /** The CPU cores available, the upper bound of the engine's threads. */
 expect val cpuCores: Int
 

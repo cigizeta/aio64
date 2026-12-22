@@ -20,6 +20,8 @@ actual val supportsDrag: Boolean = false
 
 actual val portraitLayouts: Boolean = true
 
+actual val landscapeLayouts: Boolean = true
+
 actual val cpuCores: Int = Runtime.getRuntime().availableProcessors()
 
 actual val maxHashMb: Int = 256

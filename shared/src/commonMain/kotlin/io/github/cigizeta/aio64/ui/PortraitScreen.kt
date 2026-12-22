@@ -114,6 +114,10 @@ private val TAB_ROW = 48.dp
 private val BOTTOM_BAR = 56.dp
 private val SIDE = 8.dp
 
+/** Landscape: the least width left right of the board, for the symbols
+ * line and its panel. */
+private val RIGHT_MIN = 360.dp
+
 /** The least height left to the selected tab's content: the board shrinks
  * below full width rather than leave less. */
 private val MIN_CONTENT = 160.dp
@@ -139,7 +143,13 @@ private enum class PortraitTab {
 }
 
 @Composable
-fun PortraitScreen(state: AnalysisState, modifier: Modifier = Modifier) {
+fun PortraitScreen(
+    state: AnalysisState,
+    modifier: Modifier = Modifier,
+    /** The board screen turned for a wide window (LandscapeScreen): the
+     * board on the left, the symbols line and panel on its right. */
+    landscape: Boolean = false,
+) {
     // Read so that every change redraws the screen.
     state.revision
     val tree = state.tree
@@ -180,22 +190,8 @@ fun PortraitScreen(state: AnalysisState, modifier: Modifier = Modifier) {
     // tabs at the bottom; the board, its own bottom bar, has none.
     if (!state.boardShown) {
         Column(modifier.fillMaxSize()) {
-            val (ongoingText, myTurn) = ongoingTitle(state)
-            when (state.homeTab) {
-                HomeTab.Finished -> {
-                    PortraitTitle(topBar, "Finished games", icon = { DatabaseIcon() })
-                    FinishedGames(state, Modifier.fillMaxWidth().weight(1f))
-                }
-                HomeTab.Ongoing -> {
-                    PortraitTitle(topBar, ongoingText, badge = myTurn, icon = { PostcardIcon() })
-                    OngoingTab(state, Modifier.fillMaxWidth().weight(1f), gamesOnly = true)
-                }
-                HomeTab.More -> {
-                    PortraitTitle(topBar, "More", icon = { MoreIcon() })
-                    MoreScreen(state, Modifier.fillMaxWidth().weight(1f))
-                }
-            }
-            HomeTabs(state, myTurn)
+            HomeContent(state, Modifier.fillMaxWidth().weight(1f))
+            HomeTabs(state, ongoingTitle(state).second)
         }
         ScreenDialogs(state)
         return
@@ -207,27 +203,23 @@ fun PortraitScreen(state: AnalysisState, modifier: Modifier = Modifier) {
         val fixed = TOP_BAR + SIDE * 2 + TAB_ROW + BOTTOM_BAR + MIN_CONTENT
         // As wide a share of the screen as the board in Lichess's mobile
         // analysis; the bar, its gap and the margins fit in the rest.
-        val boardSize = minOf(maxWidth * BOARD_SHARE, maxWidth - SIDE * 2 - BAR_SPACE, maxHeight - fixed)
-            .coerceAtLeast(200.dp)
+        // Landscape: as tall as the room between the bars, leaving the
+        // symbols line and its panel at least RIGHT_MIN on the right.
+        val boardSize = if (landscape) {
+            // Margins above and below the board, and below the bar under it.
+            minOf(maxHeight - TOP_BAR - BOTTOM_BAR - SIDE * 3, maxWidth - SIDE * 2 - BAR_SPACE - RIGHT_MIN)
+        } else {
+            minOf(maxWidth * BOARD_SHARE, maxWidth - SIDE * 2 - BAR_SPACE, maxHeight - fixed)
+        }.coerceAtLeast(200.dp)
         // The play screen has no evaluation bar: its place stays empty.
         val boardRow = Modifier.width(boardSize + BAR_SPACE)
-        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-            // The way back to its list, as the system's Back, and the
-            // board's name: a finished game's players, the Analysis board
-            // "Analysis", the play board "vs opponent (rating)", seen from
-            // every tab (developer).
-            PortraitTitle(
-                topBar,
-                when {
-                    live -> state.trees.label(state.trees.currentIndex)
-                    // A finished game: its players (developer, 2026-12-22).
-                    state.noteGame != null -> playersTitle(tree.headers)
-                    else -> "Analysis"
-                },
-                icon = if (live) ({ PlayingIcon() }) else null,
-                onBack = { state.portraitBack() },
-            )
-            Spacer(Modifier.height(SIDE))
+        val title = when {
+            live -> state.trees.label(state.trees.currentIndex)
+            // A finished game: its players (developer, 2026-12-22).
+            state.noteGame != null -> playersTitle(tree.headers)
+            else -> "Analysis"
+        }
+        val boardWithBar: @Composable () -> Unit = {
             Row(boardRow) {
                 if (live) {
                     Spacer(Modifier.width(BAR_SPACE))
@@ -248,19 +240,17 @@ fun PortraitScreen(state: AnalysisState, modifier: Modifier = Modifier) {
                     colors = if (state.inPlayMode) BoardColors.Play else BoardColors.Analysis,
                 )
             }
-            Spacer(Modifier.height(SIDE))
-            // Under the risen field only their tops would show.
-            val tabs = Modifier.fillMaxWidth().height(TAB_ROW).alpha(if (writing) 0f else 1f)
-            val select = { it: PortraitTab ->
-                // The open tab's own symbol too: a way out of the field.
-                focus.clearFocus()
-                if (live) playTab = it else analysisTab = it
-            }
-            PortraitTabs(state, tab, live, onSelect = select, tabs)
-            // The tab's area always takes the rest of the height, so the
-            // bottom bar stays at the bottom even when a tab draws nothing
-            // (All Games without a games database).
-            Box(Modifier.fillMaxWidth().weight(1f)) {
+        }
+        // Under the risen field only their tops would show.
+        val tabs = Modifier.fillMaxWidth().height(TAB_ROW).alpha(if (writing) 0f else 1f)
+        val select = { it: PortraitTab ->
+            // The open tab's own symbol too: a way out of the field.
+            focus.clearFocus()
+            if (live) playTab = it else analysisTab = it
+        }
+        // The tab's area: the open tab, or what must be answered first.
+        val panel: @Composable (Modifier) -> Unit = { area ->
+            Box(area) {
                 val content = Modifier.fillMaxSize()
                 // A move made on the playing board: the tab's area empties to
                 // Take back and Send alone, one of them must be pressed
@@ -297,8 +287,72 @@ fun PortraitScreen(state: AnalysisState, modifier: Modifier = Modifier) {
                 }
                 if (sync) SyncGamesDialog(state, onClose = { sync = false })
             }
-            // Tinted like the top bar, so both read as bars.
-            val bar = Modifier.fillMaxWidth().height(BOTTOM_BAR).background(MaterialTheme.colorScheme.surfaceVariant)
+        }
+        // Tinted like the top bar, so both read as bars.
+        val bar = Modifier.fillMaxWidth().height(BOTTOM_BAR).background(MaterialTheme.colorScheme.surfaceVariant)
+        if (landscape) {
+            // The portrait parts turned: the board on the left, as tall as
+            // the bars allow; the symbols line and its panel on the right
+            // (developer, 2026-12-22).
+            val rightWidth = maxWidth - SIDE * 2 - boardSize - BAR_SPACE
+            Column(Modifier.fillMaxSize()) {
+                PortraitTitle(topBar, title, icon = if (live) ({ PlayingIcon() }) else null, onBack = { state.portraitBack() })
+                Row(Modifier.fillMaxWidth().weight(1f)) {
+                    // The bottom bar's buttons act on the board: they stay
+                    // under it, the panel runs down to the bottom
+                    // (developer, 2026-12-22).
+                    Column(Modifier.width(boardSize + BAR_SPACE + SIDE * 2).fillMaxHeight()) {
+                        Box(Modifier.padding(SIDE).weight(1f)) { boardWithBar() }
+                        // Inset as the board: its edges line up with the
+                        // evaluation bar's left and the board's right.
+                        val under = Modifier.padding(start = SIDE, end = SIDE, bottom = SIDE)
+                            .fillMaxWidth().height(BOTTOM_BAR).background(MaterialTheme.colorScheme.surfaceVariant)
+                        if (live) PlayBottomBar(state, under) else BottomBar(state, under)
+                    }
+                    Column(Modifier.weight(1f).fillMaxHeight()) {
+                        PortraitTabs(state, tab, live, onSelect = select, tabs)
+                        panel(Modifier.fillMaxWidth().weight(1f))
+                    }
+                }
+            }
+            // Over the panel: it fills the tab's area, or stands on the keyboard.
+            if (tab == PortraitTab.AskAi) {
+                AskField(
+                    state,
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(bottom = if (writing) keyboard else 0.dp)
+                        .width(rightWidth)
+                        .height(maxHeight - TOP_BAR - TAB_ROW),
+                    cursor = keyboardOpen,
+                )
+            }
+            // Over the symbols line and panel only: there is room enough for
+            // the board to stay in sight while a note is written
+            // (developer, 2026-12-22).
+            val notes = state.notes
+            if (tab == PortraitTab.Notes && notes?.editing != null) {
+                NoteEditor(
+                    notes,
+                    keyboardOpen,
+                    Modifier.align(Alignment.TopEnd).padding(top = TOP_BAR).width(rightWidth).fillMaxHeight(),
+                )
+            }
+            return@BoxWithConstraints
+        }
+        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+            // The way back to its list, as the system's Back, and the
+            // board's name: a finished game's players, the Analysis board
+            // "Analysis", the play board "vs opponent (rating)", seen from
+            // every tab (developer).
+            PortraitTitle(topBar, title, icon = if (live) ({ PlayingIcon() }) else null, onBack = { state.portraitBack() })
+            Spacer(Modifier.height(SIDE))
+            boardWithBar()
+            Spacer(Modifier.height(SIDE))
+            PortraitTabs(state, tab, live, onSelect = select, tabs)
+            // The tab's area always takes the rest of the height, so the
+            // bottom bar stays at the bottom even when a tab draws nothing.
+            panel(Modifier.fillMaxWidth().weight(1f))
             if (live) PlayBottomBar(state, bar) else BottomBar(state, bar)
         }
         // Over the rest: it fills the tab's area, or stands on the keyboard.
@@ -738,6 +792,61 @@ private fun BottomBar(state: AnalysisState, modifier: Modifier) {
 
 private val NO_PADDING = PaddingValues(0.dp)
 
+/** The open bottom tab's title bar and list (Finished, Ongoing, More), in
+ * portrait above the tabs. In landscape, beside them, without the title
+ * bar ([titleBar] false): the rail already shows the tab, its name and
+ * the count, and the height is short (developer, 2026-12-22). */
+@Composable
+internal fun HomeContent(state: AnalysisState, modifier: Modifier = Modifier, titleBar: Boolean = true) {
+    val topBar = Modifier
+        .fillMaxWidth()
+        .height(TOP_BAR)
+        .background(MaterialTheme.colorScheme.surfaceVariant)
+        .padding(horizontal = 4.dp)
+    Column(modifier) {
+        val (ongoingText, myTurn) = ongoingTitle(state)
+        // Landscape: the bar's text as a header, larger, on the page's own
+        // background; no icon, the rail has it (developer, 2026-12-22).
+        if (!titleBar) {
+            val (text, count) = when (state.homeTab) {
+                HomeTab.Finished -> "Finished games" to 0
+                HomeTab.Ongoing -> ongoingText to myTurn
+                HomeTab.More -> "More" to 0
+            }
+            Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(text, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (count > 0) CircledCount(count, Modifier.padding(start = 10.dp))
+            }
+        }
+        when (state.homeTab) {
+            HomeTab.Finished -> {
+                if (titleBar) PortraitTitle(topBar, "Finished games", icon = { DatabaseIcon() })
+                FinishedGames(state, Modifier.fillMaxWidth().weight(1f))
+            }
+            HomeTab.Ongoing -> {
+                if (titleBar) PortraitTitle(topBar, ongoingText, badge = myTurn, icon = { PostcardIcon() })
+                OngoingTab(state, Modifier.fillMaxWidth().weight(1f), gamesOnly = true)
+            }
+            HomeTab.More -> {
+                if (titleBar) PortraitTitle(topBar, "More", icon = { MoreIcon() })
+                MoreScreen(state, Modifier.fillMaxWidth().weight(1f))
+            }
+        }
+    }
+}
+
+/** A bottom tab's icon, Ongoing with the red count of games where it is
+ * your turn: the same in the portrait bar and the landscape rail. */
+@Composable
+internal fun HomeTabIcon(tab: HomeTab, myTurn: Int) {
+    when (tab) {
+        HomeTab.Finished -> DatabaseIcon()
+        // Red, as the title's count: urgent, and one count.
+        HomeTab.Ongoing -> BadgedBox(badge = { if (myTurn > 0) Badge { Text("$myTurn") } }) { PostcardIcon() }
+        HomeTab.More -> MoreIcon()
+    }
+}
+
 /** The bottom tabs: Ongoing (games on your turn counted on it), Finished,
  * More. Tinted like the board's bars. */
 @Composable
@@ -751,14 +860,7 @@ private fun HomeTabs(state: AnalysisState, myTurn: Int) {
             NavigationBarItem(
                 selected = state.homeTab == tab,
                 onClick = { if (state.homeTab != tab) state.showTab(tab) },
-                icon = {
-                    when (tab) {
-                        HomeTab.Finished -> DatabaseIcon()
-                        // Red, as the title's count: urgent, and one count.
-                        HomeTab.Ongoing -> BadgedBox(badge = { if (myTurn > 0) Badge { Text("$myTurn") } }) { PostcardIcon() }
-                        HomeTab.More -> MoreIcon()
-                    }
-                },
+                icon = { HomeTabIcon(tab, myTurn) },
                 label = { Text(tab.name, fontWeight = if (state.homeTab == tab) FontWeight.Bold else null) },
                 // Material's pale pill vanished on the tinted bar: the active
                 // tab gets the primary color, on a stronger pill.
