@@ -1,9 +1,13 @@
 package io.github.cigizeta.aio64
 
+import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.provider.Settings as AndroidSettings
+import androidx.activity.result.contract.ActivityResultContracts
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
@@ -88,7 +92,14 @@ class MainActivity : ComponentActivity() {
         // Settings if they were open (the section is restored with them).
         if (savedInstanceState?.getBoolean(SETTINGS_OPEN) == true) state.settingsOpen = true
         AppState.tokenAnswer(this, intent?.data)
+        // Not again when the activity is only recreated (a rotation).
+        if (savedInstanceState == null) openFromNotification(intent)
         setContent {
+            // Asked once, the first time a token is there: only then is
+            // there anything to notify.
+            LaunchedEffect(AppState.settings.lichessTokenOwner) {
+                if (AppState.settings.lichessTokenOwner != null) askNotifications()
+            }
             // Saved one second after the last change; onStop saves the rest.
             LaunchedEffect(Unit) {
                 snapshotFlow { state.revision }.collectLatest {
@@ -137,6 +148,8 @@ class MainActivity : ComponentActivity() {
                     tokenBusy = AppState.tokenBusy,
                     onGetToken = { AppState.getToken(this@MainActivity) },
                     onRemoveToken = { AppState.removeToken(this@MainActivity) },
+                    notificationsOff = AppState.settings.lichessTokenOwner != null && !AppState.notificationsOn,
+                    onNotifications = ::openNotificationSettings,
                 )
             })
         }
@@ -151,16 +164,51 @@ class MainActivity : ComponentActivity() {
         const val SETTINGS_OPEN = "settingsOpen"
     }
 
-    // The browser brings Lichess's answer to the open app.
+    // The browser brings Lichess's answer to the open app, a notification
+    // its game.
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         AppState.tokenAnswer(this, intent.data)
+        openFromNotification(intent)
+    }
+
+    private fun openFromNotification(intent: Intent?) {
+        if (intent?.action != AndroidNotifier.ACTION_OPEN) return
+        val gameId = intent.getStringExtra(AndroidNotifier.EXTRA_GAME) ?: return
+        AppState.openGame(this, gameId, ended = intent.getBooleanExtra(AndroidNotifier.EXTRA_ENDED, false))
+    }
+
+    private val notificationsAsk = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        AppState.notificationsOn = AndroidNotifier.enabled(this)
+    }
+
+    /** Android 13 and later: the permission, asked once ever; refused, it
+     * is given back in Android's settings (see Settings' line). */
+    private fun askNotifications() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
+        val prefs = getSharedPreferences("notifications", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("asked", false)) return
+        prefs.edit().putBoolean("asked", true).apply()
+        notificationsAsk.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    /** Android's notification page for the app. */
+    private fun openNotificationSettings() {
+        val intent = Intent(AndroidSettings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(AndroidSettings.EXTRA_APP_PACKAGE, packageName)
+        try {
+            startActivity(intent)
+        } catch (e: ActivityNotFoundException) {
+            startActivity(Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+        }
     }
 
     // Out of sight, Stockfish is frozen (battery); back on screen, it
     // continues from where it was.
     override fun onStart() {
         super.onStart()
+        // Read each time: it may have changed in Android's settings.
+        AppState.notificationsOn = AndroidNotifier.enabled(this)
         AppState.analysis(this).appHidden(false)
         AppState.appShown(this, true)
     }
@@ -256,11 +304,15 @@ private object AppState {
      * Lichess correspondence games, wired as the desktop does: the board's
      * confirmed moves, draws and Resign go to Lichess, the board's live game
      * is followed through its stream. Started by [appShown], not here: the
-     * service runs only while the app is in front (no notifications, nothing
-     * in the background).
+     * service runs only while the app is in front, notifying at once; out
+     * of sight, MovesWorker checks every 15 minutes.
      */
     private fun startCorrespondence(context: Context, state: AnalysisState, localGames: LocalGames) {
         lichessToken = tokenStore(context).load()
+        scheduleMoves(context)
+        val notifier = AndroidNotifier(context)
+        // The live game on the board, in front: seen, not notified.
+        fun onBoard(gameId: String) = shown && state.boardShown && state.tree.live?.gameId == gameId
         val service = Correspondence(
             api = HttpLichessApi(token = { lichessToken }),
             store = localGames,
@@ -271,7 +323,14 @@ private object AppState {
                 state.liveEnded(record)
                 state.gamesChanged()
             },
+            notifier = notifier,
+            onBoard = ::onBoard,
         )
+        // A game opened on the board: its notification goes.
+        scope.launch {
+            snapshotFlow { Triple(state.boardShown, state.tree.live?.gameId, shownState) }
+                .collect { (_, gameId, _) -> if (gameId != null && onBoard(gameId)) notifier.cancel(gameId) }
+        }
         correspondence = service
         state.correspondence = service
         state.lichessOwner = { settings.lichessTokenOwner }
@@ -306,13 +365,23 @@ private object AppState {
     /** Whether the app is in front, so the service may run. */
     private var shown = false
 
+    /** [shown], observable. */
+    private var shownState by mutableStateOf(false)
+
+    /** Whether notifications may be posted, read when the app comes in
+     * front and after the permission was asked. */
+    var notificationsOn by mutableStateOf(true)
+
     /**
      * In front: everything read again and the board's live game followed
      * (an opponent's move while away arrives now). Out of sight: the
-     * connections close, as Stockfish freezes.
+     * connections close, as Stockfish freezes, and the background job
+     * takes over the notifications.
      */
     fun appShown(context: Context, visible: Boolean) {
         shown = visible
+        shownState = visible
+        MovesWorker.appInFront = visible
         val service = correspondence ?: return
         if (visible) {
             service.restart()
@@ -325,7 +394,39 @@ private object AppState {
     /** After the token was stored or removed: read it again and restart. */
     private fun tokenChanged(context: Context) {
         lichessToken = tokenStore(context).load()
+        scheduleMoves(context)
         if (shown) appShown(context, true)
+    }
+
+    /** The background moves check runs while there is a token, whether or
+     * not notifications are allowed (see MovesWorker). */
+    private fun scheduleMoves(context: Context) {
+        val app = context.applicationContext
+        if (lichessToken != null) MovesWorker.schedule(app) else MovesWorker.unschedule(app)
+    }
+
+    /**
+     * A notification's game, on the board: the live game (as a tap in
+     * the Ongoing list), or the finished one for an ending. Read from the
+     * games database, where the read that notified stored it.
+     */
+    fun openGame(context: Context, gameId: String, ended: Boolean) {
+        val state = analysis(context)
+        val owner = settings.lichessTokenOwner ?: return
+        val account = lichessAccount(owner) ?: return
+        val stored = games ?: return
+        state.settingsOpen = false
+        state.aboutOpen = false
+        scope.launch {
+            if (ended) {
+                val record = stored.game(account, gameId)
+                if (record == null) state.notice = "This game is no longer stored." else state.openPlayed(record)
+            } else {
+                val game = correspondence?.games?.firstOrNull { it.gameId == gameId }
+                    ?: stored.ongoing(account).firstOrNull { it.gameId == gameId }
+                if (game == null) state.notice = "This game is no longer being played." else state.openLive(game, owner)
+            }
+        }
     }
 
     private val handler = Handler(Looper.getMainLooper())
