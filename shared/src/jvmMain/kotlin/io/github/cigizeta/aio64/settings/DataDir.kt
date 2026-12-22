@@ -17,7 +17,8 @@ object DataDir {
     const val PROPERTY = "aio64.dataDir"
     const val INSTALLED_NAME = "io.github.cigizeta.aio64"
 
-    /** True in development (`run` passes the data folder), false installed. */
+    /** True in development (`run` and the packaged dev exe pass the data
+     * folder), false in a release. */
     val isDevelopment: Boolean get() = !System.getProperty(PROPERTY).isNullOrBlank()
 
     /**

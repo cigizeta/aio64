@@ -42,18 +42,37 @@ val generateIcons = tasks.register<JavaExec>("generateIcons") {
 // aio64-icon.svg from the classpath and renders it at 256 pixels (Main.kt),
 // so Windows only ever scales it down for the taskbar, staying sharp.
 // The Explorer's book, when local.properties names one (copyBook in the root build).
+// The rendered aio64.ico is on the classpath too: the toasts' icon, which
+// the app copies to the data folder, since Windows reads it from a file.
 sourceSets.main {
     resources.srcDir(rootProject.layout.projectDirectory.dir("assets"))
+    resources.srcDir(files(iconsDir).builtBy(generateIcons))
     resources.srcDir(files(rootProject.layout.buildDirectory.dir("book")).builtBy(":copyBook"))
 }
 
 // In development the app keeps its data in the repository's gitignored
-// data/ folder; an installed copy, started without this property, uses
-// %LOCALAPPDATA%\io.github.cigizeta.aio64. Only the run task sets it,
-// never the package.
-val devDataDir: String = rootProject.layout.projectDirectory.dir("data").asFile.absolutePath
-tasks.withType<JavaExec>().configureEach {
-    if (name == "run") systemProperty("aio64.dataDir", devDataDir)
+// data/ folder; a release, started without this property, uses
+// %LOCALAPPDATA%\io.github.cigizeta.aio64.
+// Forward slashes: jpackage writes the jvmArgs into Aio64.exe's .cfg, whose
+// launcher reads backslashes as escapes (as Alfiere found). Java takes either.
+val devDataDir: String = rootProject.layout.projectDirectory.dir("data").asFile.absolutePath.replace('\\', '/')
+
+// Two channels, as Alfiere's (Channel.kt). The dev build, the default, is
+// `run` and the packaged dev exe alike: the repository's data/ folder and
+// the dev identity (toasts, link, task), so both share one window, one
+// token and one database. A release (`-Paio64.release`) has neither: its
+// own data folder and identity, and its own build folder, so neither build
+// overwrites the other.
+val release: Boolean = providers.gradleProperty("aio64.release").isPresent
+
+// A dev aid: one sample toast under the dev identity, to see how it looks.
+tasks.register<JavaExec>("sampleToast") {
+    description = "Shows one sample toast under Aio64 (dev)."
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass = "io.github.cigizeta.aio64.MainKt"
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
+    jvmArgs("--enable-native-access=ALL-UNNAMED", "-Daio64.dataDir=$devDataDir", "-Daio64.channel=dev")
+    args("--sample-toast")
 }
 
 compose.desktop {
@@ -64,8 +83,10 @@ compose.desktop {
         // The version for the About dialog, from gradle.properties (under
         // `run` and in the installed app alike): never typed twice.
         jvmArgs += listOf("-Daio64.version=${project.version}")
+        if (!release) jvmArgs += listOf("-Daio64.dataDir=$devDataDir", "-Daio64.channel=dev")
 
         nativeDistributions {
+            outputBaseDir.set(layout.buildDirectory.dir(if (release) "release" else "compose/binaries"))
             targetFormats(TargetFormat.Deb, TargetFormat.Msi, TargetFormat.Dmg)
             packageName = "Aio64"
             packageVersion = project.version.toString()

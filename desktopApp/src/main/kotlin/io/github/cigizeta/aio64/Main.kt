@@ -54,6 +54,8 @@ import io.github.cigizeta.aio64.ui.NotesState
 import io.github.cigizeta.aio64.ui.PortraitSettings
 import io.github.cigizeta.aio64.ui.PortraitTab
 import io.github.cigizeta.aio64.ui.SettingsSection
+import io.github.cigizeta.aio64.toast.SCHEME
+import io.github.cigizeta.aio64.toast.registerScheme
 import io.github.cigizeta.aio64.wikibook.StoredWikibook
 import io.github.cigizeta.aio64.wikibook.WikiReader
 import io.github.cigizeta.aio64.wikibook.WikiStore
@@ -85,7 +87,25 @@ import kotlin.system.exitProcess
  * same Settings screen). Wired as Android's MainActivity, with the desktop's
  * own stores: the data folder, and the Credential Manager for the token.
  */
-fun main() {
+fun main(args: Array<String>) {
+    // A dev aid (the sampleToast task): one toast, to see how it looks.
+    if (args.firstOrNull() == "--sample-toast") {
+        registerToasts()
+        io.github.cigizeta.aio64.toast.showToast("sample", "Bob (1900)", "Played Ng1-f3. Your turn.", "https://lichess.org")
+        return
+    }
+
+    // A toast's click starts Aio64 with its link: the game to open.
+    val clicked = args.firstOrNull()?.let(::clickedGame)
+
+    // One window per data folder: a second start hands its game to the
+    // first (or just raises it) and ends.
+    val instance = Instance.acquire(DataDir.path.toFile(), first = clicked?.message ?: Instance.RAISE) ?: return
+    registerToasts()
+    // The packaged exe (dev or release) owns the link a toast opens; under
+    // `run` there is none, and the link stays the packaged dev exe's.
+    exe?.let { path -> runCatching { registerScheme(path) }.onFailure { it.printStackTrace() } }
+
     val sessionStore = SessionStore(DataDir.path)
     val saved = sessionStore.load()
 
@@ -171,6 +191,12 @@ fun main() {
     // Dispatchers.Main would need kotlinx-coroutines-swing, which the app
     // does not include.
     val appScope = CoroutineScope(SupervisorJob() + UiDispatcher)
+    // Toasts for the opponent's moves and endings, as the phone's
+    // notifications; a click opens the game in Aio64, through the link the
+    // packaged exe registered (developer, 2026-12-22).
+    val notifier = DesktopNotifier { gameId, ended -> ClickedGame(gameId, ended).link }
+    // The live game on the board of a window in sight: seen, not notified.
+    fun onBoard(gameId: String) = !windowMinimized && state.boardShown && state.tree.live?.gameId == gameId
     val correspondence = Correspondence(
         api = HttpLichessApi(token = { lichessToken }),
         store = localGames,
@@ -183,6 +209,8 @@ fun main() {
             state.liveEnded(record)
             state.gamesChanged()
         },
+        notifier = notifier,
+        onBoard = ::onBoard,
     )
     correspondence.restart()
 
@@ -217,6 +245,45 @@ fun main() {
     }
 
     val oauth = LichessOAuth()
+
+    /**
+     * A toast's game, on the board: the live game (as a tap in the Ongoing
+     * list), or the finished one for an ending; as on the phone. Read from
+     * the games database, where the read that notified stored it.
+     */
+    fun openGame(game: ClickedGame) {
+        val owner = currentSettings.lichessTokenOwner ?: return
+        val account = lichessAccount(owner) ?: return
+        state.settingsOpen = false
+        state.aboutOpen = false
+        appScope.launch {
+            if (game.ended) {
+                val record = withContext(Dispatchers.IO) { localGames.game(account, game.gameId) }
+                if (record == null) state.notice = "This game is no longer stored." else state.openPlayed(record)
+            } else {
+                val live = correspondence.games.firstOrNull { it.gameId == game.gameId }
+                    ?: withContext(Dispatchers.IO) { localGames.ongoing(account) }.firstOrNull { it.gameId == game.gameId }
+                if (live == null) state.notice = "This game is no longer being played." else state.openLive(live, owner)
+            }
+        }
+    }
+    clicked?.let(::openGame)
+
+    // Another Aio64 started: this window comes to the front, on the game
+    // of a toast's click if that was it.
+    var raises by mutableStateOf(0)
+    instance.listen { message ->
+        EventQueue.invokeLater {
+            when {
+                message == Instance.RAISE -> raises++
+                message == Instance.UPDATE -> state.gamesChanged()
+                else -> ClickedGame.fromMessage(message)?.let {
+                    raises++
+                    openGame(it)
+                }
+            }
+        }
+    }
 
     application {
         val windowState = rememberWindowState(
@@ -313,6 +380,15 @@ fun main() {
                 .collect { correspondence.watch(it) }
         }
 
+        // A game seen on the board: its toast goes, as on the phone.
+        LaunchedEffect(Unit) {
+            snapshotFlow { Triple(state.boardShown, state.tree.live?.gameId, windowState.isMinimized) }
+                .collect { (_, gameId, minimized) ->
+                    windowMinimized = minimized
+                    if (gameId != null && onBoard(gameId)) notifier.cancel(gameId)
+                }
+        }
+
         // Saved one second after the last change (boards, place or window),
         // and on exit.
         LaunchedEffect(Unit) {
@@ -336,6 +412,7 @@ fun main() {
                 try {
                     correspondence.stop()
                     state.closeEngine()
+                    instance.close()
                 } finally {
                     EventQueue.invokeLater { exitApplication() }
                 }
@@ -386,10 +463,17 @@ fun main() {
             onCloseRequest = { confirmClose = true },
             state = windowState,
             visible = !closing,
-            title = "Aio64",
+            title = Channel.name,
             icon = remember { windowIcon() },
             onKeyEvent = ::key,
         ) {
+            // Raised by a second start: out of the taskbar, in front.
+            LaunchedEffect(raises) {
+                if (raises == 0) return@LaunchedEffect
+                windowState.isMinimized = false
+                window.toFront()
+                window.requestFocus()
+            }
             if (confirmClose) {
                 AlertDialog(
                     onDismissRequest = { confirmClose = false },
@@ -461,6 +545,45 @@ fun main() {
         }
     }
 }
+
+/**
+ * The packaged Aio64.exe, which its jpackage launcher names; null under
+ * `./gradlew :desktopApp:run`, which has no exe for a link to start.
+ */
+private val exe: String? = System.getProperty("jpackage.app-path")?.takeIf { java.io.File(it).isFile }
+
+/** A toast's game: its link opens it, `<scheme>:game/<id>` or
+ * `<scheme>:ended/<id>`; handed to an open window as a [message]. */
+data class ClickedGame(val gameId: String, val ended: Boolean) {
+    val link: String get() = "$SCHEME:${if (ended) "ended" else "game"}/$gameId"
+    val message: String get() = "open $gameId $ended"
+
+    companion object {
+        fun fromMessage(message: String): ClickedGame? {
+            val parts = message.split(' ')
+            if (parts.size != 3 || parts[0] != "open") return null
+            return ClickedGame(parts[1], parts[2] == "true")
+        }
+    }
+}
+
+/** The game in a toast's link, or null for any other argument. */
+private fun clickedGame(arg: String): ClickedGame? {
+    val path = arg.removePrefix("$SCHEME:").takeIf { it != arg }?.trimEnd('/') ?: return null
+    val kind = path.substringBefore('/')
+    val id = path.substringAfter('/', "").takeIf { it.isNotEmpty() && it.all(Char::isLetterOrDigit) } ?: return null
+    return when (kind) {
+        "game" -> ClickedGame(id, ended = false)
+        "ended" -> ClickedGame(id, ended = true)
+        else -> null
+    }
+}
+
+/** Whether the window is in the taskbar, out of sight: its board's game is
+ * then notified. Kept from the window's state, read by the notifier's
+ * check from outside Compose. */
+@Volatile
+private var windowMinimized = false
 
 /** The smallest tablets held sideways, in dp. */
 private const val MIN_WIDTH = 960
