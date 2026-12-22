@@ -22,15 +22,11 @@ five-minute check (developer). Once they hold, move both documents to
 `done/`. Desktop untouched, compiling only: its redesign is in the Windows
 pass.
 
-**To do when the phone is plugged in again (developer, 2026-12-22):** the
-`local.properties` of the current development setup names no signing key,
-so its builds use that setup's own debug key, and `installDebug` replaces
-the phone's app by uninstalling it first, deleting its saved boards (the
-emulator, installed from this setup, updates in place). Fix: give this
-setup the key the phone's app was signed with, either the personal key,
-named in `local.properties`, or a copy of the other setup's
-`~/.android/debug.keystore` (see "a personal signing key" below); check
-that the next install updates in place.
+**Dropped (developer, 2026-12-22): the signing key on the emulator
+setup.** That setup's builds are signed with its own debug key, so
+installing them on the phone would uninstall the phone's app first. Not
+needed: the emulator setup no longer installs on the phone; the phone is
+installed from the setup whose key it already has.
 
 **Decided (developer, 2026-12-22): the real engine is checked on the
 phone only.** The emulator (x86_64) cannot run Stockfish: Stockfish 19
