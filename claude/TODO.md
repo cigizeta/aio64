@@ -22,11 +22,13 @@ five-minute check (developer). Once they hold, move both documents to
 `done/`. Desktop untouched, compiling only: its redesign is in the Windows
 pass.
 
-**Dropped (developer, 2026-12-22): the signing key on the emulator
-setup.** That setup's builds are signed with its own debug key, so
-installing them on the phone would uninstall the phone's app first. Not
-needed: the emulator setup no longer installs on the phone; the phone is
-installed from the setup whose key it already has.
+**Done (developer, 2026-12-22): a personal developer signing key.** Made
+with keytool (PKCS12, RSA 4096, alias `aio64`), kept in the gitignored
+`data/keys/` and named in `local.properties`; the developer keeps a
+private backup with its password. The phone's app was uninstalled once
+and installed signed with it. Every other setup that installs on the
+phone needs a copy of the key and the same four `local.properties`
+entries. Still open: whether alfiere uses it too.
 
 **Decided (developer, 2026-12-22): the real engine is checked on the
 phone only.** The emulator (x86_64) cannot run Stockfish: Stockfish 19
@@ -220,17 +222,6 @@ and searched again from depth 1, as on Android
 `NtSuspendProcess`/`NtResumeProcess` from `ntdll.dll` through the Foreign
 Function API (no new dependency); what triggers it there (a minimized
 window?) is to be designed.
-
-**Wanted, not scheduled (developer, 2026-12-19): a personal signing key**
-for Android, shared by Aio64 and alfiere, instead of the debug key. The
-build already supports it (`aio64.keystore`, `aio64.keystore.password`,
-`aio64.key.alias`, `aio64.key.password` in `local.properties`); what is
-missing is the key itself. Why: the debug key is silently replaced if
-lost, and has a standard password. Cost: the signature changes, so each
-app needs one last uninstall, which deletes its data on the phone; the
-earlier, the cheaper. The key file and its password need a private backup,
-never in Git. Until then, another setup can update the installed apps only
-with a copy of the same `~/.android/debug.keystore`.
 
 Working with the phone: screenshots with
 `adb exec-out screencap -p > data/tmp/portrait.png` (`data/` is gitignored), then
