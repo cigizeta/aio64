@@ -70,6 +70,52 @@ class Trees(initial: GameTree = GameTree()) {
         return OpenResult.Opened(currentIndex)
     }
 
+    /**
+     * The phone's boards, one of each kind ([Kind]): [tree] becomes current
+     * in place of the board of its kind, whatever it held (a finished
+     * game's work is discarded when another is opened, developer
+     * 2026-12-22); the other kinds stay. A live tree replaces the live
+     * game, as [open] does.
+     */
+    fun openAlone(tree: GameTree) {
+        if (tree.isLive) {
+            open(tree)
+            return
+        }
+        val kind = kind(tree)
+        _list.removeAll { kind(it) == kind }
+        _list += tree
+        currentIndex = _list.lastIndex
+        regroup()
+    }
+
+    /** The phone's boards, for a session saved with more: one of each
+     * kind, the current one where it is of that kind, else the first. */
+    fun keepAlone() {
+        val cur = current
+        val kept = Kind.entries.mapNotNull { kind ->
+            if (kind(cur) == kind) cur else _list.firstOrNull { kind(it) == kind }
+        }
+        _list.retainAll { it in kept }
+        currentIndex = _list.indexOfFirst { it === cur }
+    }
+
+    /** The phone's Analysis board (an analysis, no game behind it), or -1. */
+    val analysisIndex: Int get() = _list.indexOfFirst { kind(it) == Kind.ANALYSIS }
+
+    /**
+     * The phone's kinds of board: the live game, a finished game (from its
+     * list), and the Analysis tab's board (new or pasted). Opening one
+     * never touches the others (developer, 2026-12-22).
+     */
+    enum class Kind { LIVE, GAME, ANALYSIS }
+
+    fun kind(tree: GameTree): Kind = when {
+        tree.isLive -> Kind.LIVE
+        tree.ref != null -> Kind.GAME
+        else -> Kind.ANALYSIS
+    }
+
     fun select(index: Int) {
         require(index in _list.indices)
         currentIndex = index
@@ -210,8 +256,8 @@ class Trees(initial: GameTree = GameTree()) {
             return result
         }
 
-        // 8: the phone's boards list then fits on one screen, with the
-        // fixed entries and two-line finished games (developer, 2026-12-21).
+        // 8: the desktop's limit, from when the phone listed its boards
+        // (developer, 2026-12-21); the phone now has one board.
         const val MAX = 8
         // The user's word is "board" (developer, 2026-12-01), never "tree";
         // the limit says what counts.

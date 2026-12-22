@@ -4,6 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.OutlinedButton
+import kotlinx.coroutines.CancellationException
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
@@ -13,11 +16,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import io.github.cigizeta.aio64.VerticalScrollbarFor
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -55,8 +60,8 @@ private const val PAGE_NUMBERS = 3
  * Finished games: every followed account's games, newest first, a page of
  * [PAGE] at a time, with Google's old pager at the end of the page:
  * Previous, the page numbers around the current one, Next (no endless
- * scrolling, developer). One filter, the followed account; Sync is in ☰. A tap on a row opens
- * the game on a new board, at its end.
+ * scrolling, developer). One filter, the followed account; Sync is in More. A tap on a row opens
+ * the game on the one board, at its end, in place of what it held.
  */
 @Composable
 fun FinishedGames(state: AnalysisState, modifier: Modifier) {
@@ -65,64 +70,95 @@ fun FinishedGames(state: AnalysisState, modifier: Modifier) {
     val scope = rememberCoroutineScope()
     // In the state, not here: the screen is left and come back to.
     var page by state::finishedPage
-    var followed by remember { mutableStateOf<List<Account>?>(null) }
-    var rows by remember { mutableStateOf<List<GameSummary>?>(null) }
+    val account = state.finishedAccount
+    // The page last read, kept in the state: back on the tab it shows at
+    // once, not "Reading...", while it is read again (developer, 2026-12-22).
+    fun cached() = state.finishedShownPage?.takeIf { it.page == page && it.account == account }
+    var followed by remember { mutableStateOf(cached()?.followed) }
+    var rows by remember { mutableStateOf(cached()?.rows) }
     // The accounts' counts add up to the total, or a little more when two
     // followed accounts played each other (listed once): the pages shown
     // are an estimate, Next is exact.
-    var total by remember { mutableStateOf(0) }
-    var hasNext by remember { mutableStateOf(false) }
-    val listState = rememberLazyListState()
-    val account = state.finishedAccount
+    var total by remember { mutableStateOf(cached()?.total ?: 0) }
+    var hasNext by remember { mutableStateOf(cached()?.hasNext ?: false) }
+    // Back from a board, or after a restart: where the list was.
+    val listState = rememberPlacedList(state.finishedScroll, ready = rows != null) { state.scrolled(HomeTab.Finished, it) }
+    // The page last read here: only another page starts at its top.
+    var pageRead by remember { mutableStateOf<Int?>(null) }
     val filter = GameFilter(accounts = setOfNotNull(account))
-    LaunchedEffect(games, page, state.gamesRevision, account) {
+    // A read that failed (a damaged database file): said, with Try again,
+    // instead of "Reading..." for ever.
+    var problem by remember { mutableStateOf<String?>(null) }
+    var attempt by remember { mutableStateOf(0) }
+    LaunchedEffect(games, page, state.gamesRevision, account, attempt) {
         if (games == null) return@LaunchedEffect
-        rows = null
-        val summaries = games.summaries()
-        followed = summaries.map { it.account }
-        // An account no longer followed, or a single one left (the filter
-        // hidden): back to all, so an account followed later shows at once
-        // (developer). The effect runs again.
-        if (account != null && (summaries.size < 2 || summaries.none { it.account == account })) {
-            state.filterFinished(null)
-            return@LaunchedEffect
-        }
-        total = summaries.filter { account == null || it.account == account }.sumOf { it.games }
-        // Games changed since this page was read (a sync): follow its first
-        // game, which newer games have pushed down, to the page it is on now.
-        val anchor = state.finishedAnchor
-        if (anchor != null && page > 0 && state.finishedReadAt != state.gamesRevision) {
-            state.finishedReadAt = state.gamesRevision
-            val at = findGame(games, filter, anchor, from = page * PAGE)
-            if (at != null && at / PAGE != page) {
-                // The effect runs again for the new page.
-                page = at / PAGE
+        // Another page or account: "Reading..." until it is read. The same
+        // one (back on the tab, a sync) stays in view meanwhile.
+        if (cached() == null) rows = null
+        problem = null
+        try {
+            val summaries = games.summaries()
+            followed = summaries.map { it.account }
+            // An account no longer followed, or a single one left (the
+            // filter hidden): back to all, so an account followed later
+            // shows at once (developer). The effect runs again.
+            if (account != null && (summaries.size < 2 || summaries.none { it.account == account })) {
+                state.filterFinished(null)
                 return@LaunchedEffect
             }
+            total = summaries.filter { account == null || it.account == account }.sumOf { it.games }
+            // Games changed since this page was read (a sync): follow its
+            // first game, which newer games have pushed down, to the page
+            // it is on now.
+            val anchor = state.finishedAnchor
+            if (anchor != null && page > 0 && state.finishedReadAt != state.gamesRevision) {
+                state.finishedReadAt = state.gamesRevision
+                val at = findGame(games, filter, anchor, from = page * PAGE)
+                if (at != null && at / PAGE != page) {
+                    // The effect runs again for the new page.
+                    page = at / PAGE
+                    return@LaunchedEffect
+                }
+            }
+            // One more than a page tells whether a next page exists.
+            val read = games.games(filter, page * PAGE, PAGE + 1)
+            hasNext = read.size > PAGE
+            rows = read.take(PAGE)
+            state.finishedShownPage = FinishedPage(page, account, summaries.map { it.account }, read.take(PAGE), total, hasNext)
+            state.finishedAnchor = read.firstOrNull()?.let(::key)
+            state.finishedReadAt = state.gamesRevision
+            // A new page starts at its top; the same page (a sync, coming
+            // back) stays where it was.
+            if (pageRead != null && pageRead != page) listState.scrollToItem(0)
+            pageRead = page
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            problem = "The games could not be read: ${e.message ?: e::class.simpleName}"
         }
-        // One more than a page tells whether a next page exists.
-        val read = games.games(filter, page * PAGE, PAGE + 1)
-        hasNext = read.size > PAGE
-        rows = read.take(PAGE)
-        state.finishedAnchor = read.firstOrNull()?.let(::key)
-        state.finishedReadAt = state.gamesRevision
-        // A new page starts at its top.
-        listState.scrollToItem(0)
     }
 
     val accounts = followed
     val list = rows
     var choosing by remember { mutableStateOf(false) }
-    LazyColumn(modifier.padding(horizontal = 12.dp, vertical = 8.dp), state = listState) {
+    // The scroll bar (the desktop only) in the list's right margin.
+    Box(modifier) {
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp), state = listState) {
         // The one filter: which followed account; only when there is a choice.
         if (accounts != null && accounts.size >= 2) {
             item { AccountLine(account, onClick = { choosing = true }) }
         }
         when {
             games == null -> item { Text("Games are not available here.", color = muted) }
+            problem != null -> item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(problem.orEmpty(), color = MaterialTheme.colorScheme.error)
+                    OutlinedButton(onClick = { attempt++ }) { Text("Try again") }
+                }
+            }
             accounts == null || list == null -> item { Text("Reading...", color = muted) }
             accounts.isEmpty() -> item { Text("No accounts: add them in Settings.", color = muted) }
-            list.isEmpty() && page == 0 -> item { Text("No games yet: Sync games is in ☰.", color = muted) }
+            list.isEmpty() && page == 0 -> item { Text("No games yet: Sync games is in More.", color = muted) }
             else -> {
                 // The pager both above and below the page, as on a forum.
                 val pages = maxOf((total + PAGE - 1) / PAGE, page + if (hasNext) 2 else 1)
@@ -142,6 +178,9 @@ fun FinishedGames(state: AnalysisState, modifier: Modifier) {
                 item { Pager(page, pages, hasNext, onPage = { page = it }) }
             }
         }
+    }
+    // Over the list, so it takes the mouse.
+    VerticalScrollbarFor(listState, Modifier.align(Alignment.CenterEnd).fillMaxHeight())
     }
     if (choosing && accounts != null) {
         PortraitDialog(onDismiss = { choosing = false }) {
@@ -175,9 +214,18 @@ private fun accountName(account: Account?): AnnotatedString = buildAnnotatedStri
     }
 }
 
-/** The filter line: the account shown, and a triangle to change it, as the
- * top bar's boards list; in an outlined box as the pager's, so it stands
- * out as a control (developer). */
+/** A page of Finished games as last read, with what was read with it. */
+internal class FinishedPage(
+    val page: Int,
+    val account: Account?,
+    val followed: List<Account>,
+    val rows: List<GameSummary>,
+    val total: Int,
+    val hasNext: Boolean,
+)
+
+/** The filter line: the account shown, and a triangle to change it; in an
+ * outlined box as the pager's, so it stands out as a control (developer). */
 @Composable
 private fun AccountLine(account: Account?, onClick: () -> Unit) {
     val shape = RoundedCornerShape(6.dp)

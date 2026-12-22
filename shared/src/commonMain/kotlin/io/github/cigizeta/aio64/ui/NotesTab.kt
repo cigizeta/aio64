@@ -7,6 +7,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -48,8 +52,7 @@ import kotlinx.coroutines.delay
 
 /**
  * The note symbol, after Material's `edit_note`: three lines of text and a
- * pencil writing beside them. Drawn, like the app's other symbols; the same
- * for the Notes tab and the mark after a move with a note.
+ * pencil writing beside them. Drawn, like the app's other symbols.
  */
 @Composable
 internal fun NoteIcon(size: Dp = 24.dp, modifier: Modifier = Modifier) {
@@ -68,7 +71,7 @@ internal fun NoteIcon(size: Dp = 24.dp, modifier: Modifier = Modifier) {
 }
 
 /**
- * The Notes tab, reading: the board's position's note in a frame like Ask
+ * The Notes tab, reading: the board's game's note in a frame like Ask
  * AI's, its text scrolling and deaf to taps (scrolling never starts the
  * editing), and "Edit" pinned in the lower right corner, where Ask AI has
  * its button. On the playing board too, editable: notes are allowed in
@@ -87,36 +90,74 @@ internal fun NotesTab(state: AnalysisState, modifier: Modifier) {
         Text(message.orEmpty(), modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = colors.onSurfaceVariant)
         return
     }
-    val text = notes.text(state.tree.current.position)
-    Box(modifier.background(colors.surface).padding(8.dp)) {
-        Box(Modifier.fillMaxSize().border(1.dp, colors.outline, RoundedCornerShape(20.dp)).padding(6.dp)) {
-            Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                // The bottom margin: the last line scrolls above the button.
-                Text(
-                    text ?: "No note for this position",
-                    Modifier.fillMaxWidth().padding(start = 10.dp, top = 8.dp, end = 10.dp, bottom = 56.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (text == null) colors.onSurfaceVariant else colors.onSurface,
-                )
+    val game = state.noteGame
+    val text = game?.let { notes.text(it) }
+    // No Clear here: one tap would delete the note for good (developer).
+    NoteFrame(modifier, "Edit", state::editNote, canClear = false, onClear = null) {
+        ScrollColumn(Modifier.fillMaxSize()) {
+            Text(
+                text ?: "No note for this game",
+                Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                // No note: italic, as the question's placeholder (AskTab);
+                // not grey, which was hard to read (developer).
+                fontStyle = if (text == null) FontStyle.Italic else null,
+                color = colors.onSurface,
+            )
+        }
+    }
+}
+
+/** The note's outlined frame, and below it, never over the text, a row
+ * with Clear, if [onClear], on the left and the [button] on the right, as the question's
+ * (developer, 2026-12-22): as tall as the board's bottom bar, which it
+ * lines up with in landscape. */
+@Composable
+private fun NoteFrame(
+    modifier: Modifier,
+    button: String,
+    onClick: () -> Unit,
+    canClear: Boolean,
+    onClear: (() -> Unit)?,
+    content: @Composable () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Column(modifier.background(colors.surface).padding(8.dp)) {
+        Box(Modifier.fillMaxWidth().weight(1f).border(1.dp, colors.outline, RoundedCornerShape(20.dp)).padding(6.dp)) {
+            content()
+        }
+        Row(
+            Modifier.fillMaxWidth().height(BOTTOM_BAR),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // As the question's Clear (AskTab).
+            if (onClear != null) {
+                OutlinedButton(
+                    onClick = onClear,
+                    enabled = canClear,
+                    modifier = Modifier.height(40.dp),
+                    border = BorderStroke(1.dp, if (canClear) colors.primary else colors.outline),
+                ) { Text("Clear") }
             }
-            Button(
-                onClick = { notes.startEditing(state.tree.current) },
-                modifier = Modifier.align(Alignment.BottomEnd),
-            ) { Text("Edit") }
+            Spacer(Modifier.weight(1f))
+            Button(onClick = onClick) { Text(button) }
         }
     }
 }
 
 /**
- * The note being edited, over the whole screen above the keyboard (the
- * keyboard rules the board out): a top bar with a back arrow and the
- * position written about, then the text. The cursor starts at the text's
- * start, what is in view, then goes where tapped. Kept as a draft a second
- * after the last keystroke; the session ends with the back arrow, the
- * keyboard closing (Android's Back closes it first), or this screen going.
+ * The note being edited. In portrait ([bar]), over the whole screen above
+ * the keyboard (the keyboard rules the board out): a top bar with a back
+ * arrow and the game written about, then the text. In landscape, under the
+ * tab row: no bar, which would repeat the screen's title and back arrow
+ * (developer), but the frame of the note read, Done where Edit was. The
+ * cursor starts at the text's start, what is in view, then goes where
+ * tapped. Kept as a draft a second after the last keystroke; the session
+ * ends with the back arrow or Done, the keyboard closing (Android's Back
+ * closes it first), or this screen going.
  */
 @Composable
-internal fun NoteEditor(notes: NotesState, keyboardOpen: Boolean, modifier: Modifier) {
+internal fun NoteEditor(notes: NotesState, keyboardOpen: Boolean, modifier: Modifier, bar: Boolean = true) {
     val session = notes.editing ?: return
     val colors = MaterialTheme.colorScheme
     var value by remember(session) { mutableStateOf(TextFieldValue(session.text, TextRange(0))) }
@@ -138,6 +179,35 @@ internal fun NoteEditor(notes: NotesState, keyboardOpen: Boolean, modifier: Modi
     }
     DisposableEffect(session) { onDispose { notes.endEditing() } }
 
+    val field = @Composable { fieldModifier: Modifier ->
+        BasicTextField(
+            value = value,
+            onValueChange = {
+                value = it
+                notes.type(it.text)
+            },
+            modifier = fieldModifier.focusRequester(focus),
+            textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.onSurface),
+            cursorBrush = SolidColor(colors.primary),
+        )
+    }
+    if (!bar) {
+        // As the note read (NotesTab), so editing looks like the same text
+        // made editable.
+        NoteFrame(
+            modifier,
+            "Done",
+            notes::endEditing,
+            canClear = value.text.isNotEmpty(),
+            onClear = {
+                value = TextFieldValue("")
+                notes.type("")
+            },
+        ) {
+            field(Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 8.dp))
+        }
+        return
+    }
     Column(modifier.background(colors.surface)) {
         Row(
             Modifier.fillMaxWidth().height(48.dp).background(colors.surfaceVariant).padding(horizontal = 4.dp),
@@ -149,23 +219,14 @@ internal fun NoteEditor(notes: NotesState, keyboardOpen: Boolean, modifier: Modi
                 modifier = Modifier.semantics { contentDescription = "Back to the board" },
             ) { BackArrow() }
             Text(
-                session.title,
+                "Note: ${session.title}",
                 style = MaterialTheme.typography.titleMedium,
                 color = colors.primary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        BasicTextField(
-            value = value,
-            onValueChange = {
-                value = it
-                notes.type(it.text)
-            },
-            modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp, vertical = 12.dp).focusRequester(focus),
-            textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.onSurface),
-            cursorBrush = SolidColor(colors.primary),
-        )
+        field(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp, vertical = 12.dp))
     }
 }
 

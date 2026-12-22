@@ -53,9 +53,23 @@ class Correspondence(
     private val now: () -> Long = monotonicMillis(),
     /** The wall clock, in epoch milliseconds: deadlines are given in it. */
     private val wallNow: () -> Long = ::epochMillis,
+    /** Told of the opponent's moves and endings found by a read. */
+    private val notifier: MoveNotifier? = null,
+    /** Whether a game is on the board in front of the user: its moves and
+     * ending are not notified, they are seen. */
+    private val onBoard: (gameId: String) -> Boolean = { false },
 ) {
+    /** The games in which you moved, resigned or answered a draw here: an
+     * ending that follows is yours, not notified. */
+    private val acted = mutableSetOf<String>()
+
     /** The ongoing games: your turn first, then the least time left. */
     var games: List<OngoingGame> by mutableStateOf(emptyList())
+        private set
+
+    /** The list has been read from Lichess since the last (re)start: until
+     * then an empty [games] means "reading", not "none". */
+    var listRead: Boolean by mutableStateOf(false)
         private set
 
     /** When [games] was read, on [now]'s clock. */
@@ -100,11 +114,24 @@ class Correspondence(
         val following = watched
         stop()
         games = emptyList()
+        listRead = false
         challenges = ChallengeLists(emptyList(), emptyList())
         seeks = null
         problem = null
-        if (owner() == null) return
+        val me = owner() ?: return
+        // The last list read, as stored, at once: back in the app the tab
+        // shows it, not "Reading...", until Lichess answers (developer,
+        // 2026-12-22). Its times are those of the last read; a read that
+        // came first is not overwritten.
+        val stored = scope.launch {
+            val saved = withContext(io) { store.ongoing(me) }
+            if (!listRead && games.isEmpty()) {
+                readAt = now()
+                games = sorted(saved)
+            }
+        }
         jobs = listOf(
+            stored,
             scope.launch { worker() },
             scope.launch { eventLoop() },
             scope.launch { poll() },
@@ -204,6 +231,9 @@ class Correspondence(
                             if (line.isEmpty()) continue
                             val update = LichessPlay.gameUpdate(line) ?: continue
                             onGameUpdate(gameId, update)
+                            // A move seen here is stored at once by a read,
+                            // so the background job never notifies it later.
+                            if (update is GameUpdate.State) refresh()
                             if (update is GameUpdate.Full) {
                                 full = true
                                 onSync(gameId, LiveSync.Live)
@@ -298,8 +328,9 @@ class Correspondence(
     }
 
     /** One read: the ongoing list, challenges and seeks, compared with what
-     * is stored. Internal for tests. */
-    internal suspend fun readAll() {
+     * is stored; the opponent's moves and endings found go to [notifier].
+     * Also run on its own by the phone's background job. */
+    suspend fun readAll() {
         val me = owner() ?: return
         val read = withContext(io) { api.ongoing() }
         // The side to move's real time left, from each game's deadline; a
@@ -318,17 +349,34 @@ class Correspondence(
         // Games stored as ongoing but no longer listed have ended. One that
         // cannot be downloaded now stays stored, and is tried at the next read.
         var failed: String? = null
-        for (gone in store.ongoing(me).filter { it.gameId !in listedIds }) {
+        val stored = store.ongoing(me)
+        for (gone in stored.filter { it.gameId !in listedIds }) {
             try {
-                end(me, gone.gameId)
+                val record = end(me, gone.gameId) ?: continue
+                if (onBoard(gone.gameId)) {
+                    notifier?.cancel(gone.gameId)
+                } else if (endedByOpponent(record, gone, me.username, gone.gameId in acted)) {
+                    notifier?.ended(record, me.username)
+                }
             } catch (e: LichessException) {
                 failed = e.message
             }
         }
         store.saveOngoing(me, listed)
+        notifier?.let { n ->
+            val moved = opponentMoved(stored, listed).map { it.gameId }.toSet()
+            for (game in listed) {
+                when {
+                    // Seen on the board, or answered from elsewhere.
+                    onBoard(game.gameId) || !game.isMyTurn -> n.cancel(game.gameId)
+                    game.gameId in moved -> n.moved(game)
+                }
+            }
+        }
         readAt = now()
         fromDeadline = deadlines.keys
         games = sorted(listed)
+        listRead = true
 
         challenges = withContext(io) { api.challenges() }
         seeks = try {
@@ -341,16 +389,20 @@ class Correspondence(
 
     /** A game that left the ongoing list: downloaded once and stored with
      * the finished games. Still in progress (the list may lag): kept. */
-    private suspend fun end(me: Account, gameId: String) {
+    private suspend fun end(me: Account, gameId: String): GameRecord? {
         val line = withContext(io) { api.exportGame(gameId) }
-        when (val parsed = Lichess.parse(line)) {
+        return when (val parsed = Lichess.parse(line)) {
             is Parsed.Game -> {
                 store.finish(me, parsed.record)
                 onFinished(parsed.record)
+                parsed.record
             }
-            is Parsed.Ongoing -> Unit
+            is Parsed.Ongoing -> null
             // Aborted, a variant, unreadable: nothing to keep.
-            is Parsed.Skipped, is Parsed.Rejected -> store.deleteOngoing(me, gameId)
+            is Parsed.Skipped, is Parsed.Rejected -> {
+                store.deleteOngoing(me, gameId)
+                null
+            }
         }
     }
 
@@ -380,6 +432,7 @@ class Correspondence(
      * the caller shows no message, since the connection line says it all.
      */
     private suspend fun play(gameId: String, action: () -> Unit): Sent = try {
+        acted += gameId
         withContext(io) { action() }
         refresh()
         Sent.Done

@@ -1,18 +1,21 @@
 package io.github.cigizeta.aio64.notes
 
+import io.github.cigizeta.aio64.chess.GameRef
 import kotlinx.serialization.Serializable
 
+/** A game's note key: "site/id", as "lichess/AbCd1234". One note per game,
+ * the same while the game is played and once it is over. */
+fun noteKey(ref: GameRef): String = "${ref.site}/${ref.id}"
+
 /**
- * The user's note on a position, found by the position's [key]
- * (`Position.zobrist`); [fen] (`Position.noteFen`) tells positions apart if
- * two ever shared a key. [version] grows by one per editing session, not per
- * keystroke: it is what a save checks it still replaces (optimistic locking),
- * here and, later, on the notes server. [changed]: epoch milliseconds.
+ * The user's note on a game, found by its [key] ([noteKey]). [version] grows
+ * by one per editing session, not per keystroke: it is what a save checks it
+ * still replaces (optimistic locking), here and, later, on the notes server.
+ * [changed]: epoch milliseconds.
  */
 @Serializable
 data class Note(
-    val key: Long,
-    val fen: String,
+    val key: String,
     val text: String,
     val version: Long,
     val changed: Long,
@@ -23,8 +26,7 @@ data class Note(
  * can tell a deleted note from one it never had. */
 @Serializable
 data class NoteEntry(
-    val key: Long,
-    val fen: String,
+    val key: String,
     val version: Long,
     val changed: Long,
     val deleted: Boolean = false,
@@ -35,10 +37,10 @@ data class NoteEntry(
 data class NoteIndex(val entries: List<NoteEntry> = emptyList()) {
     private val byKey by lazy { entries.associateBy { it.key } }
 
-    operator fun get(key: Long): NoteEntry? = byKey[key]
+    operator fun get(key: String): NoteEntry? = byKey[key]
 
-    /** Whether the position of [key] and [fen] has a note to read. */
-    fun has(key: Long, fen: String): Boolean = byKey[key]?.let { !it.deleted && it.fen == fen } ?: false
+    /** Whether the game of [key] has a note to read. */
+    fun has(key: String): Boolean = byKey[key]?.let { !it.deleted } ?: false
 
     fun with(entry: NoteEntry): NoteIndex = NoteIndex(entries.filter { it.key != entry.key } + entry)
 }
@@ -47,11 +49,11 @@ data class NoteIndex(val entries: List<NoteEntry> = emptyList()) {
  * small: called on the main thread. */
 interface Notes {
     fun index(): NoteIndex
-    fun note(key: Long): Note?
-    fun draft(key: Long, fen: String, text: String, base: Long)
+    fun note(key: String): Note?
+    fun draft(key: String, text: String, base: Long)
     fun drafts(): List<Note>
-    fun dropDraft(key: Long)
-    fun commit(key: Long, fen: String, text: String, base: Long): NoteIndex
+    fun dropDraft(key: String)
+    fun commit(key: String, text: String, base: Long): NoteIndex
 }
 
 /** A save refused: the stored note is no longer the version the editing

@@ -11,6 +11,8 @@ actual val supportsDrag: Boolean = true
 
 actual val portraitLayouts: Boolean = false
 
+actual val softKeyboard: Boolean = false
+
 actual val cpuCores: Int = Runtime.getRuntime().availableProcessors()
 
 actual val maxHashMb: Int = 1024
@@ -45,11 +47,25 @@ actual fun copyToClipboard(text: String) {
         .setContents(java.awt.datatransfer.StringSelection(text), null)
 }
 
-actual val sharesText: Boolean = false
+// The AI websites, as the tablet's apps (AiSites).
+actual val sharesText: Boolean = true
 
-actual fun aiApps(): List<ShareApp> = emptyList()
+actual fun aiApps(): List<ShareApp> = AiSites.all.map { ShareApp(it.id, it.name, AiSites.icon(it)) }
 
-actual fun shareText(text: String, app: ShareApp): Boolean = throw UnsupportedOperationException("the desktop copies")
+/** Copies the question, then opens the site, with the question in its
+ * address when it fits (AiSites.address). */
+actual fun shareText(text: String, app: ShareApp): Shared {
+    val site = AiSites.all.firstOrNull { it.id == app.id } ?: return Shared.Gone
+    copyToClipboard(text)
+    val (address, shared) = AiSites.address(site, text)
+    return try {
+        java.awt.Desktop.getDesktop().browse(java.net.URI(address))
+        shared
+    } catch (e: Exception) {
+        // No browser: the question is copied all the same.
+        Shared.Gone
+    }
+}
 
 @Composable
 actual fun VerticalScrollbarFor(state: ScrollState, modifier: Modifier) {

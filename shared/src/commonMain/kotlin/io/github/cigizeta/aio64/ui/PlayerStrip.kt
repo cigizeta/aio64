@@ -34,59 +34,8 @@ import kotlinx.coroutines.delay
 import kotlin.time.TimeSource
 
 /**
- * One player, above or below the board, on every tree (developer,
- * 2026-12-01), so the board keeps one size whichever tree is shown:
- * a play triangle before the side to move, then the title, name and rating; on a live
- * game only, the clock on the right. Analyses have no players: "White"
- * and "Black", muted.
- */
-@Composable
-internal fun PlayerStrip(state: AnalysisState, white: Boolean, modifier: Modifier) {
-    state.revision
-    val tree = state.tree
-    val h = tree.headers
-    val color = if (white) Color.WHITE else Color.BLACK
-    val name = h[if (white) "White" else "Black"]?.takeIf { it.isNotBlank() && it != "?" }
-    val rating = h[if (white) "WhiteElo" else "BlackElo"]?.takeIf { it.isNotBlank() && it != "?" }
-    val title = h[if (white) "WhiteTitle" else "BlackTitle"]
-    val live = tree.live
-    // A live game's turn is the game's, wherever the board is stepped to;
-    // elsewhere, the side to move in the position shown.
-    val toMove = (if (live != null) tree.end else tree.current).position.sideToMove == color
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        // The play triangle, as Ongoing's "your turn" marker (a dot read as
-        // a piece color, developer).
-        Box(Modifier.width(18.dp)) {
-            if (toMove) TurnTriangle()
-        }
-        if (name == null) {
-            Text(if (white) "White" else "Black", color = muted)
-        } else {
-            // The room up to the clock, a long name ending in "…".
-            Box(Modifier.weight(1f)) {
-                Text(
-                    titledName(title, name, rating?.let { " ($it)" } ?: ""),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        if (name == null) Spacer(Modifier.weight(1f))
-        // A fixed column, the text left aligned in it: both clocks start at
-        // the same place, whatever the names' lengths.
-        if (live != null) {
-            Box(Modifier.width(CLOCK_WIDTH), contentAlignment = Alignment.CenterStart) {
-                LiveClock(state, color, running = toMove)
-            }
-        }
-    }
-}
-
-/**
  * Both players on one line, "White (rating) - Black (rating)", for the
- * portrait Moves tab, where there are no strips. Only when the game names
+ * Moves tab. Only when the game names
  * someone (analyses show nothing); no turn mark (developer). A long line
  * wraps.
  */
@@ -120,9 +69,9 @@ internal fun PlayersLine(state: AnalysisState, modifier: Modifier) {
 }
 
 /**
- * A live game's two clocks, one line each, for the portrait Play tab,
- * where there are no strips: the player (or "White", "Black") on the left,
- * the clock on the right; the running one in full color, as in the strips.
+ * A live game's two clocks, one line each, for the Play tab: the player
+ * (or "White", "Black") on the left, the clock on the right; the running
+ * one in full color.
  */
 @Composable
 internal fun LiveClocks(state: AnalysisState, modifier: Modifier) {
@@ -147,9 +96,6 @@ internal fun LiveClocks(state: AnalysisState, modifier: Modifier) {
         }
     }
 }
-
-/** Room for the longest clock, "35 hours 59 minutes". */
-private val CLOCK_WIDTH = 180.dp
 
 /** A live game's clock for [color]: the time Lichess last sent, counted
  * down while that side is to move, in the Ongoing list's words. */

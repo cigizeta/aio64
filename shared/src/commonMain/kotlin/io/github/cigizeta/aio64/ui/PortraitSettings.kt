@@ -62,6 +62,10 @@ fun PortraitSettings(
     tokenBusy: Boolean,
     onGetToken: () -> Unit,
     onRemoveToken: () -> Unit,
+    /** Notifications are not allowed while there is a token: a line at
+     * the end of the list tells so, and opens Android's settings. */
+    notificationsOff: Boolean = false,
+    onNotifications: () -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize()) {
         // Tinted and as tall as the board screen's top bar.
@@ -74,7 +78,7 @@ fun PortraitSettings(
         }
         Box(Modifier.fillMaxWidth().weight(1f)) {
             when (section) {
-                null -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                null -> ScrollColumn(Modifier.fillMaxSize()) {
                     SettingsSection.entries.forEach {
                         val value = when (it) {
                             SettingsSection.Engine -> summary(engine)
@@ -99,17 +103,28 @@ fun PortraitSettings(
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
+                    if (notificationsOff) {
+                        Column(Modifier.fillMaxWidth().clickable(onClick = onNotifications).padding(horizontal = 16.dp, vertical = 12.dp)) {
+                            Text("Notifications are off", style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                "No moves or results are notified. Tap to allow them.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    }
                 }
 
-                SettingsSection.Engine -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+                SettingsSection.Engine -> ScrollColumn(Modifier.fillMaxSize(), Modifier.padding(16.dp)) {
                     EngineSettings(engine, onEngine, narrow = true)
                 }
 
-                SettingsSection.Accounts -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+                SettingsSection.Accounts -> ScrollColumn(Modifier.fillMaxSize(), Modifier.padding(16.dp)) {
                     AccountSettings(accounts, tokenOwner, checkAccount, onAddAccount, onDeleteAccount)
                 }
 
-                SettingsSection.LichessToken -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+                SettingsSection.LichessToken -> ScrollColumn(Modifier.fillMaxSize(), Modifier.padding(16.dp)) {
                     TokenSettings(tokenOwner, tokenExpires, tokenStatus, tokenBusy, onGetToken, onRemoveToken)
                 }
             }
@@ -126,7 +141,7 @@ private fun summary(o: EngineOptions): String {
 
 /** An arrow pointing left, drawn like the app's other icons. */
 @Composable
-private fun BackIcon() {
+internal fun BackIcon() {
     val color = LocalContentColor.current
     Canvas(Modifier.size(24.dp)) {
         val w = size.width

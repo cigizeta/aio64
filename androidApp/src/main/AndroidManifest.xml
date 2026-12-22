@@ -4,6 +4,9 @@
     <!-- Lichess, Chess.com and Wikibooks. Granted without asking. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- The opponent's moves and game endings (Android 13 and later asks the user). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <!-- The Ask AI tab lists the AI apps installed: Android hides other apps unless the kind
          looked for is declared here. -->
     <queries>

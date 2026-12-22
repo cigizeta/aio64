@@ -1,13 +1,49 @@
 # TODO
 
-**Resume here (2026-12-21), branch `dante`.** Next steps, in this order
-(developer, 2026-12-21):
+**Resume here (2026-12-21), branch `ettore`.** `dante` is squash-merged
+into `main`. Next steps, in this order (developer, 2026-12-21):
 
-1. Pull request and squash merge of `dante` into `main`.
-2. Landscape for tablets, perhaps with landscape kept off on phones; it may
+1. Landscape for tablets, perhaps with landscape kept off on phones; it may
    need a 32 GB PC and a tablet emulator.
-3. The Windows pass.
-4. Game review (game-review-brainstorm.md).
+2. The Windows pass.
+3. Game review (game-review-brainstorm.md).
+
+**In progress (2026-12-22): the navigation redesign on the phone**
+(navigation-redesign.md, plan in navigation-redesign-plan.md, its
+"Progress" section for what changed along the way). Steps 1 to 6 done and
+tried on the emulator (`Medium_Phone_API_37.0`, set as `aio64.avd`): bottom
+tabs Ongoing, Finished, More; one board of each kind, the Analysis board
+reached from More (analysis-tab-plan.md); About as a screen; the games
+at a position tab dropped. Then, written and not yet tried: notes, one per
+game (game-notes-plan.md); "Fake Stockfish" on the emulator's debug builds
+(fake-engine-plan.md). Step 7, the
+design doc's acceptance criteria, is dog-fooding in daily use, not a
+five-minute check (developer). Once they hold, move both documents to
+`done/`. Desktop untouched, compiling only: its redesign is in the Windows
+pass.
+
+**Done (developer, 2026-12-22): a personal developer signing key.** Made
+with keytool (PKCS12, RSA 4096, alias `aio64`), kept in the gitignored
+`data/keys/` and named in `local.properties`; the developer keeps a
+private backup with its password. The phone's app was uninstalled once
+and installed signed with it. Every other setup that installs on the
+phone needs a copy of the key and the same four `local.properties`
+entries. Still open: whether alfiere uses it too.
+
+**Decided (developer, 2026-12-22): the real engine is checked on the
+phone only.** The emulator (x86_64) cannot run Stockfish: Stockfish 19
+publishes Android builds for ARM only, and its official Linux x86-64
+build was tried on the emulator and does not run (dynamically linked:
+Android has no Linux program loader). Building Stockfish with the NDK for
+the emulator was judged not worth its build machinery. The emulator's
+debug builds get "Fake Stockfish" instead (fake-engine-plan.md), for the
+engine's screens and lifecycle.
+
+**To check (2026-12-22), on the emulator with Fake Stockfish, then on
+the phone: the engine runs only while an analysis board is shown.** A list, More, Settings or About stops it
+(stopped, not frozen); back on the board it starts again on the board's
+position. The play board never runs it (fair play, as before). Covered by
+BoardHiddenTest; the desktop is unchanged.
 
 Postponed, hard and unclear (developer, 2026-12-21): search of notes and
 positions, the Chessable-like repertoire slot and its EPUB (below).
@@ -186,17 +222,6 @@ and searched again from depth 1, as on Android
 `NtSuspendProcess`/`NtResumeProcess` from `ntdll.dll` through the Foreign
 Function API (no new dependency); what triggers it there (a minimized
 window?) is to be designed.
-
-**Wanted, not scheduled (developer, 2026-12-19): a personal signing key**
-for Android, shared by Aio64 and alfiere, instead of the debug key. The
-build already supports it (`aio64.keystore`, `aio64.keystore.password`,
-`aio64.key.alias`, `aio64.key.password` in `local.properties`); what is
-missing is the key itself. Why: the debug key is silently replaced if
-lost, and has a standard password. Cost: the signature changes, so each
-app needs one last uninstall, which deletes its data on the phone; the
-earlier, the cheaper. The key file and its password need a private backup,
-never in Git. Until then, another setup can update the installed apps only
-with a copy of the same `~/.android/debug.keystore`.
 
 Working with the phone: screenshots with
 `adb exec-out screencap -p > data/tmp/portrait.png` (`data/` is gitignored), then

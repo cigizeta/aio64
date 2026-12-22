@@ -9,6 +9,9 @@ import io.github.cigizeta.aio64.chess.moveFromSan
 import io.github.cigizeta.aio64.settings.Account
 import io.github.cigizeta.aio64.settings.SessionStore
 import io.github.cigizeta.aio64.settings.Site
+import io.github.cigizeta.aio64.ui.HomeTab
+import io.github.cigizeta.aio64.ui.ListScroll
+import io.github.cigizeta.aio64.ui.PortraitPlace
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -60,12 +63,26 @@ class SessionTest {
         val dir = Files.createTempDirectory("aio64-session-test")
         val account = Account(Site.Lichess, "Alice")
         val session = Trees.of(listOf(GameTree()), current = 0).toSession(null)
-            .copy(finishedShown = true, finishedPage = 3, finishedAccount = account)
+            .copy(finishedPage = 3, finishedAccount = account)
         SessionStore(dir).save(session)
         val loaded = assertNotNull(SessionStore(dir).load())
-        assertTrue(loaded.finishedShown)
         assertEquals(3, loaded.finishedPage)
         assertEquals(account, loaded.finishedAccount)
+    }
+
+    @Test
+    fun portraitPlaceRoundTrips() {
+        val dir = Files.createTempDirectory("aio64-session-test")
+        val place = PortraitPlace(HomeTab.Ongoing, board = true, ListScroll(40, 12), ListScroll(3, 0))
+        SessionStore(dir).save(Session(place = place))
+        assertEquals(place, assertNotNull(SessionStore(dir).load()).portraitPlace())
+    }
+
+    @Test
+    fun anOlderSessionsFlagsGiveThePlace() {
+        assertEquals(PortraitPlace(HomeTab.Ongoing, board = false), Session(ongoingShown = true).portraitPlace())
+        assertEquals(PortraitPlace(HomeTab.Finished, board = false), Session(finishedShown = true).portraitPlace())
+        assertEquals(PortraitPlace(board = true), Session().portraitPlace())
     }
 
     @Test

@@ -8,6 +8,8 @@ import io.github.cigizeta.aio64.chess.Pgn
 import io.github.cigizeta.aio64.chess.PgnException
 import io.github.cigizeta.aio64.chess.Trees
 import io.github.cigizeta.aio64.settings.Account
+import io.github.cigizeta.aio64.ui.HomeTab
+import io.github.cigizeta.aio64.ui.PortraitPlace
 import kotlinx.serialization.Serializable
 
 /** What session.json holds: the open trees and the window. */
@@ -16,14 +18,20 @@ data class Session(
     val trees: List<SavedTree> = emptyList(),
     val currentTree: Int = 0,
     val window: SavedWindow? = null,
-    /** Portrait: the Ongoing games list was shown last, not a board. */
+    /** Portrait: where the user was. Absent in older sessions, which had
+     * the two flags below instead. */
+    val place: PortraitPlace? = null,
+    /** Older sessions only: the Ongoing games list was shown last. */
     val ongoingShown: Boolean = false,
-    /** Portrait: the Finished games list was shown last. */
+    /** Older sessions only: the Finished games list was shown last. */
     val finishedShown: Boolean = false,
     /** Portrait: the Finished games page last shown, from 0. */
     val finishedPage: Int = 0,
     /** Portrait: the account Finished games is filtered by; null for all. */
     val finishedAccount: Account? = null,
+    /** The analysis boards' tab last shown, by name (PortraitTab); null
+     * for the moves. Kept by the desktop only. */
+    val analysisTab: String? = null,
 )
 
 /** One tree as PGN (headers, moves, variations), plus what PGN cannot
@@ -118,6 +126,14 @@ fun Session.restoreTrees(liveAllowed: Boolean = true): Trees? {
     // gives way to the nearest kept one before it.
     val current = kept.indexOfLast { it <= currentTree }.coerceAtLeast(0)
     return Trees.of(restored, current.coerceIn(0, restored.lastIndex))
+}
+
+/** Portrait: where the user was; an older session's flags are read as the
+ * same place (neither flag: the board). */
+fun Session.portraitPlace(): PortraitPlace = place ?: when {
+    ongoingShown -> PortraitPlace(HomeTab.Ongoing, board = false)
+    finishedShown -> PortraitPlace(HomeTab.Finished, board = false)
+    else -> PortraitPlace(board = true)
 }
 
 /** Convenience for a fresh start. */

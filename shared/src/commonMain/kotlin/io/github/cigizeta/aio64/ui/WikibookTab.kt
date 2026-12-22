@@ -70,7 +70,7 @@ private fun Message(text: String, modifier: Modifier) {
 private fun Page(page: WikiShown.Page, modifier: Modifier) {
     val uri = LocalUriHandler.current
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp)) {
+    ScrollColumn(modifier, Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
         // Only for another order than the board's, which the text then speaks
         // of: pages start with a heading of their own (developer).
         if (page.otherOrder) {

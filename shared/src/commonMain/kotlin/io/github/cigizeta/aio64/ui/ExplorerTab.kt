@@ -38,6 +38,7 @@ import io.github.cigizeta.aio64.book.grouped
 import io.github.cigizeta.aio64.book.total
 import io.github.cigizeta.aio64.chess.Move
 import io.github.cigizeta.aio64.chess.Position
+import io.github.cigizeta.aio64.chess.START_FEN
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -124,7 +125,13 @@ fun ExplorerReader(state: AnalysisState) {
         if (!state.openingsRead) state.explorer = read
         val name = withContext(Dispatchers.Default) { state.openingName(node) }
         state.openingsRead = true
-        state.explorer = read.titled(name?.let { (eco, name) -> "$eco $name" } ?: "Starting position or unnamed")
+        // The two cases without a name told apart (developer): the start
+        // is known by its pieces, side, castling and en passant, the move
+        // counters aside (a pasted FEN may number them otherwise).
+        fun placement(fen: String) = fen.split(' ').take(4)
+        val title = name?.let { (eco, name) -> "$eco $name" }
+            ?: if (placement(position.fen) == placement(START_FEN)) "Starting position" else "Unknown opening"
+        state.explorer = read.titled(title)
     }
 }
 

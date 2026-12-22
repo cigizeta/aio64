@@ -2,7 +2,6 @@ package io.github.cigizeta.aio64.prompt
 
 import io.github.cigizeta.aio64.chess.Color
 import io.github.cigizeta.aio64.chess.Node
-import io.github.cigizeta.aio64.chess.START_FEN
 import io.github.cigizeta.aio64.chess.Status
 import io.github.cigizeta.aio64.engine.EngineResult
 import io.github.cigizeta.aio64.engine.Uci
@@ -22,27 +21,12 @@ object Prompt {
      * the facts below it. */
     fun about(question: String, node: Node, engineName: String, result: EngineResult?): String =
         question.trim().ifEmpty { DEFAULT } + "\n\n" +
-            "Moves: ${pgn(node)}\n" +
+            // The moves that led here are left out (developer): the position
+            // and the engine's lines are the facts, and a long game would
+            // only lengthen the question. Never the players' names either:
+            // it goes to a service on the internet.
             "FEN: ${node.position.fen}\n" +
             analysis(node, engineName, result)
-
-    /** The moves that led to [node], a variation's too, and nothing else:
-     * it goes to a service on the internet, so never the players' names.
-     * The first position only when it is not the usual one. */
-    private fun pgn(node: Node): String {
-        val path = node.path()
-        val start = path.firstOrNull()?.parent?.position?.fen ?: return "none"
-        val moves = path.withIndex().joinToString(" ") { (index, n) ->
-            val before = n.parent!!.position
-            when {
-                before.sideToMove == Color.WHITE -> "${before.fullmoveNumber}. ${n.san}"
-                // Black's moves have no number of their own, but for the first.
-                index == 0 -> "${before.fullmoveNumber}... ${n.san}"
-                else -> n.san.orEmpty()
-            }
-        }
-        return (if (start == START_FEN) "" else "[SetUp \"1\"]\n[FEN \"$start\"]\n\n") + moves
-    }
 
     /** The engine's lines, or how the game ended. */
     private fun analysis(node: Node, engineName: String, result: EngineResult?): String {

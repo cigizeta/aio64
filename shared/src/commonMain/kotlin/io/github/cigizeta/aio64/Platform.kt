@@ -4,8 +4,14 @@ package io.github.cigizeta.aio64
 expect val supportsDrag: Boolean
 
 /** Whether a window taller than wide gets the portrait layout: on Android
- * only; the desktop always keeps its own layout. */
+ * only. Every other window gets the landscape layout: the desktop is the
+ * tablet held sideways (developer, 2026-12-22). */
 expect val portraitLayouts: Boolean
+
+/** Whether typing goes through an on-screen keyboard (Android), which the
+ * screens make room for and whose closing ends the typing; the desktop's
+ * keyboard is always there. */
+expect val softKeyboard: Boolean
 
 /** The CPU cores available, the upper bound of the engine's threads. */
 expect val cpuCores: Int
@@ -44,19 +50,40 @@ expect val appVersion: String
 /** Puts [text] on the system clipboard. */
 expect fun copyToClipboard(text: String)
 
-/** Whether a text can be handed to another app (Android), rather than copied
- * (the desktop). */
+/** Whether a text can be handed to an AI app (Android) or website (the
+ * desktop), rather than only copied. True on both since the desktop
+ * became the tablet (developer, 2026-12-22). */
 expect val sharesText: Boolean
 
-/** An installed app that takes a text; [id] is the system's name for it. */
+/** An app, or on the desktop a website, that takes a text; [id] is the
+ * system's name for it (the site's key on the desktop). */
 class ShareApp(val id: String, val name: String, val icon: androidx.compose.ui.graphics.ImageBitmap)
 
-/** The AI apps installed here that take a text, by name. */
+/** The AI apps installed here that take a text, by name (Android); the
+ * AI websites (the desktop). */
 expect fun aiApps(): List<ShareApp>
 
-/** Hands [text] to [app]; false when it is no longer there. Only where
- * [sharesText]. */
-expect fun shareText(text: String, app: ShareApp): Boolean
+/** Raised when an AI app's icon arrives after the list was read (the
+ * desktop's favicons, downloaded in the background), so the list is read
+ * again. */
+val aiIconsArrived = androidx.compose.runtime.mutableIntStateOf(0)
+
+/** How [shareText] went. */
+enum class Shared {
+    /** The app (or site) has the text. */
+    Sent,
+
+    /** The site is open, the text copied for the user to paste (the
+     * desktop, when the text is too long for the site's address). */
+    Pasted,
+
+    /** The app is no longer there. */
+    Gone,
+}
+
+/** Hands [text] to [app]: an app on Android, a website in the browser on
+ * the desktop. Only where [sharesText]. */
+expect fun shareText(text: String, app: ShareApp): Shared
 
 /** A vertical scroll bar for [state] (desktop only in Compose). */
 @androidx.compose.runtime.Composable
