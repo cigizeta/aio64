@@ -48,8 +48,7 @@ import kotlinx.coroutines.delay
 
 /**
  * The note symbol, after Material's `edit_note`: three lines of text and a
- * pencil writing beside them. Drawn, like the app's other symbols; the same
- * for the Notes tab and the mark after a move with a note.
+ * pencil writing beside them. Drawn, like the app's other symbols.
  */
 @Composable
 internal fun NoteIcon(size: Dp = 24.dp, modifier: Modifier = Modifier) {
@@ -68,7 +67,7 @@ internal fun NoteIcon(size: Dp = 24.dp, modifier: Modifier = Modifier) {
 }
 
 /**
- * The Notes tab, reading: the board's position's note in a frame like Ask
+ * The Notes tab, reading: the board's game's note in a frame like Ask
  * AI's, its text scrolling and deaf to taps (scrolling never starts the
  * editing), and "Edit" pinned in the lower right corner, where Ask AI has
  * its button. On the playing board too, editable: notes are allowed in
@@ -87,20 +86,21 @@ internal fun NotesTab(state: AnalysisState, modifier: Modifier) {
         Text(message.orEmpty(), modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = colors.onSurfaceVariant)
         return
     }
-    val text = notes.text(state.tree.current.position)
+    val game = state.noteGame
+    val text = game?.let { notes.text(it) }
     Box(modifier.background(colors.surface).padding(8.dp)) {
         Box(Modifier.fillMaxSize().border(1.dp, colors.outline, RoundedCornerShape(20.dp)).padding(6.dp)) {
             Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                 // The bottom margin: the last line scrolls above the button.
                 Text(
-                    text ?: "No note for this position",
+                    text ?: "No note for this game",
                     Modifier.fillMaxWidth().padding(start = 10.dp, top = 8.dp, end = 10.dp, bottom = 56.dp),
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (text == null) colors.onSurfaceVariant else colors.onSurface,
                 )
             }
             Button(
-                onClick = { notes.startEditing(state.tree.current) },
+                onClick = state::editNote,
                 modifier = Modifier.align(Alignment.BottomEnd),
             ) { Text("Edit") }
         }
@@ -110,7 +110,7 @@ internal fun NotesTab(state: AnalysisState, modifier: Modifier) {
 /**
  * The note being edited, over the whole screen above the keyboard (the
  * keyboard rules the board out): a top bar with a back arrow and the
- * position written about, then the text. The cursor starts at the text's
+ * game written about, then the text. The cursor starts at the text's
  * start, what is in view, then goes where tapped. Kept as a draft a second
  * after the last keystroke; the session ends with the back arrow, the
  * keyboard closing (Android's Back closes it first), or this screen going.

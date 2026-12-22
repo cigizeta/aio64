@@ -35,6 +35,12 @@ tried on the emulator and does not run (dynamically linked: Android has
 no Linux program loader). Building Stockfish with the NDK for the
 emulator was judged not worth its build machinery.
 
+**To check on the phone (2026-12-22): Stockfish runs only while the
+analysis board is shown.** A list, More, Settings or About stops it
+(stopped, not frozen); back on the board it starts again on the board's
+position. The play board never runs it (fair play, as before). Covered by
+BoardHiddenTest; the desktop is unchanged.
+
 Postponed, hard and unclear (developer, 2026-12-21): search of notes and
 positions, the Chessable-like repertoire slot and its EPUB (below).
 

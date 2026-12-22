@@ -75,6 +75,9 @@ Each step builds, passes `./gradlew :shared:jvmTest`, and is tried on the emulat
 Steps 1 to 6 are implemented and were tried on the emulator by the
 developer; step 7 is under way. Changes to the plan along the way:
 
+- The one board became one board of each kind, with an Analysis bottom
+  tab: see analysis-tab-plan.md.
+
 - Step 3 (More) was done together with step 2, and Back reached its final
   behaviour in step 2 (board to its tab; on a tab, the system's).
 - About on the phone is a screen in place of the app, as Settings, from

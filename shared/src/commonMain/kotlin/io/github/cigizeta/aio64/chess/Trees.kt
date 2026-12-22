@@ -71,30 +71,49 @@ class Trees(initial: GameTree = GameTree()) {
     }
 
     /**
-     * The phone's one board: [tree] becomes current in place of every
-     * other analysis or finished game, whatever they held (going back to a
-     * list discards the board's work, developer 2026-12-22). A live tree
-     * stays, or is replaced by a live [tree], as [open] does.
+     * The phone's boards, one of each kind ([Kind]): [tree] becomes current
+     * in place of the board of its kind, whatever it held (a finished
+     * game's work is discarded when another is opened, developer
+     * 2026-12-22); the other kinds stay. A live tree replaces the live
+     * game, as [open] does.
      */
     fun openAlone(tree: GameTree) {
         if (tree.isLive) {
             open(tree)
             return
         }
-        _list.removeAll { !it.isLive }
+        val kind = kind(tree)
+        _list.removeAll { kind(it) == kind }
         _list += tree
         currentIndex = _list.lastIndex
         regroup()
     }
 
-    /** The phone's one board, for a session saved with several: the
-     * current analysis board (or the first, when the live game is current)
-     * and the live game are kept, the others dropped. */
+    /** The phone's boards, for a session saved with more: one of each
+     * kind, the current one where it is of that kind, else the first. */
     fun keepAlone() {
         val cur = current
-        val kept = if (cur.isLive) _list.firstOrNull { !it.isLive } else cur
-        _list.removeAll { !it.isLive && it !== kept }
+        val kept = Kind.entries.mapNotNull { kind ->
+            if (kind(cur) == kind) cur else _list.firstOrNull { kind(it) == kind }
+        }
+        _list.retainAll { it in kept }
         currentIndex = _list.indexOfFirst { it === cur }
+    }
+
+    /** The phone's Analysis board (an analysis, no game behind it), or -1. */
+    val analysisIndex: Int get() = _list.indexOfFirst { kind(it) == Kind.ANALYSIS }
+
+    /**
+     * The phone's kinds of board: the live game, a finished game (from its
+     * list), and the Analysis tab's board (new or pasted). Opening one
+     * never touches the others (developer, 2026-12-22).
+     */
+    enum class Kind { LIVE, GAME, ANALYSIS }
+
+    fun kind(tree: GameTree): Kind = when {
+        tree.isLive -> Kind.LIVE
+        tree.ref != null -> Kind.GAME
+        else -> Kind.ANALYSIS
     }
 
     fun select(index: Int) {

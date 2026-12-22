@@ -1091,7 +1091,6 @@ internal fun PgnText(
     modifier: Modifier,
     players: Boolean = false,
     copyButton: Boolean = true,
-    onNote: () -> Unit = {},
     header: @Composable () -> Unit = {},
 ) {
     state.revision
@@ -1134,7 +1133,7 @@ internal fun PgnText(
             Column(Modifier.fillMaxSize().padding(end = SCROLLBAR_GAP).verticalScroll(scroll)) {
                 header()
                 if (players) PlayersLine(state, Modifier.fillMaxWidth().padding(start = PADDING, top = 8.dp, end = PADDING))
-                PgnFlow(state, tokens, tree.current, result, onNote, Modifier.fillMaxWidth().padding(PADDING))
+                PgnFlow(state, tokens, tree.current, result, Modifier.fillMaxWidth().padding(PADDING))
             }
             VerticalScrollbarFor(scroll, Modifier.align(Alignment.CenterEnd).fillMaxHeight())
         }
@@ -1148,7 +1147,6 @@ private fun PgnFlow(
     tokens: List<Pgn.Token>,
     current: Node,
     result: String?,
-    onNote: () -> Unit,
     modifier: Modifier,
 ) {
     // [current] is a parameter, not read from the tree here: navigating
@@ -1174,22 +1172,6 @@ private fun PgnFlow(
                         .padding(horizontal = 2.dp),
                     fontWeight = if (node.isMainLine) FontWeight.SemiBold else FontWeight.Normal,
                 )
-                // A note exists for the position after this move: a mark,
-                // not a comment (notes are never in the PGN). A tap shows it.
-                if (state.hasNote(node)) {
-                    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.primary) {
-                        NoteIcon(
-                            16.dp,
-                            Modifier
-                                .align(Alignment.CenterVertically)
-                                .clickable {
-                                    state.goTo(node)
-                                    onNote()
-                                }
-                                .semantics { contentDescription = "Note" },
-                        )
-                    }
-                }
             }
         }
         // On its own line below everything, not after the last move: your own

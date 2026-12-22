@@ -62,6 +62,7 @@ import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -117,14 +118,14 @@ private val SIDE = 8.dp
  * below full width rather than leave less. */
 private val MIN_CONTENT = 160.dp
 
-/** In display order: first what is about the position on the board, then the
- * games at it. Ongoing games are not a tab here: they are a bottom tab, with
- * their own screen (developer, 2026-12-22). */
+/** In display order. Ongoing games are not a tab here: they are a bottom
+ * tab, with their own screen. Nor are the games at the board's position:
+ * tapping one had no good default, it was dropped (developer, 2026-12-22). */
 private enum class PortraitTab {
-    Moves, Engine, Explorer, Wikibook, Notes, AskAi, AllGames;
+    Moves, Engine, Explorer, Wikibook, Notes, AskAi;
 
     /** Kept on the play screen: books and your own notes are fair in
-     * correspondence; the engine, AI and other games are not shown there. */
+     * correspondence; the engine and AI are not shown there. */
     val inPlay get() = this == Moves || this == Explorer || this == Wikibook || this == Notes
 
     fun title() = when (this) {
@@ -134,7 +135,6 @@ private enum class PortraitTab {
         Wikibook -> "Wikibook"
         Notes -> "Notes"
         AskAi -> "Ask AI"
-        AllGames -> "Most recent games at this position"
     }
 }
 
@@ -151,7 +151,9 @@ fun PortraitScreen(state: AnalysisState, modifier: Modifier = Modifier) {
     // the moves, where the game's status and a draw offer are (developer).
     var analysisTab by rememberSaveable { mutableStateOf(PortraitTab.Moves) }
     var playTab by remember(live, ongoing, state.finishedShown) { mutableStateOf(PortraitTab.Moves) }
-    val tab = if (live) playTab else analysisTab
+    // Notes left open on a game shows Moves on an analysis, which has none.
+    val tab = (if (live) playTab else analysisTab)
+        .let { if (it == PortraitTab.Notes && state.noteGame == null) PortraitTab.Moves else it }
     // In Ask AI the keyboard covers the screen's lower part and nothing moves
     // (it jumped, developer) but the question's field, which rises on it. The
     // other tabs make room: the finished games' filter would be covered.
@@ -189,7 +191,7 @@ fun PortraitScreen(state: AnalysisState, modifier: Modifier = Modifier) {
                     OngoingTab(state, Modifier.fillMaxWidth().weight(1f), gamesOnly = true)
                 }
                 HomeTab.More -> {
-                    PortraitTitle(topBar, "More")
+                    PortraitTitle(topBar, "More", icon = { MoreIcon() })
                     MoreScreen(state, Modifier.fillMaxWidth().weight(1f))
                 }
             }
@@ -274,16 +276,12 @@ fun PortraitScreen(state: AnalysisState, modifier: Modifier = Modifier) {
                         content,
                         players = true,
                         copyButton = false,
-                        onNote = { select(PortraitTab.Notes) },
                         header = { if (live) PlayStatus(state, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) },
                     )
                     PortraitTab.Notes -> NotesTab(state, content)
                     PortraitTab.Engine -> EngineTab(state, content)
                     PortraitTab.Explorer -> ExplorerTab(state, content)
                     PortraitTab.Wikibook -> WikibookTab(state, content)
-                    // Only the games at the board's position; the filter
-                    // is Finished games'.
-                    PortraitTab.AllGames -> GamesAtTab(state, content)
                     PortraitTab.AskAi -> AskMessage(state, content)
                 }
                 // The play screen's ☰: a centered dialog.
@@ -377,7 +375,7 @@ internal fun PortraitDialog(onDismiss: () -> Unit, content: @Composable () -> Un
     }
 }
 
-/** Symbols, not words: seven text labels do not fit a phone's width (as in
+/** Symbols, not words: six text labels do not fit a phone's width (as in
  * Lichess's app). Drawn by hand like the app's other icons. */
 // PrimaryTabRow was experimental in some Material 3 releases.
 @OptIn(ExperimentalMaterial3Api::class)
@@ -389,15 +387,17 @@ private fun PortraitTabs(
     onSelect: (PortraitTab) -> Unit,
     modifier: Modifier,
 ) {
-    // Seven symbols fit, so no overflow. The play screen keeps all seven
-    // places, so the symbols do not move; the three it lacks stay blank.
+    // Six symbols fit, so no overflow. The play screen keeps all six
+    // places, so the symbols do not move; the two it lacks stay blank.
     val slots = PortraitTab.entries
     val selected = slots.indexOf(tab).coerceAtLeast(0)
     // Material's own indicator did not show on the phone: ours is drawn with
     // the symbol, below it.
     PrimaryTabRow(selectedTabIndex = selected, modifier = modifier, indicator = {}) {
         slots.forEach {
-            if (live && !it.inPlay) {
+            // An analysis has no game to write a note on: its place stays
+            // blank too (developer, 2026-12-22).
+            if (live && !it.inPlay || it == PortraitTab.Notes && state.noteGame == null) {
                 Box(Modifier.height(TAB_ROW))
                 return@forEach
             }
@@ -425,7 +425,7 @@ private fun PortraitTabs(
     }
 }
 
-/** The note symbol, with a dot when the board's position has a note. */
+/** The note symbol, with a dot when the board's game has a note. */
 @Composable
 private fun NotesTabIcon(state: AnalysisState) {
     state.revision
@@ -553,7 +553,7 @@ private fun TabIcon(tab: PortraitTab, live: Boolean) {
                     drawPath(page, color, style = line)
                 }
             }
-            // (Drawn by NoteIcon, shared with the mark after a move.)
+            // (Drawn by NoteIcon.)
             PortraitTab.Notes -> {}
             // A W with serifs, as a printed letter.
             PortraitTab.Wikibook -> {
@@ -570,19 +570,6 @@ private fun TabIcon(tab: PortraitTab, live: Boolean) {
                 listOf(0.14f, 0.5f, 0.86f).forEach { x ->
                     drawLine(color, Offset(w * (x - 0.09f), top), Offset(w * (x + 0.09f), top), stroke, StrokeCap.Round)
                 }
-            }
-            // Games at this position: a small board alone, its dark squares
-            // filled. (List lines beside it were out of context, developer;
-            // the database cylinder goes to the Finished games slot.)
-            PortraitTab.AllGames -> {
-                val side = w * 0.7f
-                val left = (w - side) / 2
-                val n = GAMES_AT_GRID
-                val cell = side / n
-                for (r in 0 until n) for (c in 0 until n) {
-                    if ((r + c) % 2 == 1) drawRect(color, Offset(left + c * cell, left + r * cell), Size(cell, cell))
-                }
-                drawRect(color, Offset(left, left), Size(side, side), style = Stroke(w * 0.07f))
             }
             // A robot's head: antenna, ears, eyes. (A speech bubble looked
             // like a chat, sparkles like Gemini's logo.) Wide and round, not
@@ -620,9 +607,6 @@ private fun DatabaseIcon() {
     }
 }
 
-/** The games-at-this-position symbol's board: 2 squares a side (3 on trial
- * too). */
-private const val GAMES_AT_GRID = 2
 
 /**
  * The back of a postcard, as correspondence chess was played: the middle
@@ -741,7 +725,7 @@ private fun BottomBar(state: AnalysisState, modifier: Modifier) {
 
 private val NO_PADDING = PaddingValues(0.dp)
 
-/** The bottom tabs: Finished, Ongoing (games on your turn counted on it),
+/** The bottom tabs: Ongoing (games on your turn counted on it), Finished,
  * More. Tinted like the board's bars. */
 @Composable
 private fun HomeTabs(state: AnalysisState, myTurn: Int) {
@@ -762,7 +746,14 @@ private fun HomeTabs(state: AnalysisState, myTurn: Int) {
                         HomeTab.More -> MoreIcon()
                     }
                 },
-                label = { Text(tab.name) },
+                label = { Text(tab.name, fontWeight = if (state.homeTab == tab) FontWeight.Bold else null) },
+                // Material's pale pill vanished on the tinted bar: the active
+                // tab gets the primary color, on a stronger pill.
+                colors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = MaterialTheme.colorScheme.onPrimary,
+                    indicatorColor = MaterialTheme.colorScheme.primary,
+                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                ),
             )
         }
     }
@@ -782,12 +773,44 @@ private fun MoreIcon() {
     }
 }
 
-/** More: what belongs to no list. Sync games, Settings, About; Paste is on
- * the board's ☰, since it replaces the board. */
+/** The Analysis board: a small board, two by two squares, two of them
+ * filled, drawn at the other symbols' size and stroke. */
+@Composable
+private fun AnalysisIcon() {
+    val color = LocalContentColor.current
+    Canvas(Modifier.size(24.dp)) {
+        val w = size.width
+        val stroke = w * 0.085f
+        val a = w * 0.17f
+        val b = w * 0.83f
+        val half = (b - a) / 2
+        drawRect(color, Offset(a, a), androidx.compose.ui.geometry.Size(b - a, b - a), style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
+        drawRect(color, Offset(a, a), androidx.compose.ui.geometry.Size(half, half))
+        drawRect(color, Offset(a + half, a + half), androidx.compose.ui.geometry.Size(half, half))
+    }
+}
+
+/** A plus, drawn at the other menu symbols' size and stroke. */
+@Composable
+private fun NewAnalysisIcon() {
+    val color = LocalContentColor.current
+    Canvas(Modifier.size(24.dp)) {
+        val w = size.width
+        val stroke = w * 0.085f
+        drawLine(color, Offset(w * 0.5f, w * 0.2f), Offset(w * 0.5f, w * 0.8f), stroke, StrokeCap.Round)
+        drawLine(color, Offset(w * 0.2f, w * 0.5f), Offset(w * 0.8f, w * 0.5f), stroke, StrokeCap.Round)
+    }
+}
+
+/** More: what belongs to no list. Analysis board, Sync games, Settings,
+ * About; New analysis and Paste are on the Analysis board's ☰. */
 @Composable
 private fun MoreScreen(state: AnalysisState, modifier: Modifier) {
     var sync by remember { mutableStateOf(false) }
     Column(modifier.padding(vertical = 8.dp)) {
+        // The Analysis board as left; Back returns here (developer,
+        // 2026-12-22).
+        DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING, text = { Text("Analysis board") }, leadingIcon = { AnalysisIcon() }, onClick = state::showAnalysis)
         DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING, text = { Text("Sync games") }, leadingIcon = { SyncIcon() }, onClick = { sync = true })
         DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING, text = { Text("Settings") }, leadingIcon = { GearIcon() }, onClick = { state.settingsOpen = true })
         DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING, text = { Text("About") }, leadingIcon = { InfoIcon() }, onClick = { state.aboutOpen = true })
@@ -1126,14 +1149,23 @@ private fun PortraitMenu(state: AnalysisState) {
                 enabled = !live,
                 onClick = { pick { copyToClipboard(state.tree.current.position.fen) } },
             )
-            // Replaces the one board's content.
-            DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING,
-                text = { Text("Paste PGN or FEN") },
-                leadingIcon = { PasteIcon() },
-                enabled = !live,
-                onClick = { pick { if (state.canPaste()) paste = true } },
-            )
             MenuRule()
+            // The Analysis board's alone, each replacing its content: a
+            // finished game's ☰ acts on that game only (developer,
+            // 2026-12-22).
+            if (state.onAnalysisBoard) {
+                DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING,
+                    text = { Text("New analysis") },
+                    leadingIcon = { NewAnalysisIcon() },
+                    onClick = { pick(state::newAnalysis) },
+                )
+                DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING,
+                    text = { Text("Paste PGN or FEN") },
+                    leadingIcon = { PasteIcon() },
+                    onClick = { pick { if (state.canPaste()) paste = true } },
+                )
+                MenuRule()
+            }
             // Games and notes.
             DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING,
                 text = { Text("Sync games") },

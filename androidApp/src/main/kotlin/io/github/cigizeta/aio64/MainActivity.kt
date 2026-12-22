@@ -222,7 +222,10 @@ private object AppState {
         it.openings = ResourceOpenings
         it.wikibook = WikiReader(StoredWikibook(WikiStore(File(context.filesDir, "wikibook"))))
         // Kept by app updates, deleted on uninstall.
-        it.notes = NotesState(NoteStore(File(context.filesDir, "notes")))
+        // One note per game; the earlier notes, one per position, are
+        // dropped (developer, 2026-12-22).
+        File(context.filesDir, "notes").deleteRecursively()
+        it.notes = NotesState(NoteStore(File(context.filesDir, "game-notes")))
         // The followed accounts' finished games, read from Settings each
         // time; synced from ☰ and once a day in the background.
         val localGames = LocalGames(accounts = { settings.accounts }, gamesFile(context)).also { games -> it.games = games }

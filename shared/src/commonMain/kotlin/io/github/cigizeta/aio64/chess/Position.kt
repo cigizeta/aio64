@@ -56,8 +56,8 @@ class Position private constructor(
     }
 
     /** The FEN of what makes positions equal, as [zobrist]: no move clocks,
-     * the en passant square only when a capture there is legal. A note
-     * keeps it, to tell positions apart if two ever shared a key. */
+     * the en passant square only when a capture there is legal: tells
+     * positions apart if two ever shared a key. */
     val noteFen: String by lazy {
         val parts = fen.split(' ')
         "${parts[0]} ${parts[1]} ${parts[2]} ${if (epCapturable) parts[3] else "-"}"

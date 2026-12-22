@@ -109,8 +109,20 @@ class Correspondence(
         challenges = ChallengeLists(emptyList(), emptyList())
         seeks = null
         problem = null
-        if (owner() == null) return
+        val me = owner() ?: return
+        // The last list read, as stored, at once: back in the app the tab
+        // shows it, not "Reading...", until Lichess answers (developer,
+        // 2026-12-22). Its times are those of the last read; a read that
+        // came first is not overwritten.
+        val stored = scope.launch {
+            val saved = withContext(io) { store.ongoing(me) }
+            if (!listRead && games.isEmpty()) {
+                readAt = now()
+                games = sorted(saved)
+            }
+        }
         jobs = listOf(
+            stored,
             scope.launch { worker() },
             scope.launch { eventLoop() },
             scope.launch { poll() },

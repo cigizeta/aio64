@@ -67,18 +67,21 @@ fun FinishedGames(state: AnalysisState, modifier: Modifier) {
     val scope = rememberCoroutineScope()
     // In the state, not here: the screen is left and come back to.
     var page by state::finishedPage
-    var followed by remember { mutableStateOf<List<Account>?>(null) }
-    var rows by remember { mutableStateOf<List<GameSummary>?>(null) }
+    val account = state.finishedAccount
+    // The page last read, kept in the state: back on the tab it shows at
+    // once, not "Reading...", while it is read again (developer, 2026-12-22).
+    fun cached() = state.finishedShownPage?.takeIf { it.page == page && it.account == account }
+    var followed by remember { mutableStateOf(cached()?.followed) }
+    var rows by remember { mutableStateOf(cached()?.rows) }
     // The accounts' counts add up to the total, or a little more when two
     // followed accounts played each other (listed once): the pages shown
     // are an estimate, Next is exact.
-    var total by remember { mutableStateOf(0) }
-    var hasNext by remember { mutableStateOf(false) }
+    var total by remember { mutableStateOf(cached()?.total ?: 0) }
+    var hasNext by remember { mutableStateOf(cached()?.hasNext ?: false) }
     // Back from a board, or after a restart: where the list was.
     val listState = rememberPlacedList(state.finishedScroll, ready = rows != null) { state.scrolled(HomeTab.Finished, it) }
     // The page last read here: only another page starts at its top.
     var pageRead by remember { mutableStateOf<Int?>(null) }
-    val account = state.finishedAccount
     val filter = GameFilter(accounts = setOfNotNull(account))
     // A read that failed (a damaged database file): said, with Try again,
     // instead of "Reading..." for ever.
@@ -86,7 +89,9 @@ fun FinishedGames(state: AnalysisState, modifier: Modifier) {
     var attempt by remember { mutableStateOf(0) }
     LaunchedEffect(games, page, state.gamesRevision, account, attempt) {
         if (games == null) return@LaunchedEffect
-        rows = null
+        // Another page or account: "Reading..." until it is read. The same
+        // one (back on the tab, a sync) stays in view meanwhile.
+        if (cached() == null) rows = null
         problem = null
         try {
             val summaries = games.summaries()
@@ -116,6 +121,7 @@ fun FinishedGames(state: AnalysisState, modifier: Modifier) {
             val read = games.games(filter, page * PAGE, PAGE + 1)
             hasNext = read.size > PAGE
             rows = read.take(PAGE)
+            state.finishedShownPage = FinishedPage(page, account, summaries.map { it.account }, read.take(PAGE), total, hasNext)
             state.finishedAnchor = read.firstOrNull()?.let(::key)
             state.finishedReadAt = state.gamesRevision
             // A new page starts at its top; the same page (a sync, coming
@@ -199,6 +205,16 @@ private fun accountName(account: Account?): AnnotatedString = buildAnnotatedStri
         append(" · ${account.site.title}")
     }
 }
+
+/** A page of Finished games as last read, with what was read with it. */
+internal class FinishedPage(
+    val page: Int,
+    val account: Account?,
+    val followed: List<Account>,
+    val rows: List<GameSummary>,
+    val total: Int,
+    val hasNext: Boolean,
+)
 
 /** The filter line: the account shown, and a triangle to change it; in an
  * outlined box as the pager's, so it stands out as a control (developer). */

@@ -73,10 +73,23 @@ class AnalysisState(val trees: Trees = Trees()) {
     }
 
     /** True while the Settings dialog is open. */
-    var settingsOpen by mutableStateOf(false)
+    var settingsOpen: Boolean
+        get() = settingsShown
+        set(open) {
+            settingsShown = open
+            // The phone's engine stops while no board is shown.
+            analyzeCurrent()
+        }
+    private var settingsShown by mutableStateOf(false)
 
     /** Portrait: About is shown in place of the app, as Settings. */
-    var aboutOpen by mutableStateOf(false)
+    var aboutOpen: Boolean
+        get() = aboutShown
+        set(open) {
+            aboutShown = open
+            analyzeCurrent()
+        }
+    private var aboutShown by mutableStateOf(false)
 
     /** Portrait: the bottom tab shown, or under the board. */
     var homeTab by mutableStateOf(HomeTab.Finished)
@@ -135,6 +148,28 @@ class AnalysisState(val trees: Trees = Trees()) {
         boardShown = true
     }
 
+    /** Portrait's Analysis board, from More: as left, an empty one from
+     * the starting position the first time; Back returns to More. */
+    fun showAnalysis() {
+        cancelMove()
+        playCardOpen = false
+        asking = null
+        val index = trees.analysisIndex
+        if (index >= 0) trees.select(index) else trees.openAlone(GameTree())
+        showBoard()
+        changed()
+    }
+
+    /** The Analysis board's New analysis: emptied to the starting position. */
+    fun newAnalysis() {
+        if (trees.kind(tree) != Trees.Kind.ANALYSIS) return
+        open(GameTree())
+    }
+
+    /** Whether the board shown is the Analysis tab's (New analysis and Paste
+     * are its own); on the desktop, every analysis board. */
+    val onAnalysisBoard: Boolean get() = trees.kind(tree) == Trees.Kind.ANALYSIS
+
     /** The Finished games page shown, from 0: kept while other screens are
      * shown, and in the session. */
     var finishedPage by mutableStateOf(0)
@@ -144,6 +179,10 @@ class AnalysisState(val trees: Trees = Trees()) {
      * game is on now (newer games push it down), so the same games stay in
      * view (developer). */
     var finishedAnchor: String? = null
+
+    /** The Finished games page last read, shown at once when the tab is
+     * shown again (in memory only: after a restart it is read anew). */
+    internal var finishedShownPage: FinishedPage? = null
     var finishedReadAt: Int = -1
 
     /** The followed account Finished games shows, or null for all of them;
@@ -216,16 +255,26 @@ class AnalysisState(val trees: Trees = Trees()) {
      * where there is no such tab. */
     var wikibook: WikiReader? = null
 
-    /** The user's notes on positions; set by the app at startup, null where
-     * there is no Notes tab. */
+    /** The user's notes, one per game; set by the app at startup, null
+     * where there is no Notes tab. */
     var notes: NotesState? = null
 
-    /** Whether the board's position (or [at]'s) has a note to show. In a
-     * live game too: your own notes are fair in correspondence (developer,
-     * 2026-12-21). */
-    fun hasNote(at: Node = tree.current): Boolean {
+    /** The board's game, which a note can be on: null on an analysis (a
+     * paste), which has none (developer, 2026-12-22). */
+    val noteGame: GameRef? get() = tree.ref
+
+    /** Whether the board's game has a note to show. In a live game too:
+     * your own notes are fair in correspondence (developer, 2026-12-21). */
+    fun hasNote(): Boolean {
         val notes = notes ?: return false
-        return notes.has(at.position)
+        val game = noteGame ?: return false
+        return notes.has(game)
+    }
+
+    /** Starts editing the board's game's note; nothing on an analysis. */
+    fun editNote() {
+        val game = noteGame ?: return
+        notes?.startEditing(game, trees.label(trees.currentIndex))
     }
 
     /** Opening names by position; set by the app at startup. */
@@ -390,10 +439,18 @@ class AnalysisState(val trees: Trees = Trees()) {
         analyzeCurrent()
     }
 
+    /**
+     * The phone shows no board: a list, More, Settings or About is in front.
+     * Stockfish is stopped then, not frozen: it uses the battery for nothing,
+     * and back on the board it starts again on the board's position
+     * (developer, 2026-12-22). The desktop always shows its board.
+     */
+    private val boardHidden: Boolean get() = oneBoard && (!boardShown || settingsOpen || aboutOpen)
+
     private fun analyzeCurrent() {
         val engine = engine ?: return
         val position = tree.current.position
-        if (tree.isLive || enginePaused || inBackground || position.legalMoves.isEmpty()) {
+        if (tree.isLive || enginePaused || inBackground || boardHidden || position.legalMoves.isEmpty()) {
             engine.stop()
         } else {
             engine.analyze(position.fen)
@@ -941,9 +998,10 @@ class AnalysisState(val trees: Trees = Trees()) {
     }
 
     /**
-     * The phone: one board only, never a set of open boards. Opening a game
-     * (or pasting) replaces the analysis board, whatever it held; the live
-     * game is the only other tree. The desktop keeps its several boards.
+     * The phone: one board of each kind (`Trees.Kind`), never a set of open
+     * boards. Opening a finished game replaces the finished game's board,
+     * pasting the Analysis board's; the live game is the third. The desktop
+     * keeps its several boards.
      */
     var oneBoard = false
         private set
@@ -959,8 +1017,11 @@ class AnalysisState(val trees: Trees = Trees()) {
      * instead, before anything is typed. */
     fun canPaste(): Boolean {
         if (tree.isLive) return false
-        // Pasting replaces the one board: never full.
-        if (oneBoard || trees.list.size < Trees.MAX) return true
+        // The phone: the Analysis board's alone, which it replaces; never
+        // a finished game's (its ☰ acts on that game only, developer
+        // 2026-12-22).
+        if (oneBoard) return onAnalysisBoard
+        if (trees.list.size < Trees.MAX) return true
         notice = Trees.FULL_MESSAGE
         return false
     }

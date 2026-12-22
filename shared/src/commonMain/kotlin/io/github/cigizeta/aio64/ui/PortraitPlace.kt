@@ -36,9 +36,11 @@ internal fun rememberPlacedList(saved: ListScroll, ready: Boolean, onScroll: (Li
     return list
 }
 
-/** Portrait's bottom tabs. */
+/** Portrait's bottom tabs, in their order (developer, 2026-12-22): places
+ * only. The Analysis board is reached from More, as a board is from a
+ * list: a tab opening a board over the tabs confused (developer). */
 @Serializable
-enum class HomeTab { Finished, Ongoing, More }
+enum class HomeTab { Ongoing, Finished, More }
 
 /** Where a list was scrolled to: its first visible row and how far that row
  * is scrolled off the top, in pixels. */
