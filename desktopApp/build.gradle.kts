@@ -115,3 +115,38 @@ tasks.matching {
     it.name == "run" || it.name.startsWith("prepareAppResources") ||
         it.name == "createDistributable" || it.name.startsWith("package")
 }.configureEach { dependsOn(":fetchStockfish") }
+
+// The release MSI, from our own WiX source (msi/aio64.wxs) as Alfiere's,
+// not Compose's packageMsi, which cannot run `Aio64.exe --uninstall` when
+// Aio64 is removed. Needs WiX v7 on PATH (`dotnet tool install --global
+// wix`), only for whoever builds a release, with its EULA accepted once by
+// that person (`wix eula accept wix7`); the build never accepts it for them.
+val msiVersion = project.version.toString()
+val releaseAppDir = layout.buildDirectory.dir("release/main/app/Aio64")
+val msiFile = layout.buildDirectory.file("release/msi/Aio64-$msiVersion.msi")
+val wxsFile = layout.projectDirectory.file("msi/aio64.wxs")
+// Not "packageReleaseMsi": Compose has a task of that name (its ProGuard
+// build's MSI).
+tasks.register<Exec>("packageWixMsi") {
+    description = "Builds the release MSI with WiX; run with -Paio64.release."
+    group = "distribution"
+    dependsOn("createDistributable")
+    inputs.file(wxsFile)
+    inputs.dir(releaseAppDir)
+    outputs.file(msiFile)
+    val isRelease = release
+    doFirst {
+        if (!isRelease) throw GradleException("packageWixMsi needs -Paio64.release: a dev build must never become an MSI.")
+    }
+    commandLine(
+        "wix.exe", "build",
+        "-arch", "x64",
+        // The installer's dialogs; added once with `wix extension add -g WixToolset.UI.wixext/<wix version>`.
+        "-ext", "WixToolset.UI.wixext",
+        "-d", "Version=$msiVersion",
+        "-d", "SourceDir=${releaseAppDir.get().asFile.absolutePath}",
+        "-d", "Icon=${iconsDir.get().file("aio64.ico").asFile.absolutePath}",
+        "-o", msiFile.get().asFile.absolutePath,
+        wxsFile.asFile.absolutePath,
+    )
+}

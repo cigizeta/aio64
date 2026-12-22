@@ -56,6 +56,7 @@ import io.github.cigizeta.aio64.ui.PortraitTab
 import io.github.cigizeta.aio64.ui.SettingsSection
 import io.github.cigizeta.aio64.toast.SCHEME
 import io.github.cigizeta.aio64.toast.registerScheme
+import io.github.cigizeta.aio64.toast.unregisterAll
 import io.github.cigizeta.aio64.wikibook.StoredWikibook
 import io.github.cigizeta.aio64.wikibook.WikiReader
 import io.github.cigizeta.aio64.wikibook.WikiStore
@@ -95,6 +96,18 @@ fun main(args: Array<String>) {
         return
     }
 
+    when (args.firstOrNull()) {
+        // The scheduled task's run, with no window.
+        "--check" -> return check()
+        // Run by the MSI when Aio64 is removed: the task and the registry
+        // keys go; the data folder stays.
+        "--uninstall" -> {
+            ScheduledTask.delete()?.let(System.err::println)
+            runCatching { unregisterAll() }
+            return
+        }
+    }
+
     // A toast's click starts Aio64 with its link: the game to open.
     val clicked = args.firstOrNull()?.let(::clickedGame)
 
@@ -105,6 +118,9 @@ fun main(args: Array<String>) {
     // The packaged exe (dev or release) owns the link a toast opens; under
     // `run` there is none, and the link stays the packaged dev exe's.
     exe?.let { path -> runCatching { registerScheme(path) }.onFailure { it.printStackTrace() } }
+    // The background check, every 15 minutes with Aio64 closed: created (or
+    // pointed at a moved exe) at every start of the packaged exe.
+    exe?.let { path -> Thread({ ScheduledTask.ensure(path)?.let(System.err::println) }, "task").apply { isDaemon = true }.start() }
 
     val sessionStore = SessionStore(DataDir.path)
     val saved = sessionStore.load()
@@ -276,7 +292,9 @@ fun main(args: Array<String>) {
         EventQueue.invokeLater {
             when {
                 message == Instance.RAISE -> raises++
-                message == Instance.UPDATE -> state.gamesChanged()
+                // The background check found this window open: it does the
+                // work itself, so nothing to do.
+                message == Instance.UPDATE -> Unit
                 else -> ClickedGame.fromMessage(message)?.let {
                     raises++
                     openGame(it)

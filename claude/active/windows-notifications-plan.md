@@ -69,6 +69,10 @@ already notifies on Windows with its app closed; Aio64 mirrors it
 
 ## Status
 
-Approved, 2026-12-22. Round 1 written (Channel, toast/Native, toast/Toast,
-toast/Identity, DesktopNotifier, Instance, Main and Gradle wiring); to be
-built and checked by the developer.
+Approved, 2026-12-22. Round 1 done and committed. Rounds 2 and 3 written
+(developer: finish the rounds before dog-fooding): Task.kt and Check.kt
+(`--check` does nothing when a window answers, as the phone's job in
+front), `--uninstall`, msi/aio64.wxs and `packageWixMsi` (Compose owns the name
+`packageReleaseMsi`). The MSI's
+IconUri is the .ico Aio64 copies to its data folder. To be built and
+checked by the developer.

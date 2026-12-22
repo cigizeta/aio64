@@ -13,7 +13,8 @@ import kotlin.concurrent.thread
  * One Aio64 window at a time per data folder, as Alfiere's. The first holds a lock on
  * `instance.lock` and listens on a loopback port written to `instance.port`. Others send it one
  * line of text there and exit: [RAISE] from a second start, `open <game> <ended>` from a toast
- * click (round 2), [UPDATE] from the background check.
+ * click, [UPDATE] from the background check, which takes an answer as "a window is open, it
+ * notifies" and does nothing more.
  */
 class Instance private constructor(private val lock: FileLock, private val server: ServerSocket) {
     /** Calls [onMessage] on a background thread with each line another Aio64 sends. */
@@ -39,7 +40,7 @@ class Instance private constructor(private val lock: FileLock, private val serve
         /** Bring the window to the front. */
         const val RAISE = "raise"
 
-        /** The games database changed: read it again. */
+        /** The background check's probe: is a window open? */
         const val UPDATE = "update"
 
         /** The lock if this is the first window; otherwise [first] goes to the open one and

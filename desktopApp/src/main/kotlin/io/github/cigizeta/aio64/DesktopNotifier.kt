@@ -36,6 +36,13 @@ class DesktopNotifier(private val launch: (gameId: String, ended: Boolean) -> St
         worker.execute { runCatching { removeToast(gameId) }.onFailure { it.printStackTrace() } }
     }
 
+    /** Waits for the toasts asked so far: the background check ends its
+     * process right after, which would drop them. */
+    fun flush() {
+        worker.shutdown()
+        worker.awaitTermination(30, java.util.concurrent.TimeUnit.SECONDS)
+    }
+
     private fun post(gameId: String, title: String, text: String, ended: Boolean) {
         worker.execute {
             runCatching { showToast(gameId, title, text, launch(gameId, ended)) }.onFailure { it.printStackTrace() }

@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Aio64's release MSI, as Alfiere's, built by `./gradlew -Paio64.release :desktopApp:packageWixMsi`
+  with WiX v7. The build passes Version, SourceDir (the release folder from createDistributable)
+  and Icon (the build's aio64.ico).
+
+  Per user, into %LOCALAPPDATA%\Programs\Aio64, with no admin rights: Aio64's task and registry
+  entries are the user's too. The data folder, %LOCALAPPDATA%\io.github.cigizeta.aio64, is never
+  touched, so a reinstall keeps the games, settings and notes.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <!-- The UpgradeCode never changes: it is what makes a newer MSI replace an older one. -->
+  <Package
+      Name="Aio64"
+      Manufacturer="cigizeta"
+      Version="$(var.Version)"
+      UpgradeCode="3F8B6C2E-9A41-4D7E-B5C3-1E6A0F92D7B8"
+      Scope="perUser"
+      Compressed="yes">
+
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer Aio64 is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Icon Id="aio64.ico" SourceFile="$(var.Icon)" />
+    <Property Id="ARPPRODUCTICON" Value="aio64.ico" />
+
+    <!--
+      The dialogs, from WiX's UI extension: Welcome, Ready, progress, Finish with "Launch Aio64",
+      which matters because the background task is created when Aio64 first starts. No license
+      page: the AGPL asks nothing of someone who only runs Aio64, and an "I accept" would
+      misrepresent it. No folder choice: the per-user location is fixed. Removal and repair from
+      Windows Settings get the standard maintenance dialogs.
+    -->
+    <UI Id="Aio64UI">
+      <TextStyle Id="WixUI_Font_Normal" FaceName="Segoe UI" Size="9" />
+      <TextStyle Id="WixUI_Font_Bigger" FaceName="Segoe UI" Size="12" />
+      <TextStyle Id="WixUI_Font_Title" FaceName="Segoe UI" Size="9" Bold="yes" />
+      <Property Id="DefaultUIFont" Value="WixUI_Font_Normal" />
+
+      <DialogRef Id="ErrorDlg" />
+      <DialogRef Id="FatalError" />
+      <DialogRef Id="FilesInUse" />
+      <DialogRef Id="MsiRMFilesInUse" />
+      <DialogRef Id="PrepareDlg" />
+      <DialogRef Id="ProgressDlg" />
+      <DialogRef Id="ResumeDlg" />
+      <DialogRef Id="UserExit" />
+
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg" Condition="NOT Installed" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" Order="1" Condition="NOT Installed" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="MaintenanceTypeDlg" Order="2" Condition="Installed" />
+
+      <Publish Dialog="MaintenanceWelcomeDlg" Control="Next" Event="NewDialog" Value="MaintenanceTypeDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="RepairButton" Event="NewDialog" Value="VerifyReadyDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="RemoveButton" Event="NewDialog" Value="VerifyReadyDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="Back" Event="NewDialog" Value="MaintenanceWelcomeDlg" />
+
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="LaunchAio64" Order="1"
+               Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed" />
+      <Publish Dialog="ExitDialog" Control="Finish" Event="EndDialog" Value="Return" Order="999" />
+    </UI>
+    <UIRef Id="WixUI_Common" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Launch Aio64" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+
+    <!-- Started from the Finish dialog, as the user; the installer does not wait for it. -->
+    <CustomAction
+        Id="LaunchAio64"
+        Directory="INSTALLFOLDER"
+        ExeCommand="&quot;[INSTALLFOLDER]Aio64.exe&quot;"
+        Return="asyncNoWait" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="LocalProgramsFolder" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="Aio64" />
+      </Directory>
+    </StandardDirectory>
+
+    <!-- Everything createDistributable made: Aio64.exe, app\, runtime\. -->
+    <ComponentGroup Id="AppFiles" Directory="INSTALLFOLDER">
+      <Files Include="$(var.SourceDir)\**" />
+    </ComponentGroup>
+
+    <!--
+      One Start menu shortcut, at the top level, carrying Aio64's AppUserModelID. Its key path is
+      the AUMID key itself, which Aio64 also writes at every start; owning it here means
+      uninstalling removes it. The toast icon is the copy Aio64 keeps in its data folder.
+    -->
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="StartMenu">
+        <Shortcut
+            Id="Aio64Shortcut"
+            Name="Aio64"
+            Target="[INSTALLFOLDER]Aio64.exe"
+            WorkingDirectory="INSTALLFOLDER"
+            Icon="aio64.ico">
+          <ShortcutProperty Key="System.AppUserModel.ID" Value="io.github.cigizeta.aio64" />
+        </Shortcut>
+        <RegistryKey Root="HKCU" Key="Software\Classes\AppUserModelId\io.github.cigizeta.aio64">
+          <RegistryValue Name="DisplayName" Type="string" Value="Aio64" KeyPath="yes" />
+          <RegistryValue Name="IconUri" Type="string" Value="[LocalAppDataFolder]io.github.cigizeta.aio64\aio64.ico" />
+        </RegistryKey>
+        <RemoveFolder Id="RemoveLocalProgramsFolder" Directory="INSTALLFOLDER" On="uninstall" />
+      </Component>
+    </StandardDirectory>
+
+    <Feature Id="Main">
+      <ComponentGroupRef Id="AppFiles" />
+      <ComponentRef Id="StartMenu" />
+    </Feature>
+
+    <!--
+      On a real removal, not the old product's removal during an upgrade, Aio64 removes what it
+      registered itself (the background task, the URL scheme, the AUMID key) before its files go.
+      A failure is ignored: a task left behind would only fail to start a missing exe.
+    -->
+    <CustomAction
+        Id="Unregister"
+        Directory="INSTALLFOLDER"
+        ExeCommand="&quot;[INSTALLFOLDER]Aio64.exe&quot; --uninstall"
+        Execute="deferred"
+        Impersonate="yes"
+        Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="Unregister" Before="RemoveFiles" Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+    </InstallExecuteSequence>
+  </Package>
+</Wix>

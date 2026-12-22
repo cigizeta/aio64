@@ -53,8 +53,7 @@ class Correspondence(
     private val now: () -> Long = monotonicMillis(),
     /** The wall clock, in epoch milliseconds: deadlines are given in it. */
     private val wallNow: () -> Long = ::epochMillis,
-    /** Told of the opponent's moves and endings found by a read; none on
-     * the desktop. */
+    /** Told of the opponent's moves and endings found by a read. */
     private val notifier: MoveNotifier? = null,
     /** Whether a game is on the board in front of the user: its moves and
      * ending are not notified, they are seen. */
