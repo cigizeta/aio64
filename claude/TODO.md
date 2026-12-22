@@ -1,12 +1,14 @@
 # TODO
 
-**Resume here (2026-12-21), branch `ettore`.** `dante` is squash-merged
-into `main`. Next steps, in this order (developer, 2026-12-21):
+**Resume here (2026-12-22), branch `flavio`.** `ettore` is squash-merged
+into `main`: landscape for tablets, the Windows pass (Windows is the tablet
+held sideways), the old desktop screen removed, and Windows notifications
+mirroring Alfiere (toasts, a scheduled `--check` every 15 minutes, dev and
+release channels, the WiX MSI built with
+`-Paio64.release :desktopApp:packageWixMsi`).
 
-1. Landscape for tablets, perhaps with landscape kept off on phones; it may
-   need a 32 GB PC and a tablet emulator.
-2. The Windows pass.
-3. Game review (game-review-brainstorm.md).
+Now: dog-fooding, on the phone and with the installed Windows release.
+Then game review (game-review-brainstorm.md).
 
 **In progress (2026-12-22): the navigation redesign on the phone**
 (navigation-redesign.md, plan in navigation-redesign-plan.md, its
@@ -19,8 +21,7 @@ game (game-notes-plan.md); "Fake Stockfish" on the emulator's debug builds
 (fake-engine-plan.md). Step 7, the
 design doc's acceptance criteria, is dog-fooding in daily use, not a
 five-minute check (developer). Once they hold, move both documents to
-`done/`. Desktop untouched, compiling only: its redesign is in the Windows
-pass.
+`done/`. The desktop got the same screens in the Windows pass.
 
 **Done (developer, 2026-12-22): a personal developer signing key.** Made
 with keytool (PKCS12, RSA 4096, alias `aio64`), kept in the gitignored
