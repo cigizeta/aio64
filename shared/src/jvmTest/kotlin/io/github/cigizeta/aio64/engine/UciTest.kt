@@ -74,6 +74,17 @@ class UciTest {
     }
 
     @Test
+    fun whiteExpectedFromWdl() {
+        val line = InfoLine(1, 10, 41, null, listOf("e2e4"), Wdl(87, 905, 8))
+        // W + D/2 = 87 + 452.5 = 539.5 per mille, not Elo's 0.559 for 41 cp.
+        assertEquals(0.5395, Uci.whiteExpected(line, Color.WHITE), 1e-9)
+        // Black to move: the figures are Black's, so White gets L + D/2.
+        assertEquals(0.4605, Uci.whiteExpected(line, Color.BLACK), 1e-9)
+        val mate = InfoLine(1, 10, null, -2, listOf("e2e4"), Wdl(0, 0, 1000))
+        assertEquals(1.0, Uci.whiteExpected(mate, Color.BLACK))
+    }
+
+    @Test
     fun whiteAheadDecidesBadgeColor() {
         val cp = InfoLine(1, 10, 42, null, listOf("e2e4"))
         assertEquals(true, Uci.whiteAhead(cp, Color.WHITE))

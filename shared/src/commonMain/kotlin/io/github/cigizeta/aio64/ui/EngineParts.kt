@@ -59,7 +59,8 @@ internal val COMPACT = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
 
 /**
  * The evaluation bar beside the board: White's expected score from the
- * engine's first line (Elo's formula, see [Uci.whiteExpected]) as the light
+ * engine's first line (W + D/2 from Stockfish's win/draw/loss figures, Elo's
+ * formula without them, see [Uci.whiteExpected]) as the light
  * grey share, from the bottom, or from the top when the board is flipped.
  * No numbers. Without a result for this position it keeps its last value,
  * so it does not jump to the middle on every move; faded while paused

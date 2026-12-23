@@ -62,12 +62,13 @@ fun SyncGamesDialog(state: AnalysisState, onClose: () -> Unit) {
                     games == null -> Text("Games are not available here.")
                     list != null && list.isEmpty() -> Text("No accounts: add them in Settings.")
                     phase == Phase.Confirm -> Text(
-                        "Aio64 downloads the finished games of every account in Settings from Lichess and Chess.com. " +
+                        "Aio64 downloads the finished games of every account in Settings from Chess.com and Lichess. " +
                             "It also does so once a day by itself.",
                     )
                 }
                 if (phase != Phase.Confirm && list != null) {
-                    list.groupBy { it.account.site }.forEach { (site, accounts) ->
+                    // Sites in alphabetical order (developer): Chess.com, then Lichess.
+                    list.groupBy { it.account.site }.toList().sortedBy { it.first.title.lowercase() }.forEach { (site, accounts) ->
                         // Only the games this sync added (developer): totals
                         // would climb past the limit, then drop at the end.
                         val new = accounts.sumOf { extra[it.account] ?: 0 }

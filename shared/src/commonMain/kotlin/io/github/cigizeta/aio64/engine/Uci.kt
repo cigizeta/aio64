@@ -153,10 +153,16 @@ object Uci {
      * so +400 cp scores like a 400-point rating gap (odds of 10 to 1). */
     val ELO_SCALE_CP = 400.0 / ln(10.0)
 
-    /** White's expected score for [line], 0 to 1, by Elo's formula with the
-     * centipawns as the rating difference; a mate is 1 or 0. */
+    /** White's expected score for [line], 0 to 1: W + D/2 from Stockfish's
+     * win/draw/loss figures, as the game review counts it. Without them,
+     * Elo's formula with the centipawns as the rating difference. A mate is
+     * 1 or 0. */
     fun whiteExpected(line: InfoLine, sideToMove: Color): Double {
         if (line.mate != null) return if (whiteAhead(line, sideToMove)) 1.0 else 0.0
+        line.wdl?.let { wdl ->
+            val white = if (sideToMove == Color.WHITE) wdl else wdl.flip()
+            return white.expected / 100.0
+        }
         val sign = if (sideToMove == Color.WHITE) 1 else -1
         val cp = (line.cp ?: 0) * sign
         return 1.0 / (1.0 + exp(-cp / ELO_SCALE_CP))

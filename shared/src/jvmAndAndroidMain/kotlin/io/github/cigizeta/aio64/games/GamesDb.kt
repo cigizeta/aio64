@@ -35,23 +35,41 @@ import java.nio.file.Path
 class GamesDb(val file: Path) : AutoCloseable {
     private val conn: SQLiteConnection
 
+    // Before init, which runs a transaction.
+    private var depth = 0
+
     init {
         Files.createDirectories(file.toAbsolutePath().parent)
         conn = BundledSQLiteDriver().open(file.toAbsolutePath().toString())
         // A second connection writing (the background sync) makes this one
         // wait up to 10 s instead of failing at once.
         conn.execSQL("PRAGMA busy_timeout = 10000")
-        conn.prepare("PRAGMA journal_mode = WAL").use { it.step() }
         // Off by default in SQLite, per connection: the cascades need it.
         conn.execSQL("PRAGMA foreign_keys = ON")
-        // Reviews made before the single level (a `level` column) are dropped
-        // (developer, 2026-12-23): only a few test reviews existed.
-        val leveled = conn.prepare("SELECT 1 FROM pragma_table_info('reviews') WHERE name = 'level'").use { it.step() }
-        if (leveled) conn.execSQL("DROP TABLE reviews")
-        TABLES.forEach { conn.execSQL(it) }
+        prepareOnce()
     }
 
-    private var depth = 0
+    /** The file's setup, once per file per process: on a new file, several
+     * connections running it at once met "database is locked" at a fresh
+     * install's first launch (switching to WAL needs the file alone and may
+     * fail at once instead of waiting). */
+    private fun prepareOnce() {
+        val key = file.toAbsolutePath().normalize().toString()
+        synchronized(prepared) {
+            if (key in prepared) return
+            conn.prepare("PRAGMA journal_mode = WAL").use { it.step() }
+            // One transaction: another process (the `--check` task) waits on
+            // the busy timeout instead of meeting half a schema.
+            transaction {
+                // Reviews made before the single level (a `level` column) are
+                // dropped (developer, 2026-12-23): only a few test reviews existed.
+                val leveled = conn.prepare("SELECT 1 FROM pragma_table_info('reviews') WHERE name = 'level'").use { it.step() }
+                if (leveled) conn.execSQL("DROP TABLE reviews")
+                TABLES.forEach { conn.execSQL(it) }
+            }
+            prepared += key
+        }
+    }
 
     /** Runs [work] in one transaction: all of it is written, or none. A
      * transaction inside another is part of the outer one. */
@@ -547,6 +565,9 @@ class GamesDb(val file: Path) : AutoCloseable {
     companion object {
         /** The file in the data folder. */
         const val FILE_NAME = "games.sqlite"
+
+        /** The files already set up in this process, by absolute path. */
+        private val prepared = mutableSetOf<String>()
 
         /** The meta key set once [account]'s ongoing list has been saved.
          * Lowercase, as usernames are compared without case. */

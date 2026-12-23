@@ -19,6 +19,25 @@ class GamesTest {
     """.trimIndent().replace("\n", "")
 
     @Test
+    fun manyFirstOpensAtOnce() {
+        // A fresh install's first launch: several connections opening a new
+        // file together met "database is locked".
+        val file = Files.createTempDirectory("aio64-first-open-test").resolve(GamesDb.FILE_NAME)
+        val failures = java.util.concurrent.ConcurrentLinkedQueue<Throwable>()
+        val start = java.util.concurrent.CountDownLatch(1)
+        val threads = List(8) {
+            Thread {
+                start.await()
+                runCatching { GamesDb(file).use { it.setMeta("k", "v") } }.onFailure { failures += it }
+            }.apply { start() }
+        }
+        start.countDown()
+        threads.forEach { it.join() }
+        assertTrue(failures.isEmpty(), failures.joinToString { it.toString() })
+        GamesDb(file).use { assertEquals("v", it.meta("k")) }
+    }
+
+    @Test
     fun lichessFinishedGame() {
         val g = assertIs<Parsed.Game>(Lichess.parse(lichessGame)).record
         assertEquals("abcd1234", g.siteId)
