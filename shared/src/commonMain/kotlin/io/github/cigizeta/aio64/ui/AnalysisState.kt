@@ -528,6 +528,29 @@ class AnalysisState(val trees: Trees = Trees()) {
     /** The game being cancelled, so its interrupted review is not kept. */
     @kotlin.concurrent.Volatile private var cancelledGame: Pair<Site, String>? = null
 
+    /** Told of each review saved by the queue: the platform notifies it,
+     * unless [reviewSeen] (developer, 2026-12-23). */
+    var onReviewDone: ((GameRecord) -> Unit)? = null
+
+    /** Whether the game's review is in front of the user right now: its
+     * board shown, on the Review tab. The platform adds whether its window
+     * or app is in sight. */
+    fun reviewSeen(site: Site, siteId: String): Boolean =
+        boardShown && analysisTab == PortraitTab.Review && reviewKey() == (site to siteId)
+
+    /** Opens a stored game on its Review tab: a "Review ready" toast's
+     * click. */
+    suspend fun openReview(site: Site, siteId: String) {
+        val record = games?.game(site, siteId)
+        if (record == null) {
+            notice = "This game is no longer stored."
+            return
+        }
+        openPlayed(record)
+        analysisTab = PortraitTab.Review
+        loadReview()
+    }
+
     /** The current board's review, or null. */
     fun boardReview(): BoardReview? = boardReviews[tree]
 
@@ -667,6 +690,7 @@ class AnalysisState(val trees: Trees = Trees()) {
                 games.saveReview(game.first, game.second, StoredReview(now, classes))
                 games.dequeue(game.first, game.second)
                 reviewsRevision++
+                onReviewDone?.invoke(record)
                 // Shown at once on its board, if open.
                 for (open in trees.list) {
                     val ref = open.ref ?: continue

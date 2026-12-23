@@ -24,8 +24,11 @@ dependencies {
 // The installer's .ico, rendered from assets/aio64-icon.svg at build time, never committed.
 val iconSvg = rootProject.layout.projectDirectory.file("assets/aio64-icon.svg")
 val iconsDir = layout.buildDirectory.dir("generated/icons")
+// The MSI dialogs' banner and background, from the same SVG; apart from iconsDir, which is on the
+// app's classpath, where they have no use.
+val msiArtDir = layout.buildDirectory.dir("generated/msi")
 val generateIcons = tasks.register<JavaExec>("generateIcons") {
-    description = "Renders aio64.ico from the icon SVG."
+    description = "Renders aio64.ico and the MSI dialogs' artwork from the icon SVG."
     classpath = iconGen
     mainClass = "io.github.cigizeta.aio64.icongen.MainKt"
     javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
@@ -33,9 +36,10 @@ val generateIcons = tasks.register<JavaExec>("generateIcons") {
     jvmArgs("--enable-native-access=ALL-UNNAMED")
     inputs.file(iconSvg)
     outputs.dir(iconsDir)
+    outputs.dir(msiArtDir)
     // Plain strings: a lambda reading the script's variables would capture the script object,
     // which the configuration cache cannot store.
-    args(iconSvg.asFile.absolutePath, iconsDir.get().asFile.absolutePath)
+    args(iconSvg.asFile.absolutePath, iconsDir.get().asFile.absolutePath, msiArtDir.get().asFile.absolutePath)
 }
 
 // The icon lives once, in the repository's assets/ folder; the window loads
@@ -130,9 +134,10 @@ val wxsFile = layout.projectDirectory.file("msi/aio64.wxs")
 tasks.register<Exec>("packageWixMsi") {
     description = "Builds the release MSI with WiX; run with -Paio64.release."
     group = "distribution"
-    dependsOn("createDistributable")
+    dependsOn("createDistributable", generateIcons)
     inputs.file(wxsFile)
     inputs.dir(releaseAppDir)
+    inputs.dir(msiArtDir)
     outputs.file(msiFile)
     val isRelease = release
     doFirst {
@@ -146,6 +151,8 @@ tasks.register<Exec>("packageWixMsi") {
         "-d", "Version=$msiVersion",
         "-d", "SourceDir=${releaseAppDir.get().asFile.absolutePath}",
         "-d", "Icon=${iconsDir.get().file("aio64.ico").asFile.absolutePath}",
+        "-d", "Banner=${msiArtDir.get().file("banner.bmp").asFile.absolutePath}",
+        "-d", "Dialog=${msiArtDir.get().file("dialog.bmp").asFile.absolutePath}",
         "-o", msiFile.get().asFile.absolutePath,
         wxsFile.asFile.absolutePath,
     )

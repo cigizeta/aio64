@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Aio64's release MSI, as Alfiere's, built by `./gradlew -Paio64.release :desktopApp:packageWixMsi`
-  with WiX v7. The build passes Version, SourceDir (the release folder from createDistributable)
-  and Icon (the build's aio64.ico).
+  with WiX v7. The build passes Version, SourceDir (the release folder from createDistributable),
+  Icon (the build's aio64.ico), and Banner and Dialog (the dialogs' artwork, from the same SVG).
 
   Per user, into %LOCALAPPDATA%\Programs\Aio64, with no admin rights: Aio64's task and registry
   entries are the user's too. The data folder, %LOCALAPPDATA%\io.github.cigizeta.aio64, is never
@@ -23,6 +23,10 @@
 
     <Icon Id="aio64.ico" SourceFile="$(var.Icon)" />
     <Property Id="ARPPRODUCTICON" Value="aio64.ico" />
+
+    <!-- The dialogs' artwork, rendered from the icon by the build: Aio64's, not WiX's stock. -->
+    <WixVariable Id="WixUIBannerBmp" Value="$(var.Banner)" />
+    <WixVariable Id="WixUIDialogBmp" Value="$(var.Dialog)" />
 
     <!--
       The dialogs, from WiX's UI extension: Welcome, Ready, progress, Finish with "Launch Aio64",

@@ -46,6 +46,12 @@ with its plan (to move to `done/` once the developer confirms it):
   list and the badge already tell)? Asked, not answered.
 - The notification icon's thickness: the developer judges on the phone.
 - The desktop's "New seek" in Ongoing: keep or remove (developer's call).
+- Windows: quit on session end (found 2026-12-23, upgrading the MSI with
+  Aio64 in the tray). The installer's "Files in Use" dialog, and signing
+  out, ask the app's windows to close, and the X now only hides to the
+  tray. Handle the session-ending message as a real Quit (Stockfish
+  stopped, session saved), so "Close the applications" works. Proposed,
+  not yet approved (tray-plan.md).
 
 **Earlier (2026-12-22), branch `flavio`.** `ettore` is squash-merged
 into `main`: landscape for tablets, the Windows pass (Windows is the tablet
@@ -548,6 +554,27 @@ resume, read this file, then mentes-v1-design.md.
   free, with no income of any kind, and no money is spent on it: no
   certificate, no paid signing service (developer, 2026-11-12), so the
   MSI is unsigned.
+
+- **If Aio64 ever went to the Microsoft Store** (remarks of 2026-12-23,
+  for a possible future; the Store is not a goal today, see Distribution
+  above). It would ship as an MSIX package, not an MSI:
+  - no installer dialogs at all (the MSI's banner and Welcome artwork
+    exist only for the MSI);
+  - updates downloaded in the background and applied when the app exits,
+    with no "Files in Use" dialog; an app always in the tray rarely
+    exits, so it must close cleanly on Windows' session-end and restart
+    messages, and register to be restarted;
+  - start at sign-in declared in the manifest as a startup task, the user
+    keeping the switch in Settings, Apps, Startup; packaged apps likely
+    cannot write the Run key at all (details unverified);
+  - the link scheme and the notification identity from the manifest too
+    (the package identity is the AUMID): `registerScheme`,
+    `registerIdentity` and `registerStartup` would go;
+  - a clean uninstall by design: no `--uninstall`;
+  - no Windows scheduled task: a manifest background task instead, less
+    needed with Aio64 always in the tray;
+  - the tray icon works as today (a full-trust desktop app).
+  If it becomes real: a plan for an MSIX build beside the MSI.
 
 - Scope (developer, 2026-11-24): Aio64 is **not a PGN editor and not a
   database**. Considered and deliberately not planned, for that reason:

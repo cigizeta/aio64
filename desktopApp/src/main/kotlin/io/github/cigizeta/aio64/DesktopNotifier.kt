@@ -32,6 +32,7 @@ class DesktopNotifier(private val launch: (gameId: String, ended: Boolean) -> St
         post(record.siteId, title, text, ended = true)
     }
 
+    /** Removes the toast tagged [gameId] (or any other tag given to [show]). */
     override fun cancel(gameId: String) {
         worker.execute { runCatching { removeToast(gameId) }.onFailure { it.printStackTrace() } }
     }
@@ -43,11 +44,13 @@ class DesktopNotifier(private val launch: (gameId: String, ended: Boolean) -> St
         worker.awaitTermination(30, java.util.concurrent.TimeUnit.SECONDS)
     }
 
-    private fun post(gameId: String, title: String, text: String, ended: Boolean) {
-        worker.execute {
-            runCatching { showToast(gameId, title, text, launch(gameId, ended)) }.onFailure { it.printStackTrace() }
-        }
+    /** Any other toast, tagged [tag] (so [cancel] with it removes it), opening [link]: a finished
+     * review's. */
+    fun show(tag: String, title: String, text: String, link: String) {
+        worker.execute { runCatching { showToast(tag, title, text, link) }.onFailure { it.printStackTrace() } }
     }
+
+    private fun post(gameId: String, title: String, text: String, ended: Boolean) = show(gameId, title, text, launch(gameId, ended))
 }
 
 /**
