@@ -264,7 +264,10 @@ fun PortraitScreen(
                 // A move made on the playing board: the tab's area empties to
                 // Take back and Send alone, one of them must be pressed
                 // (developer).
-                val pending = state.pendingMove.takeIf { live }
+                // Sent, they stay until Lichess answers, Send reading
+                // "Sending…", and through a failure's dialog until Close
+                // (developer, 2026-12-23).
+                val pending = (state.pendingMove ?: state.sendingMove()).takeIf { live }
                 // The opponent's draw offer, the same way: Decline and Accept
                 // alone, one of them must be pressed.
                 val offer = live && pending == null && !state.liveIsOver() && state.opponentOffersDraw()
@@ -1007,8 +1010,6 @@ private fun PlayStatus(state: AnalysisState, modifier: Modifier) {
     val small = MaterialTheme.typography.bodySmall
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val canPlay = state.canPlay()
-    val sendingAction = state.sendingAction?.takeIf { it.gameId == live.gameId }
-    val sendingMove = state.sending?.takeIf { it.isMainLine && state.tree.end === it }
     // The time left counts down: redrawn every 15 seconds; the text may lag
     // by that much (the developer does not mind).
     var tick by remember { mutableStateOf(0) }
@@ -1024,8 +1025,6 @@ private fun PlayStatus(state: AnalysisState, modifier: Modifier) {
                 // Seen for a moment, until the game over dialog shows (its
                 // OK turns the board to analysis, developer 2026-12-23).
                 state.liveIsOver() -> Text(resultLine(state), Modifier.weight(1f), style = small)
-                sendingMove != null -> Text("Sending ${moveLabel(sendingMove)}…", style = small, color = muted)
-                sendingAction != null -> Text(sendingAction.action.sending, style = small, color = muted)
                 else -> {
                     val yours = state.tree.end.position.sideToMove == live.myColor
                     val turn = if (yours) "Your turn" else "Waiting for your opponent"
@@ -1073,9 +1072,11 @@ private fun PendingMove(state: AnalysisState, san: String, modifier: Modifier) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        OutlinedButton(onClick = state::cancelMove, modifier = Modifier.weight(1f).height(48.dp)) { Text("Take back") }
-        Button(onClick = state::confirmMove, enabled = state.canPlay(), modifier = Modifier.weight(1f).height(48.dp)) {
-            Text("Send $san")
+        // Sent: both off, Send reading "Sending…" until Lichess answers.
+        val sending = state.sendingMove() != null
+        OutlinedButton(onClick = state::cancelMove, enabled = !sending, modifier = Modifier.weight(1f).height(48.dp)) { Text("Take back") }
+        Button(onClick = state::confirmMove, enabled = !sending && state.canPlay(), modifier = Modifier.weight(1f).height(48.dp)) {
+            Text(if (sending) "Sending…" else "Send $san")
         }
     }
 }
@@ -1085,6 +1086,8 @@ private fun PendingMove(state: AnalysisState, san: String, modifier: Modifier) {
 @Composable
 private fun DrawOffer(state: AnalysisState, modifier: Modifier) {
     val canPlay = state.canPlay()
+    // The pressed one reads "Accepting…" or "Declining…" until Lichess answers.
+    val waiting = state.waiting()?.action
     Column(
         modifier.padding(horizontal = 24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
@@ -1093,10 +1096,10 @@ private fun DrawOffer(state: AnalysisState, modifier: Modifier) {
         Text("Your opponent offers a draw.", style = MaterialTheme.typography.titleMedium)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             OutlinedButton(onClick = { state.answerDraw(false) }, enabled = canPlay, modifier = Modifier.weight(1f).height(48.dp)) {
-                Text("Decline")
+                Text(if (waiting == AnalysisState.PlayAction.DECLINE_DRAW) "Declining…" else "Decline")
             }
             Button(onClick = { state.answerDraw(true) }, enabled = canPlay, modifier = Modifier.weight(1f).height(48.dp)) {
-                Text("Accept")
+                Text(if (waiting == AnalysisState.PlayAction.ACCEPT_DRAW) "Accepting…" else "Accept")
             }
         }
     }
@@ -1155,22 +1158,27 @@ private fun PlayMenu(state: AnalysisState, enabled: Boolean) {
 private fun PlayCard(state: AnalysisState) {
     state.revision
     val live = state.tree.live ?: return
-    val asking = state.asking?.takeIf { it.gameId == live.gameId }
+    // Confirmed: the question stays, its button reading "Resigning…" or
+    // "Offering a draw…", until Lichess answers; then the card closes.
+    val sent = state.waiting()?.action?.takeIf {
+        it == AnalysisState.PlayAction.OFFER_DRAW || it == AnalysisState.PlayAction.RESIGN
+    }
+    val asking = state.asking?.takeIf { it.gameId == live.gameId }?.action ?: sent
     PortraitDialog(onDismiss = state::closePlayCard) {
         val canPlay = state.canPlay()
         if (asking != null) {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text(asking.action.asking, style = MaterialTheme.typography.titleMedium)
+                Text(asking.asking, style = MaterialTheme.typography.titleMedium)
                 Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = state::closePlayCard) { Text("Cancel") }
-                    Button(
-                        onClick = {
-                            state.confirmAction()
-                            state.closePlayCard()
-                        },
-                        enabled = canPlay,
-                    ) {
-                        Text(if (asking.action == AnalysisState.PlayAction.RESIGN) "Resign" else "Offer draw")
+                    TextButton(onClick = state::closePlayCard, enabled = sent == null) { Text("Cancel") }
+                    Button(onClick = state::confirmAction, enabled = sent == null && canPlay) {
+                        Text(
+                            when {
+                                sent != null -> sent.sending
+                                asking == AnalysisState.PlayAction.RESIGN -> "Resign"
+                                else -> "Offer draw"
+                            },
+                        )
                     }
                 }
             }

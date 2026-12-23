@@ -98,19 +98,23 @@ internal fun EngineLines(state: AnalysisState, modifier: Modifier, full: Boolean
         // A live game: no engine, whatever is known about the position. A
         // move made on the board waits here for confirmation.
         if (state.isLive) {
-            val pending = state.pendingMove
-            val sending = state.sending?.takeIf { it.isMainLine && state.tree.end === it }
-            if (sending != null && state.inPlayMode) {
-                // As tall as the button rows, so the line below does not jump.
-                Row(Modifier.height(32.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Sending ${moveLabel(sending)}…", style = small, color = muted)
-                }
-            } else if (pending != null) {
+            // Sent, the move stays here, Confirm reading "Sending…", until
+            // Lichess answers or a failure's dialog is closed.
+            val sending = state.sendingMove()
+            val pending = state.pendingMove ?: sending
+            if (pending != null) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Your move: ${moveLabel(pending)}", Modifier.weight(1f), style = small)
-                    OutlinedButton(onClick = state::cancelMove, modifier = LIVE_BUTTON, contentPadding = COMPACT) { Text("Cancel") }
-                    Button(onClick = state::confirmMove, enabled = state.canPlay(), modifier = LIVE_BUTTON, contentPadding = COMPACT) {
-                        Text("Confirm")
+                    OutlinedButton(onClick = state::cancelMove, enabled = sending == null, modifier = LIVE_BUTTON, contentPadding = COMPACT) {
+                        Text("Cancel")
+                    }
+                    Button(
+                        onClick = state::confirmMove,
+                        enabled = sending == null && state.canPlay(),
+                        modifier = LIVE_BUTTON,
+                        contentPadding = COMPACT,
+                    ) {
+                        Text(if (sending != null) "Sending…" else "Confirm")
                     }
                 }
             } else {
@@ -243,8 +247,8 @@ internal fun ConnectionLine(state: AnalysisState, small: TextStyle, muted: andro
  * draw offer replaces everything else: the offer, Decline and Accept
  * (making your move also declines it). Otherwise Offer draw ("Draw
  * offered" while Lichess shows it) and Resign, both confirmed on this
- * line as a move is; then "Offering a draw…" or "Resigning…" until
- * Lichess answers.
+ * line as a move is; Confirm then reads "Resigning…" (and so on) until
+ * Lichess answers, a failure shown in a dialog.
  */
 @Composable
 private fun LivePlay(state: AnalysisState, small: TextStyle, muted: androidx.compose.ui.graphics.Color) {
@@ -252,21 +256,25 @@ private fun LivePlay(state: AnalysisState, small: TextStyle, muted: androidx.com
     val liveState = state.liveState()
     // Nothing is sent unless the stream is live and the board in step with it.
     val canPlay = state.canPlay()
-    val asking = state.asking?.takeIf { it.gameId == live.gameId }
-    val sending = state.sendingAction?.takeIf { it.gameId == live.gameId }
+    // Confirmed: the question stays, Confirm reading "Resigning…" or
+    // "Offering a draw…", until Lichess answers.
+    val waiting = state.waiting()?.action
+    val sent = waiting?.takeIf { it == AnalysisState.PlayAction.OFFER_DRAW || it == AnalysisState.PlayAction.RESIGN }
+    val asking = state.asking?.takeIf { it.gameId == live.gameId }?.action ?: sent
     // As tall as a row of buttons, so the connection line below never jumps.
     Row(Modifier.height(32.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         when {
             // Over: no status line; in a moment the game becomes a finished
             // one and the Stockfish lines take this place.
             liveState?.isOver == true -> Unit
-            sending != null -> Text(sending.action.sending, style = small, color = muted)
             // Offer draw and Resign wait for Confirm, as a move does.
             asking != null -> {
-                Text(asking.action.asking, Modifier.weight(1f), style = small)
-                OutlinedButton(onClick = state::cancelAction, modifier = LIVE_BUTTON, contentPadding = COMPACT) { Text("Cancel") }
-                Button(onClick = state::confirmAction, enabled = canPlay, modifier = LIVE_BUTTON, contentPadding = COMPACT) {
-                    Text("Confirm")
+                Text(asking.asking, Modifier.weight(1f), style = small)
+                OutlinedButton(onClick = state::cancelAction, enabled = sent == null, modifier = LIVE_BUTTON, contentPadding = COMPACT) {
+                    Text("Cancel")
+                }
+                Button(onClick = state::confirmAction, enabled = sent == null && canPlay, modifier = LIVE_BUTTON, contentPadding = COMPACT) {
+                    Text(sent?.sending ?: "Confirm")
                 }
             }
             // Accept and Decline need no Confirm.
@@ -277,13 +285,13 @@ private fun LivePlay(state: AnalysisState, small: TextStyle, muted: androidx.com
                     enabled = canPlay,
                     modifier = LIVE_BUTTON,
                     contentPadding = COMPACT,
-                ) { Text("Decline") }
+                ) { Text(if (waiting == AnalysisState.PlayAction.DECLINE_DRAW) "Declining…" else "Decline") }
                 Button(
                     onClick = { state.answerDraw(true) },
                     enabled = canPlay,
                     modifier = LIVE_BUTTON,
                     contentPadding = COMPACT,
-                ) { Text("Accept") }
+                ) { Text(if (waiting == AnalysisState.PlayAction.ACCEPT_DRAW) "Accepting…" else "Accept") }
             }
             else -> {
                 Text("Ongoing Lichess correspondence game", Modifier.weight(1f), style = small, color = muted)

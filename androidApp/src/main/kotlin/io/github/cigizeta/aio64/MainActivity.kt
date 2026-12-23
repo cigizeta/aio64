@@ -43,7 +43,6 @@ import io.github.cigizeta.aio64.lichess.Correspondence
 import io.github.cigizeta.aio64.lichess.HttpLichessApi
 import io.github.cigizeta.aio64.lichess.HttpTokenApi
 import io.github.cigizeta.aio64.lichess.LichessException
-import io.github.cigizeta.aio64.lichess.Sent
 import io.github.cigizeta.aio64.lichess.lichessAccount
 import io.github.cigizeta.aio64.lichess.LichessOAuth
 import io.github.cigizeta.aio64.lichess.LichessToken
@@ -343,24 +342,20 @@ private object AppState {
         state.lichessOwner = { settings.lichessTokenOwner }
         service.onGameUpdate = state::applyLive
         service.onSync = state::syncChanged
+        // Each send's serial goes back with its reply, so that a late reply
+        // to a send that timed out cannot end a later one's dialog.
         state.onLiveMove = { live, move ->
-            scope.launch {
-                when (val sent = service.move(live.gameId, move.uci)) {
-                    Sent.Done -> state.moveSent(live.gameId)
-                    // No message: the connection line shows what is true now.
-                    Sent.Offline -> state.moveNotSent(live.gameId)
-                    is Sent.Refused -> state.moveRefused(live.gameId, move, sent.message)
-                }
-            }
+            val serial = state.sendSerial
+            scope.launch { state.sendResult(serial, service.move(live.gameId, move.uci)) }
         }
-        // Draws and resigning go the same way as a move.
-        fun actionResult(gameId: String, sent: Sent) = when (sent) {
-            Sent.Done -> state.actionSent(gameId)
-            Sent.Offline -> state.actionNotSent(gameId)
-            is Sent.Refused -> state.actionRefused(gameId, sent.message)
+        state.onResign = { gameId ->
+            val serial = state.sendSerial
+            scope.launch { state.sendResult(serial, service.resign(gameId)) }
         }
-        state.onResign = { gameId -> scope.launch { actionResult(gameId, service.resign(gameId)) } }
-        state.onDraw = { gameId, accept -> scope.launch { actionResult(gameId, service.draw(gameId, accept)) } }
+        state.onDraw = { gameId, accept ->
+            val serial = state.sendSerial
+            scope.launch { state.sendResult(serial, service.draw(gameId, accept)) }
+        }
         // One game stream at most: the live game on the board, followed from
         // when it is shown until another board is.
         scope.launch {

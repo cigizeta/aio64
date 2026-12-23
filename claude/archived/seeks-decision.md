@@ -2,6 +2,17 @@
 
 Decision: Aio64 does not offer Lichess seeks. Challenges were already out of scope.
 
+## Correction (2026-12-23, later the same day)
+
+This note was written without looking at the code. The desktop Ongoing tab already has a
+"New seek" button (`GameRequestDialog`, `Correspondence.postSeek`) and lists your open seeks,
+read from the undocumented `/lobby/seeks` (what the official mobile app reads, filtered to
+yours; `LichessPlay.seeks`). The phone has neither (developer, 2026-12-22). So "none lists
+the lobby" below is wrong for the undocumented API, and "only local seeks" was never needed.
+What stays true: no cancel for correspondence seeks, and no link from a seek to its game.
+Whether to keep, extend or remove the desktop seek is the developer's to decide; nothing was
+removed.
+
 ## What was wanted
 
 A "Seek" item in More: correspondence only, days per turn 1, 2, 3, 5, 7, 10 or 14

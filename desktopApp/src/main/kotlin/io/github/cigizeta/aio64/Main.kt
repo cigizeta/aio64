@@ -40,7 +40,6 @@ import io.github.cigizeta.aio64.lichess.HttpTokenApi
 import io.github.cigizeta.aio64.lichess.LichessException
 import io.github.cigizeta.aio64.lichess.LichessOAuth
 import io.github.cigizeta.aio64.lichess.LichessToken
-import io.github.cigizeta.aio64.lichess.Sent
 import io.github.cigizeta.aio64.lichess.lichessAccount
 import io.github.cigizeta.aio64.notes.NoteStore
 import io.github.cigizeta.aio64.settings.CredentialStore
@@ -242,27 +241,19 @@ fun main(args: Array<String>) {
     state.lichessOwner = { currentSettings.lichessTokenOwner }
     correspondence.onGameUpdate = state::applyLive
     correspondence.onSync = state::syncChanged
+    // Each send's serial goes back with its reply, so that a late reply to
+    // a send that timed out cannot end a later one's dialog.
     state.onLiveMove = { live, move ->
-        appScope.launch {
-            when (val sent = correspondence.move(live.gameId, move.uci)) {
-                Sent.Done -> state.moveSent(live.gameId)
-                // No message: the connection line shows what is true now.
-                Sent.Offline -> state.moveNotSent(live.gameId)
-                is Sent.Refused -> state.moveRefused(live.gameId, move, sent.message)
-            }
-        }
-    }
-    // Draws and resigning go the same way as a move.
-    fun actionResult(gameId: String, sent: Sent) = when (sent) {
-        Sent.Done -> state.actionSent(gameId)
-        Sent.Offline -> state.actionNotSent(gameId)
-        is Sent.Refused -> state.actionRefused(gameId, sent.message)
+        val serial = state.sendSerial
+        appScope.launch { state.sendResult(serial, correspondence.move(live.gameId, move.uci)) }
     }
     state.onResign = { gameId ->
-        appScope.launch { actionResult(gameId, correspondence.resign(gameId)) }
+        val serial = state.sendSerial
+        appScope.launch { state.sendResult(serial, correspondence.resign(gameId)) }
     }
     state.onDraw = { gameId, accept ->
-        appScope.launch { actionResult(gameId, correspondence.draw(gameId, accept)) }
+        val serial = state.sendSerial
+        appScope.launch { state.sendResult(serial, correspondence.draw(gameId, accept)) }
     }
 
     val oauth = LichessOAuth()

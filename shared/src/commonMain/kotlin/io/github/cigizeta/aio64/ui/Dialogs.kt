@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import io.github.cigizeta.aio64.chess.Color
 import io.github.cigizeta.aio64.games.GameRecord
 import io.github.cigizeta.aio64.lichess.endedText
+import kotlinx.coroutines.delay
 
 /** The dialogs shown over either screen: promotion, game over, a notice. */
 @Composable
@@ -32,6 +33,16 @@ internal fun ScreenDialogs(state: AnalysisState) {
     val over = state.liveIsOver()
     LaunchedEffect(over, state.tree.live?.gameId) { if (over) state.loadEnded() }
     state.endedOnBoard()?.let { record -> GameOverDialog(state, record) }
+    // A send's timeout runs here, the buttons reading "Sending…" meanwhile;
+    // only a failure shows a dialog.
+    val outgoing = state.outgoing
+    LaunchedEffect(outgoing?.serial) {
+        if (outgoing != null && outgoing.failure == null) {
+            delay(AnalysisState.SEND_TIMEOUT_MS)
+            state.sendTimedOut(outgoing.serial)
+        }
+    }
+    outgoing?.failure?.let { SendFailedDialog(state, it) }
     state.notice?.let { message ->
         AlertDialog(
             onDismissRequest = { state.notice = null },
@@ -58,6 +69,20 @@ private fun GameOverDialog(state: AnalysisState, record: GameRecord) {
         confirmButton = { TextButton(onClick = state::closeEnded) { Text("OK") } },
         title = { Text("Game over") },
         text = { Text("$opponent: $outcome") },
+    )
+}
+
+/**
+ * A move or an action that did not get through: timed out, offline or
+ * refused. Close takes a move back ([AnalysisState.closeSending]).
+ * Developer, 2026-12-23.
+ */
+@Composable
+private fun SendFailedDialog(state: AnalysisState, failure: String) {
+    AlertDialog(
+        onDismissRequest = state::closeSending,
+        confirmButton = { TextButton(onClick = state::closeSending) { Text("Close") } },
+        text = { Text(failure) },
     )
 }
 

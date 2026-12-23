@@ -27,6 +27,7 @@ import io.github.cigizeta.aio64.lichess.GameState
 import io.github.cigizeta.aio64.lichess.GameUpdate
 import io.github.cigizeta.aio64.lichess.OngoingGame
 import io.github.cigizeta.aio64.lichess.LiveSync
+import io.github.cigizeta.aio64.lichess.Sent
 import io.github.cigizeta.aio64.engine.Analyzer
 import io.github.cigizeta.aio64.engine.EngineResult
 import io.github.cigizeta.aio64.engine.InfoLine
@@ -508,8 +509,9 @@ class AnalysisState(val trees: Trees = Trees()) {
         if (state.isOver) return false
         // A confirmed move not yet echoed by the stream: real ply ahead of
         // it; nothing more may be sent until it is.
-        // One action at a time: nothing while another is on its way.
-        if (sendingAction != null) return false
+        // One action at a time: nothing while another is on its way, or
+        // while its failure is still shown.
+        if (outgoing != null) return false
         return realPly[live.gameId] == state.moves.size
     }
 
@@ -540,9 +542,130 @@ class AnalysisState(val trees: Trees = Trees()) {
     var asking by mutableStateOf<GameAction?>(null)
         private set
 
-    /** The action on its way to Lichess; null when none is. */
-    var sendingAction by mutableStateOf<GameAction?>(null)
+    // --- Sending: every move and action on its way to Lichess ---
+
+    /**
+     * A move ([node]) or an action ([action]) sent in game [gameId]. Until
+     * acknowledged, its buttons stay where they were, the pressed one
+     * reading [label] (a dialog while waiting only blinked, Lichess answers
+     * so fast; developer, 2026-12-23). [failure] is set when it timed out,
+     * found no connection or was refused: a dialog then says so and waits
+     * for Close. [serial] tells a late reply to an old send from the
+     * current one.
+     */
+    data class Outgoing(
+        val gameId: String,
+        val serial: Int,
+        val label: String,
+        val node: Node? = null,
+        val action: PlayAction? = null,
+        val failure: String? = null,
+    )
+
+    /** The move or action on its way, or failed and not yet closed; null when none. */
+    var outgoing by mutableStateOf<Outgoing?>(null)
         private set
+
+    /** The latest send's serial: the app reads it when its callback is
+     * called, to hand it back with the reply. */
+    var sendSerial = 0
+        private set
+
+    private fun startSending(gameId: String, label: String, node: Node? = null, action: PlayAction? = null) {
+        outgoing = Outgoing(gameId, ++sendSerial, label, node, action)
+    }
+
+    /** The board's live game's move or action on its way and not failed:
+     * its button reads "Sending…" (or "Resigning…"…) meanwhile. */
+    fun waiting(): Outgoing? {
+        revision
+        val id = tree.live?.gameId ?: return null
+        return outgoing?.takeIf { it.failure == null && it.gameId == id }
+    }
+
+    /** The board's live game's move sent and not yet acknowledged, failed
+     * or not (until Close): Take back and Send stay for it. */
+    fun sendingMove(): Node? {
+        revision
+        val id = tree.live?.gameId ?: return null
+        return outgoing?.takeIf { it.gameId == id }?.node
+    }
+
+    /** Offer draw and Resign keep ☰'s card open while on their way; it
+     * closes when they are done or failed (the failure in a dialog). */
+    private fun closeCardFor(o: Outgoing) {
+        if (o.action == PlayAction.OFFER_DRAW || o.action == PlayAction.RESIGN) playCardOpen = false
+    }
+
+    private fun failSending(serial: Int, failure: String) {
+        val o = outgoing?.takeIf { it.serial == serial && it.failure == null } ?: return
+        outgoing = o.copy(failure = failure)
+        closeCardFor(o)
+        changed()
+    }
+
+    /** Lichess took send [serial]: the buttons give the space back. A
+     * reply to an older send (timed out already) changes nothing. */
+    fun sendDone(serial: Int) {
+        val o = outgoing?.takeIf { it.serial == serial && it.failure == null }
+        if (o != null) {
+            outgoing = null
+            closeCardFor(o)
+        }
+        changed()
+    }
+
+    /** Send [serial] found no connection. */
+    fun sendOffline(serial: Int) = failSending(serial, "No connection to Lichess.")
+
+    /** Lichess refused send [serial], saying [message]. */
+    fun sendRefused(serial: Int, message: String) = failSending(serial, "Lichess refused: $message")
+
+    /** The app's reply to send [serial], whichever it was. */
+    fun sendResult(serial: Int, sent: Sent) = when (sent) {
+        Sent.Done -> sendDone(serial)
+        Sent.Offline -> sendOffline(serial)
+        is Sent.Refused -> sendRefused(serial, sent.message)
+    }
+
+    /** Send [serial] got no answer within [SEND_TIMEOUT_MS]. */
+    fun sendTimedOut(serial: Int) = failSending(serial, "Lichess did not answer.")
+
+    /** Close on a failed send: a move leaves the board (if the stream has
+     * not brought it meanwhile); an action is not asked again. */
+    fun closeSending() {
+        val o = outgoing ?: return
+        outgoing = null
+        val node = o.node
+        val index = trees.liveIndex(o.gameId)
+        if (node != null && index >= 0 && node.parent?.children?.contains(node) == true) {
+            val streamed = liveStates[o.gameId]?.moves?.size ?: 0
+            if (node.ply > streamed) {
+                trees.list[index].delete(node)
+                realPly[o.gameId] = node.ply - 1
+            }
+        }
+        changed()
+    }
+
+    /** Game [gameId]'s new [state] against what is on its way: the stream
+     * showing it done ends the dialog, failed or not (a late arrival is
+     * simply taken, developer). */
+    private fun checkOutgoing(gameId: String, state: GameState) {
+        val o = outgoing?.takeIf { it.gameId == gameId } ?: return
+        val live = trees.list.getOrNull(trees.liveIndex(gameId))?.live ?: return
+        val mine = live.myColor == Color.WHITE
+        val done = state.isOver || when (o.action) {
+            null -> o.node != null && state.moves.size >= o.node.ply
+            PlayAction.OFFER_DRAW -> if (mine) state.whiteOffersDraw else state.blackOffersDraw
+            PlayAction.DECLINE_DRAW -> !(if (mine) state.blackOffersDraw else state.whiteOffersDraw)
+            PlayAction.RESIGN, PlayAction.ACCEPT_DRAW -> false
+        }
+        if (done) {
+            outgoing = null
+            closeCardFor(o)
+        }
+    }
 
     /** Offer draw or Resign pressed: waits for Confirm. */
     fun ask(action: PlayAction) {
@@ -576,37 +699,12 @@ class AnalysisState(val trees: Trees = Trees()) {
     }
 
     private fun send(a: GameAction) {
-        sendingAction = a
+        startSending(a.gameId, a.action.sending, action = a.action)
         when (a.action) {
             PlayAction.RESIGN -> onResign?.invoke(a.gameId)
             PlayAction.OFFER_DRAW, PlayAction.ACCEPT_DRAW -> onDraw?.invoke(a.gameId, true)
             PlayAction.DECLINE_DRAW -> onDraw?.invoke(a.gameId, false)
         }
-        changed()
-    }
-
-    /** Lichess took the action sent in game [gameId]. */
-    fun actionSent(gameId: String) {
-        if (sendingAction?.gameId == gameId) sendingAction = null
-        changed()
-    }
-
-    /** The action sent in game [gameId] got no answer (no connection): an
-     * offer or a resignation waits for Confirm again; Accept and Decline
-     * are simply pressed again. No message: the connection line says it. */
-    fun actionNotSent(gameId: String) {
-        val a = sendingAction?.takeIf { it.gameId == gameId } ?: return
-        sendingAction = null
-        if (a.action == PlayAction.OFFER_DRAW || a.action == PlayAction.RESIGN) {
-            if (tree.live?.gameId == gameId) asking = a
-        }
-        changed()
-    }
-
-    /** Lichess refused the action sent in game [gameId]. */
-    fun actionRefused(gameId: String, message: String) {
-        if (sendingAction?.gameId == gameId) sendingAction = null
-        notice = "Not done: $message"
         changed()
     }
 
@@ -726,7 +824,7 @@ class AnalysisState(val trees: Trees = Trees()) {
             val played = state.moves.getOrNull(pending.ply - 1) == pending.move?.uci
             if (!played) notice = "Your move ${pending.san} was taken back: the game changed on Lichess."
         }
-        if (sending?.let { it.ply <= state.moves.size } == true) sending = null
+        checkOutgoing(gameId, state)
         checkAsking(gameId, state)
         val start = if (update is GameUpdate.Full) Position.fromFen(initialFen ?: START_FEN)?.fen else tree.root.position.fen
         applyMoves(index, gameId, start, state.moves)
@@ -751,60 +849,6 @@ class AnalysisState(val trees: Trees = Trees()) {
         realPly[gameId] = moves.size
     }
 
-    /** The confirmed move on its way to Lichess, shown as "Sending e4…";
-     * null when none is. */
-    var sending by mutableStateOf<Node?>(null)
-        private set
-
-    /** Lichess took the move sent in game [gameId]. */
-    fun moveSent(gameId: String) {
-        // One move in flight at most (nothing is sent until the last is echoed).
-        sending = null
-        changed()
-    }
-
-    /**
-     * The move sent in game [gameId] got no answer (no connection): it goes
-     * back to waiting for confirmation, to be confirmed again once
-     * connected. No message: the connection line says what is true now.
-     */
-    fun moveNotSent(gameId: String) {
-        val node = sending ?: return
-        val index = trees.liveIndex(gameId)
-        sending = null
-        if (index < 0 || node.parent?.children?.contains(node) != true) return changed()
-        // Still the board's last move, beyond what the stream has.
-        val streamed = liveStates[gameId]?.moves?.size ?: 0
-        if (node.ply > streamed) {
-            realPly[gameId] = node.ply - 1
-            if (trees.list[index] === tree) {
-                pendingMove = node
-                tree.goTo(node)
-            } else {
-                trees.list[index].delete(node)
-            }
-        }
-        changed()
-    }
-
-    /** Lichess refused [move] in game [gameId]: it leaves the board, and
-     * [message] says why. */
-    fun moveRefused(gameId: String, move: Move, message: String) {
-        sending = null
-        val index = trees.liveIndex(gameId)
-        if (index >= 0) {
-            val tree = trees.list[index]
-            val real = realPly[gameId]
-            val end = tree.root.mainContinuation().getOrNull(real ?: tree.end.ply)
-            if (end != null && end.move == move) {
-                tree.delete(end)
-                realPly[gameId] = end.ply - 1
-            }
-        }
-        notice = "Move not sent: $message"
-        changed()
-    }
-
     /** Sends the waiting move to Lichess. */
     fun confirmMove() {
         val node = pendingMove ?: return
@@ -816,7 +860,7 @@ class AnalysisState(val trees: Trees = Trees()) {
             return
         }
         pendingMove = null
-        sending = node
+        startSending(live.gameId, "Sending…", node = node)
         realPly[live.gameId] = node.ply
         onLiveMove?.invoke(live, node.move!!)
         changed()
@@ -1142,7 +1186,7 @@ class AnalysisState(val trees: Trees = Trees()) {
         // A move still waiting for confirmation can no longer be sent.
         if (pendingMove != null && trees.list[index] === tree) cancelMove()
         if (asking?.gameId == record.siteId) asking = null
-        if (sendingAction?.gameId == record.siteId) sendingAction = null
+        if (outgoing?.gameId == record.siteId) outgoing = null
         // Only the real moves go on: it becomes an ordinary tree.
         clearTries(trees.list[index], record.siteId)
         if (keepEndedOnPlayingBoard) {
@@ -1252,5 +1296,10 @@ class AnalysisState(val trees: Trees = Trees()) {
     companion object {
         const val NO_ENGINE = "No engine."
         const val STARTING_ENGINE = "Starting the engine..."
+
+        /** How long the sending dialog waits for Lichess before saying it did
+         * not answer (Chess.com's value is not published; developer,
+         * 2026-12-23: tuned after use). */
+        const val SEND_TIMEOUT_MS = 10_000L
     }
 }
