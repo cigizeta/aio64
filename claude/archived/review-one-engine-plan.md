@@ -1,6 +1,9 @@
 # Game review: one Stockfish at a time -- Plan
 
-Status: approved (developer, 2026-12-23), being implemented. Settles the
+Superseded, see review-queue-plan.md: the review now borrows the one
+Stockfish from a background queue instead of closing and restarting it.
+
+Status: implemented (developer, 2026-12-23), then superseded. Settled the
 parked "reviews are slow on the phone" item in TODO.md and replaces the
 review's one-thread choice in game-review-plan.md.
 
