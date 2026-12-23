@@ -45,6 +45,10 @@ list too. Simple: an absolute timestamp in the local time zone.
 5. Tests: the read time is saved and survives a restart; the countdown
    starts from it.
 
+**Wording** (developer, 2026-12-23): finished games are synced, ongoing
+games are updated. Finished reads "Last synced at ...", Ongoing "Last
+updated at ...".
+
 ## Progress
 
 Written (2026-12-23), to test:

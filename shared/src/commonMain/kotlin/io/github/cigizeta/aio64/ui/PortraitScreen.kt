@@ -851,7 +851,8 @@ internal fun HomeContent(state: AnalysisState, modifier: Modifier = Modifier, ti
         }
         // When each list last came from the sites, below its title
         // (developer, 2026-12-23): the last sync of the finished games, the
-        // last read of the ongoing ones. Re-read after every sync.
+        // last update of the ongoing ones (they are not synced). Re-read
+        // after every sync.
         val finishedSynced by produceState<String?>(null, state.gamesRevision) { value = state.games?.lastSync() }
         val ongoingSynced = state.correspondence?.lastRead
             ?.takeIf { state.lichessOwner() != null }
@@ -859,12 +860,12 @@ internal fun HomeContent(state: AnalysisState, modifier: Modifier = Modifier, ti
         when (state.homeTab) {
             HomeTab.Finished -> {
                 if (titleBar) PortraitTitle(topBar, "Finished games", icon = { DatabaseIcon() })
-                finishedSynced?.let { LastSynced(it) }
+                finishedSynced?.let { LastSynced(it, "synced") }
                 FinishedGames(state, Modifier.fillMaxWidth().weight(1f))
             }
             HomeTab.Ongoing -> {
                 if (titleBar) PortraitTitle(topBar, ongoingText, badge = myTurn, icon = { PostcardIcon() })
-                ongoingSynced?.let { LastSynced(it) }
+                ongoingSynced?.let { LastSynced(it, "updated") }
                 OngoingTab(state, Modifier.fillMaxWidth().weight(1f), gamesOnly = true)
             }
             HomeTab.More -> {
@@ -876,11 +877,12 @@ internal fun HomeContent(state: AnalysisState, modifier: Modifier = Modifier, ti
 }
 
 /** "Last synced at 2026-12-23 15:42:07" (local time, no zone), small and
- * muted, below a list's title. */
+ * muted, below a list's title. Finished games are synced; ongoing ones
+ * are updated (developer), so [verb] is "synced" or "updated". */
 @Composable
-private fun LastSynced(time: String) {
+private fun LastSynced(time: String, verb: String) {
     Text(
-        "Last synced at $time",
+        "Last $verb at $time",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),

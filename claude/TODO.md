@@ -29,14 +29,16 @@ with its plan (to move to `done/` once the developer confirms it):
   first and add a Close button where one relies on the outside click
   (the ☰ card, for one). Its own small item, separate from review.
 - Android notifications pop up: `IMPORTANCE_HIGH`, then no message
-  category. The app's settings allow pop-ups. Found (2026-12-23): under
-  Do Not Disturb, without the category, the notification is posted
-  (it is in the phone's notification history) but hidden entirely, shade
-  included; with the message category it reached the shade. alfiere posts
-  the same way as Aio64 now (high importance, no category). Waiting: does
-  alfiere pop up under Do Not Disturb (the developer is adding tracked
-  engines to see)? If not, put CATEGORY_MESSAGE back: pop-up outside Do
-  Not Disturb, shade under it (notifications-plan.md, which stays active).
+  category. The app's settings allow pop-ups. alfiere posts the same way
+  (high importance, no category), and under Do Not Disturb it shows in
+  the shade without sound or pop-up, as Aio64 did: Android's own Do Not
+  Disturb behaviour, no code change (the category stays out). The one
+  notification that seemed hidden entirely was probably cancelled by the
+  app (no longer your turn, or the game opened). Left: a move with the app
+  closed and Do Not Disturb off should pop up (notifications-plan.md,
+  which stays active).
+- Notifying while the app is in front: keep posting, or post nothing (the
+  list and the badge already tell)? Asked, not answered.
 - The notification icon's thickness: the developer judges on the phone.
 - The desktop's "New seek" in Ongoing: keep or remove (developer's call).
 

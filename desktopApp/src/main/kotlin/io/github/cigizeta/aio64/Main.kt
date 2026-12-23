@@ -29,6 +29,8 @@ import androidx.compose.ui.window.rememberWindowState
 import io.github.cigizeta.aio64.book.ResourceBook
 import io.github.cigizeta.aio64.engine.EngineException
 import io.github.cigizeta.aio64.engine.EngineProcess
+import io.github.cigizeta.aio64.engine.ReviewProcess
+import io.github.cigizeta.aio64.review.ReviewLevel
 import io.github.cigizeta.aio64.games.AccountCheck
 import io.github.cigizeta.aio64.games.GamesDb
 import io.github.cigizeta.aio64.games.LocalGames
@@ -171,9 +173,13 @@ fun main(args: Array<String>) {
 
     // The bundled Stockfish: Compose's app resources folder holds it, both
     // under `run` and in the installed app (see fetchStockfish in the build).
-    val launcher = EngineProcess.launcher {
+    val stockfish = {
         java.io.File(System.getProperty("compose.application.resources.dir").orEmpty(), "stockfish.exe")
     }
+    val launcher = EngineProcess.launcher(stockfish)
+    // Game review runs its own Stockfish, the same executable.
+    state.reviewLauncher = ReviewProcess.launcher(stockfish)
+    state.reviewLevel = ReviewLevel.of(currentSettings.reviewLevel.orEmpty()) ?: ReviewLevel.STANDARD
     // One thread starts engines in order, so quick option changes cannot
     // race: the last options win.
     val engineStarter = Executors.newSingleThreadExecutor { Thread(it, "engine-start").apply { isDaemon = true } }
@@ -317,6 +323,7 @@ fun main(args: Array<String>) {
             settingsStore.save(new)
         }
         state.onAiAppChosen = { id -> updateSettings(settings.copy(aiApp = id)) }
+        state.onReviewLevelChosen = { level -> updateSettings(settings.copy(reviewLevel = level.key)) }
 
         /** Deletes the token here at once, then revokes it on Lichess. */
         fun dropToken() {

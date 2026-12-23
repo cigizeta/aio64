@@ -13,6 +13,7 @@ import kotlin.test.assertTrue
 
 class ReviewStoreTest {
     private val me = Account(Site.Lichess, "Alice")
+    private val other = Account(Site.Lichess, "Bob")
 
     private fun db() = GamesDb(Files.createTempDirectory("aio64-review-test").resolve(GamesDb.FILE_NAME))
 
@@ -37,15 +38,15 @@ class ReviewStoreTest {
     fun aReviewIsSavedReadAndReplaced() {
         db().use { db ->
             db.of(me).storeGame(game("g1"))
-            assertNull(db.review(me, "g1"))
+            assertNull(db.review(Site.Lichess, "g1"))
 
             val fast = StoredReview(ReviewLevel.FAST, 10, "bgi")
-            assertTrue(db.saveReview(me, "g1", fast))
-            assertEquals(fast, db.review(me, "g1"))
+            assertTrue(db.saveReview(Site.Lichess, "g1", fast))
+            assertEquals(fast, db.review(Site.Lichess, "g1"))
 
             val deep = StoredReview(ReviewLevel.DEEP, 20, "bbm")
-            assertTrue(db.saveReview(me, "g1", deep))
-            assertEquals(deep, db.review(me, "g1"))
+            assertTrue(db.saveReview(Site.Lichess, "g1", deep))
+            assertEquals(deep, db.review(Site.Lichess, "g1"))
         }
     }
 
@@ -53,9 +54,23 @@ class ReviewStoreTest {
     fun noReviewForAGameNotStored() {
         db().use { db ->
             db.of(me).storeGame(game("g1"))
-            assertFalse(db.saveReview(me, "nope", StoredReview(ReviewLevel.FAST, 1, "b")))
-            assertFalse(db.saveReview(Account(Site.Lichess, "Nobody"), "g1", StoredReview(ReviewLevel.FAST, 1, "b")))
-            assertNull(db.review(me, "nope"))
+            assertFalse(db.saveReview(Site.Lichess, "nope", StoredReview(ReviewLevel.FAST, 1, "b")))
+            assertFalse(db.saveReview(Site.ChessCom, "g1", StoredReview(ReviewLevel.FAST, 1, "b")))
+            assertNull(db.review(Site.Lichess, "nope"))
+        }
+    }
+
+    @Test
+    fun bothCopiesOfAGameShareTheReview() {
+        db().use { db ->
+            db.of(me).storeGame(game("g1"))
+            db.of(other).storeGame(game("g1"))
+            val review = StoredReview(ReviewLevel.STANDARD, 5, "bbb")
+            assertTrue(db.saveReview(Site.Lichess, "g1", review))
+
+            // One account's copy gone: the other still has it.
+            db.deleteAccount(me)
+            assertEquals(review, db.review(Site.Lichess, "g1"))
         }
     }
 
@@ -64,14 +79,14 @@ class ReviewStoreTest {
         db().use { db ->
             db.of(me).storeGame(game("old", endedAt = 1))
             db.of(me).storeGame(game("new", endedAt = 2))
-            db.saveReview(me, "old", StoredReview(ReviewLevel.STANDARD, 1, "bbb"))
-            db.saveReview(me, "new", StoredReview(ReviewLevel.STANDARD, 1, "bbb"))
+            db.saveReview(Site.Lichess, "old", StoredReview(ReviewLevel.STANDARD, 1, "bbb"))
+            db.saveReview(Site.Lichess, "new", StoredReview(ReviewLevel.STANDARD, 1, "bbb"))
 
             assertEquals(1, db.keepMostRecent(me, 1))
-            assertNull(db.review(me, "old"))
+            assertNull(db.review(Site.Lichess, "old"))
 
             db.deleteAccount(me)
-            assertNull(db.review(me, "new"))
+            assertNull(db.review(Site.Lichess, "new"))
         }
     }
 }

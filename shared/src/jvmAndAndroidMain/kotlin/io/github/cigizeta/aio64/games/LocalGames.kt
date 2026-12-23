@@ -3,7 +3,9 @@ package io.github.cigizeta.aio64.games
 import io.github.cigizeta.aio64.lichess.OngoingGame
 import io.github.cigizeta.aio64.lichess.OngoingStore
 import io.github.cigizeta.aio64.localDateTime
+import io.github.cigizeta.aio64.review.StoredReview
 import io.github.cigizeta.aio64.settings.Account
+import io.github.cigizeta.aio64.settings.Site
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -72,6 +74,14 @@ class LocalGames(
 
     override suspend fun game(account: Account, siteId: String): GameRecord? = withContext(Dispatchers.IO) {
         db { it.game(account, siteId) }
+    }
+
+    override suspend fun review(site: Site, siteId: String): StoredReview? = withContext(Dispatchers.IO) {
+        db { it.review(site, siteId) }
+    }
+
+    override suspend fun saveReview(site: Site, siteId: String, review: StoredReview): Boolean = withContext(Dispatchers.IO) {
+        db { it.saveReview(site, siteId, review) }
     }
 
     override suspend fun opponents(text: String, limit: Int): List<OpponentSuggestion> = withContext(Dispatchers.IO) {

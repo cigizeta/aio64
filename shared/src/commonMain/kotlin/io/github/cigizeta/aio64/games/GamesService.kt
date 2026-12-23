@@ -1,6 +1,8 @@
 package io.github.cigizeta.aio64.games
 
+import io.github.cigizeta.aio64.review.StoredReview
 import io.github.cigizeta.aio64.settings.Account
+import io.github.cigizeta.aio64.settings.Site
 
 /** At most this many accounts in Settings. */
 const val MAX_ACCOUNTS = 10
@@ -45,6 +47,13 @@ interface GamesService {
      * newest [limit] overall are among each account's newest [limit]. No
      * screen uses it yet: it is for a filter in Finished games. */
     suspend fun gamesAt(hash: Long, limit: Int): List<GameAt>
+
+    /** The stored game [siteId]'s saved review, or null. */
+    suspend fun review(site: Site, siteId: String): StoredReview? = null
+
+    /** Saves [review] with the stored game [siteId]; false when that game
+     * is not stored (then the review stays on the board only). */
+    suspend fun saveReview(site: Site, siteId: String, review: StoredReview): Boolean = false
 }
 
 /** A game that reached a position, at [ply]. */

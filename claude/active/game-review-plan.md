@@ -170,4 +170,21 @@ how much stricter Stockfish's WDL scale makes the cutoffs.
   found by account and site ID, as `game` does); `StoredReview` in
   `review/ReviewRunner.kt`. Replacing only with a deeper level is the
   caller's rule. Additive: an existing `games.sqlite` gets the table on
-  open.
+  open. Pushed.
+- Step 6 written:
+  - Storage changed to site and game ID (`review(site, siteId)`,
+    `saveReview(site, siteId, review)`): an open board knows its game's
+    site and ID, not its account; a game between two followed accounts
+    gets the review on both copies. `GamesService.review`/`saveReview`.
+  - `AnalysisState`: `reviewLauncher`, `reviewLevel` and
+    `onReviewLevelChosen` (Settings' `reviewLevel`), the boards' reviews,
+    `classOf(node)`, `reviewLevels()` (deeper only after a review),
+    `canReview()`, the dialog's open and close, `startReview`,
+    `cancelReview`, `runReview` (suspend; its own engine off the UI thread;
+    saved for a stored game), `loadReview`. The board's engine waits while
+    a review runs (`analyzeCurrent`).
+  - `ScreenDialogs`: the effects that load a board's review and run a
+    started one.
+  - Desktop and Android: the review launcher (the same Stockfish; none on
+    the x86 emulators), the level remembered.
+  - Test: `ReviewStateTest`.

@@ -29,8 +29,20 @@ import io.github.cigizeta.aio64.lichess.OngoingGame
 import io.github.cigizeta.aio64.lichess.LiveSync
 import io.github.cigizeta.aio64.lichess.Sent
 import io.github.cigizeta.aio64.engine.Analyzer
+import io.github.cigizeta.aio64.engine.EngineException
 import io.github.cigizeta.aio64.engine.EngineResult
 import io.github.cigizeta.aio64.engine.InfoLine
+import io.github.cigizeta.aio64.review.MoveClass
+import io.github.cigizeta.aio64.review.ReviewEngine
+import io.github.cigizeta.aio64.review.ReviewEngineLauncher
+import io.github.cigizeta.aio64.review.ReviewLevel
+import io.github.cigizeta.aio64.review.ReviewProgress
+import io.github.cigizeta.aio64.review.StoredReview
+import io.github.cigizeta.aio64.review.review
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import io.github.cigizeta.aio64.chess.GameTree
 import io.github.cigizeta.aio64.chess.Move
 import io.github.cigizeta.aio64.chess.Node
@@ -455,11 +467,164 @@ class AnalysisState(val trees: Trees = Trees()) {
     private fun analyzeCurrent() {
         val engine = engine ?: return
         val position = tree.current.position
-        if (tree.isLive || enginePaused || inBackground || boardHidden || position.legalMoves.isEmpty()) {
+        // A running review has its own engine: the board's waits, so that
+        // only one Stockfish is busy at a time.
+        if (tree.isLive || enginePaused || inBackground || boardHidden || reviewRun != null || position.legalMoves.isEmpty()) {
             engine.stop()
         } else {
             engine.analyze(position.fen)
         }
+    }
+
+    // --- Game review ---
+
+    /** Starts the review's own engine; set by the app. Null: no review. */
+    var reviewLauncher: ReviewEngineLauncher? = null
+
+    /** The level chosen last, preselected in the dialog; set by the app at
+     * startup, from the settings. */
+    var reviewLevel by mutableStateOf(ReviewLevel.STANDARD)
+
+    /** Saves the level just chosen; set by the app at startup. */
+    var onReviewLevelChosen: (ReviewLevel) -> Unit = {}
+
+    /** A board's review: its level, and one class code per main-line ply. */
+    class BoardReview(val level: ReviewLevel, val classes: String)
+
+    /** The reviews of the open boards: loaded from the database for a
+     * stored game, or made here (an anonymous one is never saved). */
+    private val boardReviews = mutableStateMapOf<GameTree, BoardReview>()
+
+    /** A review under way: on which board, at which level, how far. */
+    data class ReviewRun(val tree: GameTree, val level: ReviewLevel, val progress: ReviewProgress? = null)
+
+    var reviewRun by mutableStateOf<ReviewRun?>(null)
+        private set
+
+    /** The review dialog is open at its first step, the choice of level. */
+    var reviewChoosing by mutableStateOf(false)
+        private set
+
+    @kotlin.concurrent.Volatile private var reviewEngine: ReviewEngine? = null
+    @kotlin.concurrent.Volatile private var reviewCancelled = false
+
+    /** The current board's review, or null. */
+    fun boardReview(): BoardReview? = boardReviews[tree]
+
+    /** [node]'s class in the current board's review, or null: not
+     * reviewed, off the main line, or forced. */
+    fun classOf(node: Node): MoveClass? {
+        val review = boardReviews[tree] ?: return null
+        if (node.ply == 0 || !node.isMainLine) return null
+        return review.classes.getOrNull(node.ply - 1)?.let(MoveClass::of)
+    }
+
+    /** The levels a review of the current board may still use: all of
+     * them, or only the deeper ones after a review (developer). */
+    fun reviewLevels(): List<ReviewLevel> {
+        val done = boardReviews[tree]?.level ?: return ReviewLevel.entries
+        return ReviewLevel.entries.filter { it.ordinal > done.ordinal }
+    }
+
+    /** Whether the current board can be reviewed: not a live game, some
+     * moves, an engine, a deeper level left, none running. */
+    fun canReview(): Boolean =
+        !tree.isLive && tree.root.children.isNotEmpty() && reviewLauncher != null &&
+            reviewLevels().isNotEmpty() && reviewRun == null
+
+    fun openReviewDialog() {
+        if (canReview()) reviewChoosing = true
+    }
+
+    fun closeReviewDialog() {
+        reviewChoosing = false
+    }
+
+    /** Starts a review of the current board at [level]: the dialog turns
+     * to its progress, and [runReview] does the work. */
+    fun startReview(level: ReviewLevel) {
+        reviewChoosing = false
+        if (!canReview() || level !in reviewLevels()) return
+        reviewLevel = level
+        onReviewLevelChosen(level)
+        reviewCancelled = false
+        reviewRun = ReviewRun(tree, level)
+        analyzeCurrent()
+    }
+
+    /** The dialog's Cancel: the review ends, nothing kept. */
+    fun cancelReview() {
+        reviewCancelled = true
+        reviewEngine?.cancel()
+    }
+
+    /**
+     * Runs the review [startReview] set up, to its end or its cancel: on
+     * the review's own engine, off the UI thread. A stored game's review is
+     * saved with it; an anonymous one stays on its board. Called by the
+     * dialog's effect; its coroutine cancelled cancels the review too.
+     */
+    suspend fun runReview() {
+        val current = reviewRun ?: return
+        val launcher = reviewLauncher
+        if (launcher == null) {
+            reviewRun = null
+            return
+        }
+        val t = current.tree
+        val start = t.root.position
+        val moves = t.root.mainContinuation().drop(1).mapNotNull { it.move?.uci }
+        try {
+            val classes = coroutineScope {
+                val work = async(Dispatchers.Default) {
+                    val engine = launcher.start()
+                    reviewEngine = engine
+                    if (reviewCancelled) engine.cancel()
+                    try {
+                        review(start, moves, current.level, engine) { p ->
+                            reviewRun = reviewRun?.copy(progress = p)
+                        }
+                    } finally {
+                        reviewEngine = null
+                        engine.close()
+                    }
+                }
+                try {
+                    work.await()
+                } catch (e: CancellationException) {
+                    // The blocking search does not see coroutines: tell it.
+                    reviewCancelled = true
+                    reviewEngine?.cancel()
+                    throw e
+                }
+            }
+            if (classes != null) {
+                boardReviews[t] = BoardReview(current.level, classes)
+                val ref = t.ref
+                val site = ref?.let { r -> Site.entries.firstOrNull { it.key == r.site } }
+                if (ref != null && site != null && t.live == null) {
+                    val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
+                    games?.saveReview(site, ref.id, StoredReview(current.level, now, classes))
+                }
+            }
+        } catch (e: EngineException) {
+            notice = e.message
+        } finally {
+            reviewRun = null
+            analyzeCurrent()
+        }
+    }
+
+    /** Reads the current board's saved review, if it is a stored game not
+     * read yet. Called when the board changes. */
+    suspend fun loadReview() {
+        boardReviews.keys.retainAll(trees.list.toSet())
+        val t = tree
+        if (t in boardReviews || t.live != null) return
+        val ref = t.ref ?: return
+        val site = Site.entries.firstOrNull { it.key == ref.site } ?: return
+        val stored = games?.review(site, ref.id) ?: return
+        if (t !in boardReviews) boardReviews[t] = BoardReview(stored.level, stored.classes)
     }
 
     /** Whether a piece may be moved on the board. Always in an analysis; in

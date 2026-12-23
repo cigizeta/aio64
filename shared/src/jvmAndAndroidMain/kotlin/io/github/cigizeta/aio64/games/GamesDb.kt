@@ -267,36 +267,33 @@ class GamesDb(val file: Path) : AutoCloseable {
         }
     }
 
-    /** The saved review of the account's game [siteId], or null. A row
-     * with a level this version does not know reads as none. */
-    fun review(account: Account, siteId: String): StoredReview? {
-        val id = existingId(account) ?: return null
-        return query(
-            """
-            SELECT r.level, r.reviewed_at, r.classes FROM reviews r JOIN games g ON g.id = r.game_id
-            WHERE g.account_id = ? AND g.site_id = ?
-            """.trimIndent(),
-            id, siteId,
-        ) { st ->
-            if (!st.step()) return@query null
-            val level = ReviewLevel.of(st.getText(0)) ?: return@query null
-            StoredReview(level, st.getLong(1), st.getText(2))
-        }
+    /** The saved review of the game [siteId] on [site], or null. A game
+     * between two followed accounts is stored twice; both copies carry the
+     * same review (see [saveReview]). A level this version does not know
+     * reads as none. */
+    fun review(site: Site, siteId: String): StoredReview? = query(
+        """
+        SELECT r.level, r.reviewed_at, r.classes FROM reviews r JOIN games g ON g.id = r.game_id
+        WHERE g.site = ? AND g.site_id = ? ORDER BY r.reviewed_at DESC LIMIT 1
+        """.trimIndent(),
+        site.key, siteId,
+    ) { st ->
+        if (!st.step()) return@query null
+        val level = ReviewLevel.of(st.getText(0)) ?: return@query null
+        StoredReview(level, st.getLong(1), st.getText(2))
     }
 
-    /** Saves [review] for the account's game [siteId], replacing any
-     * earlier one; false when that game is not stored. Whether a review
-     * may replace another (only a deeper one) is the caller's rule. */
-    fun saveReview(account: Account, siteId: String, review: StoredReview): Boolean {
-        val id = existingId(account) ?: return false
-        return update(
-            """
-            INSERT OR REPLACE INTO reviews (game_id, level, reviewed_at, classes)
-            SELECT id, ?, ?, ? FROM games WHERE account_id = ? AND site_id = ?
-            """.trimIndent(),
-            review.level.key, review.reviewedAt, review.classes, id, siteId,
-        ) == 1
-    }
+    /** Saves [review] for every stored copy of the game [siteId] on
+     * [site], replacing any earlier one; false when the game is not
+     * stored. Whether a review may replace another (only a deeper one) is
+     * the caller's rule. */
+    fun saveReview(site: Site, siteId: String, review: StoredReview): Boolean = update(
+        """
+        INSERT OR REPLACE INTO reviews (game_id, level, reviewed_at, classes)
+        SELECT id, ?, ?, ? FROM games WHERE site = ? AND site_id = ?
+        """.trimIndent(),
+        review.level.key, review.reviewedAt, review.classes, site.key, siteId,
+    ) > 0
 
     /** Restricts a query to [accounts] (the ones in Settings); none
      * matches nothing. */
