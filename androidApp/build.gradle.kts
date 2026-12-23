@@ -61,7 +61,8 @@ abstract class FetchStockfishAndroid : DefaultTask() {
 
 // The pinned engine for Android: official Stockfish 19 (tag sf_19), GPLv3, the
 // same release as the Windows one; source at
-// https://github.com/official-stockfish/Stockfish/tree/sf_19.
+// https://github.com/official-stockfish/Stockfish/tree/sf_19. A new version changes
+// About's STOCKFISH_TAG too.
 val fetchStockfishAndroid = tasks.register<FetchStockfishAndroid>("fetchStockfishAndroid") {
     description = "Downloads the pinned official Stockfish for Android and checks its SHA-256."
     url = "https://github.com/official-stockfish/Stockfish/releases/download/sf_19/stockfish-android-arm64-universal.tar.gz"
