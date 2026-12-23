@@ -77,7 +77,9 @@ class AndroidNotifier(context: Context) : MoveNotifier {
             .setContentText(text)
             .setContentIntent(tap)
             .setAutoCancel(true)
-            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            // No category: as a message (CATEGORY_MESSAGE) from no known
+            // person, Do Not Disturb silenced it and never popped it up;
+            // alfiere, with none, pops up (developer, 2026-12-23).
             .setVibrate(null)
             .build()
         try {

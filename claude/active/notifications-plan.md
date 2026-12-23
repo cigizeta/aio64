@@ -40,6 +40,11 @@ moves or ends it; gone when that game is opened on the play board.
   outline, 22 of the 24 dp across (1 dp each side, per the guidelines);
   the launcher icons untouched. Thickness unchanged: the developer judges
   on the phone first.
+- **No category (developer, 2026-12-23, from dog fooding):** still no
+  pop-up on the phone, in Do Not Disturb, while alfiere popped up.
+  The one difference left was `CATEGORY_MESSAGE`: Do Not Disturb filters
+  messages by sender, and Aio64's come from no known person. Removed, as
+  alfiere sets none. No new channel: the category is per notification.
 - **While off:** the list is still read and saved, so the moves in between
   count as seen. Nothing catches up when notifications come back.
 
