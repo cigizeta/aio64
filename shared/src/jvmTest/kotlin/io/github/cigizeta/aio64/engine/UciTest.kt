@@ -19,6 +19,19 @@ class UciTest {
     }
 
     @Test
+    fun parsesWdlWhenSent() {
+        val line = assertNotNull(
+            Uci.parseInfo(
+                "info depth 22 seldepth 30 multipv 1 score cp 41 wdl 87 905 8 nodes 1000000 nps 900000 hashfull 120 tbhits 0 time 1100 pv e2e4 e7e5",
+            ),
+        )
+        assertEquals(Wdl(87, 905, 8), line.wdl)
+        assertEquals(41, line.cp)
+        assertEquals(listOf("e2e4", "e7e5"), line.pv)
+        assertNull(assertNotNull(Uci.parseInfo("info depth 5 score cp 10 pv e2e4")).wdl)
+    }
+
+    @Test
     fun parsesMateAndDefaultsMultipv() {
         val line = assertNotNull(Uci.parseInfo("info depth 5 score mate -2 pv h7h8"))
         assertEquals(1, line.multipv)

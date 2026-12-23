@@ -7,14 +7,35 @@ import kotlin.math.exp
 import kotlin.math.ln
 
 /** One `info` line with a principal variation. Scores are as UCI sends
- * them: from the side to move's point of view. */
+ * them: from the side to move's point of view. [wdl] only when the engine
+ * was asked for it (`UCI_ShowWDL`). */
 data class InfoLine(
     val multipv: Int,
     val depth: Int,
     val cp: Int?,
     val mate: Int?,
     val pv: List<String>,
+    val wdl: Wdl? = null,
 )
+
+/**
+ * Win, draw and loss chances, per mille, from one side's point of view, as
+ * Stockfish reports them (`wdl W D L`). A mate is 1000/0/0.
+ */
+data class Wdl(val w: Int, val d: Int, val l: Int) {
+    /** The same chances from the other side's point of view. */
+    fun flip(): Wdl = Wdl(l, d, w)
+
+    /** The expected score, 0 to 100: W + D/2. Draws count, so that saving
+     * a lost position into a draw is worth something. */
+    val expected: Double get() = (w + d / 2.0) / 10.0
+
+    companion object {
+        val WON = Wdl(1000, 0, 0)
+        val LOST = Wdl(0, 0, 1000)
+        val DRAWN = Wdl(0, 1000, 0)
+    }
+}
 
 /** The best analysis known for a position: its depth and lines by rank. */
 data class EngineResult(val depth: Int, val lines: List<InfoLine>)
@@ -69,6 +90,7 @@ object Uci {
         var cp: Int? = null
         var mate: Int? = null
         var pv: List<String>? = null
+        var wdl: Wdl? = null
         var i = 1
         while (i < t.size) {
             when (t[i]) {
@@ -83,12 +105,19 @@ object Uci {
                     i += 3
                     if (t.getOrNull(i) == "lowerbound" || t.getOrNull(i) == "upperbound") return null
                 }
+                "wdl" -> {
+                    val w = t.getOrNull(i + 1)?.toIntOrNull()
+                    val d = t.getOrNull(i + 2)?.toIntOrNull()
+                    val l = t.getOrNull(i + 3)?.toIntOrNull()
+                    if (w != null && d != null && l != null) wdl = Wdl(w, d, l)
+                    i += 4
+                }
                 "pv" -> { pv = t.subList(i + 1, t.size); i = t.size }
                 else -> i++
             }
         }
         if (depth == null || pv.isNullOrEmpty() || (cp == null && mate == null)) return null
-        return InfoLine(multipv, depth, cp, mate, pv)
+        return InfoLine(multipv, depth, cp, mate, pv, wdl)
     }
 
     /** The score from White's point of view: "+0.42", "-1.30", "0.00",

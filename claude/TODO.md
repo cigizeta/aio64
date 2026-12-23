@@ -22,9 +22,21 @@ with its plan (to move to `done/` once the developer confirms it):
 
 **Open (2026-12-23):**
 
+- Game review version 1: designed (game-review-brainstorm.md, "Decided
+  (2026-12-23)"), plan in game-review-plan.md, waiting for approval.
+- Every dialog modal (developer, 2026-12-23): clicking outside and Back
+  do nothing, only the dialog's own buttons close it. List every dialog
+  first and add a Close button where one relies on the outside click
+  (the ☰ card, for one). Its own small item, separate from review.
 - Android notifications pop up: `IMPORTANCE_HIGH`, then no message
-  category (Do Not Disturb filtered it). Waiting for the next move to
-  confirm the banner (notifications-plan.md, which stays active).
+  category. The app's settings allow pop-ups. Found (2026-12-23): under
+  Do Not Disturb, without the category, the notification is posted
+  (it is in the phone's notification history) but hidden entirely, shade
+  included; with the message category it reached the shade. alfiere posts
+  the same way as Aio64 now (high importance, no category). Waiting: does
+  alfiere pop up under Do Not Disturb (the developer is adding tracked
+  engines to see)? If not, put CATEGORY_MESSAGE back: pop-up outside Do
+  Not Disturb, shade under it (notifications-plan.md, which stays active).
 - The notification icon's thickness: the developer judges on the phone.
 - The desktop's "New seek" in Ongoing: keep or remove (developer's call).
 
