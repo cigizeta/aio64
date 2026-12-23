@@ -32,6 +32,10 @@ expect fun todayUtcMillis(): Long
  * "2026-11-24": how game dates are shown. */
 expect fun localDate(epochMillis: Long): String
 
+/** The moment [epochMillis] in this machine's time zone, as
+ * "2026-12-23 15:42:07", the zone left unsaid (developer). */
+expect fun localDateTime(epochMillis: Long): String
+
 /** The local date of the moment [epochMillis], as that date's UTC midnight
  * (a date picker's day). */
 expect fun localDayOf(epochMillis: Long): Long

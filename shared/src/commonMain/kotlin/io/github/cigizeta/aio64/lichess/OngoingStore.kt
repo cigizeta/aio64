@@ -17,6 +17,11 @@ interface OngoingStore {
      * means no games, not "never read". */
     suspend fun listedBefore(owner: Account): Boolean
 
+    /** When the [owner]'s ongoing list was last saved after a read, in
+     * epoch milliseconds, by the app or the phone's background job; null
+     * if never known. */
+    suspend fun readAt(owner: Account): Long? = null
+
     /** Forgets a game that will not be stored (aborted, unplayable). */
     suspend fun deleteOngoing(owner: Account, gameId: String)
 

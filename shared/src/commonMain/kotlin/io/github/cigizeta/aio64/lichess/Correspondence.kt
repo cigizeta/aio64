@@ -76,6 +76,12 @@ class Correspondence(
     /** When [games] was read, on [now]'s clock. */
     private var readAt = 0L
 
+    /** When [games] was last read from Lichess, on the wall clock (epoch
+     * milliseconds), for the "Last synced" line; null if never known. A
+     * failed read keeps the last good time. */
+    var lastRead: Long? by mutableStateOf(null)
+        private set
+
     /** The games whose time left came from their deadline: the side to
      * move's, yours or the opponent's. */
     private var fromDeadline: Set<String> = emptySet()
@@ -116,6 +122,7 @@ class Correspondence(
         stop()
         games = emptyList()
         listRead = false
+        lastRead = null
         challenges = ChallengeLists(emptyList(), emptyList())
         seeks = null
         problem = null
@@ -126,8 +133,12 @@ class Correspondence(
         // came first is not overwritten.
         val stored = scope.launch {
             val saved = withContext(io) { store.ongoing(me) }
+            val savedAt = withContext(io) { store.readAt(me) }
             if (!listRead && games.isEmpty()) {
-                readAt = now()
+                // The times left count down from when the list was really
+                // read, not from now: it may be hours old.
+                readAt = if (savedAt == null) now() else now() - (wallNow() - savedAt).coerceAtLeast(0)
+                lastRead = savedAt
                 games = sorted(saved)
             }
         }
@@ -391,6 +402,7 @@ class Correspondence(
             }
         }
         readAt = now()
+        lastRead = wall
         fromDeadline = deadlines.keys
         games = sorted(listed)
         listRead = true

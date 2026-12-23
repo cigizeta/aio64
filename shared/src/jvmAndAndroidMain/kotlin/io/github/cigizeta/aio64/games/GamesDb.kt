@@ -636,6 +636,15 @@ class AccountGames internal constructor(private val db: GamesDb, val account: Ac
         set(value) {
             if (value) db.setMeta(GamesDb.listedKey(account), "1") else db.deleteMeta(GamesDb.listedKey(account))
         }
+
+    /** When the ongoing list was last read from Lichess and saved, in epoch
+     * milliseconds; kept in the same entry as [listedOngoing]. Null when
+     * never, or when saved before read times were kept (its value "1"). */
+    var ongoingReadAt: Long?
+        get() = db.meta(GamesDb.listedKey(account))?.toLongOrNull()?.takeIf { it > 1 }
+        set(value) {
+            if (value != null) db.setMeta(GamesDb.listedKey(account), value.toString()) else db.deleteMeta(GamesDb.listedKey(account))
+        }
     fun deleteOngoing(siteId: String) = db.deleteOngoing(id, siteId)
 
     /**

@@ -2,16 +2,12 @@ package io.github.cigizeta.aio64.games
 
 import io.github.cigizeta.aio64.lichess.OngoingGame
 import io.github.cigizeta.aio64.lichess.OngoingStore
+import io.github.cigizeta.aio64.localDateTime
 import io.github.cigizeta.aio64.settings.Account
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.nio.file.Path
-import java.time.Instant
-import java.time.ZoneId
-import java.time.ZonedDateTime
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 private const val LAST_SYNC = "last_sync"
 
@@ -67,11 +63,7 @@ class LocalGames(
     }
 
     override suspend fun lastSync(): String? = withContext(Dispatchers.IO) {
-        db { it.meta(LAST_SYNC) }?.toLongOrNull()?.let { millis ->
-            // The zone's short name for that date: CET in winter, CEST in summer.
-            ZonedDateTime.ofInstant(Instant.ofEpochMilli(millis), ZoneId.systemDefault())
-                .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss z", Locale.ENGLISH))
-        }
+        db { it.meta(LAST_SYNC) }?.toLongOrNull()?.let(::localDateTime)
     }
 
     override suspend fun games(filter: GameFilter, offset: Int, limit: Int): List<GameSummary> = withContext(Dispatchers.IO) {
@@ -106,9 +98,14 @@ class LocalGames(
             val mine = db.of(owner)
             mine.transaction {
                 games.forEach(mine::saveOngoing)
-                mine.listedOngoing = true
+                // Also marks the list as read once (listedOngoing).
+                mine.ongoingReadAt = System.currentTimeMillis()
             }
         }
+    }
+
+    override suspend fun readAt(owner: Account): Long? = withContext(Dispatchers.IO) {
+        db { it.of(owner).ongoingReadAt }
     }
 
     override suspend fun listedBefore(owner: Account): Boolean = withContext(Dispatchers.IO) {

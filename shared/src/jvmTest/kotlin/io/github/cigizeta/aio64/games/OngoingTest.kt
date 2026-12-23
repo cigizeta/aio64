@@ -45,6 +45,24 @@ class OngoingTest {
     }
 
     @Test
+    fun theReadTimeIsKeptWithTheListedMark() {
+        db().use { db ->
+            val mine = db.of(me)
+            assertEquals(null, mine.ongoingReadAt)
+            assertFalse(mine.listedOngoing)
+
+            mine.ongoingReadAt = 1_766_500_000_000
+            assertEquals(1_766_500_000_000, mine.ongoingReadAt)
+            assertTrue(mine.listedOngoing)
+
+            // Marked before read times were kept: listed, time unknown.
+            mine.listedOngoing = true
+            assertEquals(null, mine.ongoingReadAt)
+            assertTrue(mine.listedOngoing)
+        }
+    }
+
+    @Test
     fun myTurnFirstThenLeastTimeUnlimitedLast() {
         db().use { db ->
             val mine = db.of(me)

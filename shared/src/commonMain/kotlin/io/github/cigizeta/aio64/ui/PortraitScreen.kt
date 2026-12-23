@@ -75,6 +75,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -87,6 +88,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.cigizeta.aio64.chess.Pgn
 import io.github.cigizeta.aio64.copyToClipboard
+import io.github.cigizeta.aio64.localDateTime
 import io.github.cigizeta.aio64.softKeyboard
 import io.github.cigizeta.aio64.supportsDrag
 import io.github.cigizeta.aio64.ui.board.Board
@@ -847,13 +849,22 @@ internal fun HomeContent(state: AnalysisState, modifier: Modifier = Modifier, ti
                 if (count > 0) CircledCount(count, Modifier.padding(start = 10.dp))
             }
         }
+        // When each list last came from the sites, below its title
+        // (developer, 2026-12-23): the last sync of the finished games, the
+        // last read of the ongoing ones. Re-read after every sync.
+        val finishedSynced by produceState<String?>(null, state.gamesRevision) { value = state.games?.lastSync() }
+        val ongoingSynced = state.correspondence?.lastRead
+            ?.takeIf { state.lichessOwner() != null }
+            ?.let(::localDateTime)
         when (state.homeTab) {
             HomeTab.Finished -> {
                 if (titleBar) PortraitTitle(topBar, "Finished games", icon = { DatabaseIcon() })
+                finishedSynced?.let { LastSynced(it) }
                 FinishedGames(state, Modifier.fillMaxWidth().weight(1f))
             }
             HomeTab.Ongoing -> {
                 if (titleBar) PortraitTitle(topBar, ongoingText, badge = myTurn, icon = { PostcardIcon() })
+                ongoingSynced?.let { LastSynced(it) }
                 OngoingTab(state, Modifier.fillMaxWidth().weight(1f), gamesOnly = true)
             }
             HomeTab.More -> {
@@ -862,6 +873,18 @@ internal fun HomeContent(state: AnalysisState, modifier: Modifier = Modifier, ti
             }
         }
     }
+}
+
+/** "Last synced at 2026-12-23 15:42:07" (local time, no zone), small and
+ * muted, below a list's title. */
+@Composable
+private fun LastSynced(time: String) {
+    Text(
+        "Last synced at $time",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+    )
 }
 
 /** A bottom tab's icon, Ongoing with the red count of games where it is

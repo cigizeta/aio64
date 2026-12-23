@@ -25,7 +25,7 @@ interface GamesService {
      * stored. */
     suspend fun syncAll(added: (Account) -> Unit = {}, progress: (String) -> Unit): String
 
-    /** When the last sync ended, in local time ("2026-11-24 15:42:07 CET"), or
+    /** When the last sync ended, in local time ("2026-11-24 15:42:07"), or
      * null if never. */
     suspend fun lastSync(): String?
 
