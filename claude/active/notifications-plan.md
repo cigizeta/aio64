@@ -34,6 +34,12 @@ moves or ends it; gone when that game is opened on the play board.
   only one; it is now a per-account marker in the games database's `meta`
   table (`ongoing-listed:<site>:<username>`), set by the save of the list
   and removed with the account.
+- **Icon (developer, 2026-12-23, from dog fooding):** the status bar's 64
+  was barely visible (the launcher's monochrome layer, with room for the
+  launchers' masks). Its own `ic_notification.xml`: the same 6 and 4 and
+  outline, 22 of the 24 dp across (1 dp each side, per the guidelines);
+  the launcher icons untouched. Thickness unchanged: the developer judges
+  on the phone first.
 - **While off:** the list is still read and saved, so the moves in between
   count as seen. Nothing catches up when notifications come back.
 
