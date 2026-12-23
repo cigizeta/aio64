@@ -1,6 +1,7 @@
 package io.github.cigizeta.aio64.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -286,12 +287,7 @@ fun PortraitScreen(
                     PortraitTab.AskAi -> AskMessage(state, content)
                 }
                 // The play screen's ☰: a centered dialog.
-                // Its dialogs are kept here: the card closes as they open.
-                var sync by remember { mutableStateOf(false) }
-                if (live && state.playCardOpen && pending == null && !offer) {
-                    PlayCard(state, onSync = { sync = true }, onAbout = { state.aboutOpen = true })
-                }
-                if (sync) SyncGamesDialog(state, onClose = { sync = false })
+                if (live && state.playCardOpen && pending == null && !offer) PlayCard(state)
             }
         }
         // Tinted like the top bar, so both read as bars.
@@ -439,12 +435,13 @@ private fun playersTitle(headers: Map<String, String>): String {
 }
 
 /** The portrait dialogs' frame: centered, rounded, tinted, [DIALOG_SHARE]
- * of the screen's width, its content scrolling when too tall. */
+ * of the screen's width up to [DIALOG_MAX_WIDTH] (a desktop window is far
+ * wider than a phone), as tall as its content, scrolling when too tall. */
 @Composable
 internal fun PortraitDialog(onDismiss: () -> Unit, content: @Composable () -> Unit) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
-            Modifier.fillMaxWidth(DIALOG_SHARE),
+            Modifier.widthIn(max = DIALOG_MAX_WIDTH).fillMaxWidth(DIALOG_SHARE),
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
@@ -1133,11 +1130,11 @@ private fun PlayMenu(state: AnalysisState, enabled: Boolean) {
 /**
  * The play screen's ☰, centered on the screen as the other dialogs (it
  * outgrew the space over the moves, developer): Offer draw and Resign, each
- * confirmed in the dialog before it is sent; then Sync games, Settings,
- * About. A tap outside closes it.
+ * confirmed in the dialog before it is sent. Nothing that More has (Sync
+ * games, Settings, About; developer, 2026-12-23). A tap outside closes it.
  */
 @Composable
-private fun PlayCard(state: AnalysisState, onSync: () -> Unit, onAbout: () -> Unit) {
+private fun PlayCard(state: AnalysisState) {
     state.revision
     val live = state.tree.live ?: return
     val asking = state.asking?.takeIf { it.gameId == live.gameId }
@@ -1179,21 +1176,6 @@ private fun PlayCard(state: AnalysisState, onSync: () -> Unit, onAbout: () -> Un
                 enabled = canPlay,
                 onClick = { state.ask(AnalysisState.PlayAction.RESIGN) },
             )
-            MenuRule()
-            // What harms no game: no copying (one tap from an outside
-            // engine), no editing of the moves. Notes are allowed in
-            // correspondence, as books are (developer).
-            fun pick(action: () -> Unit) {
-                state.closePlayCard()
-                action()
-            }
-            DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING,
-                text = { Text("Sync games") },
-                leadingIcon = { SyncIcon() },
-                onClick = { pick(onSync) },
-            )
-            DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING, text = { Text("Settings") }, leadingIcon = { GearIcon() }, onClick = { pick { state.settingsOpen = true } })
-            DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING, text = { Text("About") }, leadingIcon = { InfoIcon() }, onClick = { pick(onAbout) })
         }
     }
 }
@@ -1201,6 +1183,10 @@ private fun PlayCard(state: AnalysisState, onSync: () -> Unit, onAbout: () -> Un
 /** Portrait dialogs' width (the ☰ menu, About), as a share of the
  * screen's: one width for all (developer). */
 private const val DIALOG_SHARE = 0.75f
+
+/** Portrait dialogs' widest: a phone's 75% stays below it, so only wide
+ * windows (the desktop, a tablet) are capped (developer, 2026-12-23). */
+private val DIALOG_MAX_WIDTH = 400.dp
 
 /** The ☰ dialog's items: all as wide as the dialog. */
 internal val MENU_ITEM = Modifier.fillMaxWidth()
@@ -1210,17 +1196,15 @@ internal val MENU_PADDING = PaddingValues(horizontal = 20.dp)
 
 /**
  * ☰: everything that is not stepping through the moves or flipping, in
- * groups: game review; line (raise, delete); clipboard (copy PGN, copy
- * FEN, paste); then sync games, settings, about. Every planned item is
- * listed (developer): those not done yet say so when tapped.
+ * groups: game review; clipboard (copy PGN, copy FEN); on the Analysis
+ * board, new analysis and paste. Every planned item
+ * is listed (developer): those not done yet say so when tapped.
  */
 @Composable
 private fun PortraitMenu(state: AnalysisState) {
     val live = state.isLive
     var open by remember { mutableStateOf(false) }
-    var confirmDelete by remember { mutableStateOf(false) }
     var paste by remember { mutableStateOf(false) }
-    var sync by remember { mutableStateOf(false) }
     fun pick(action: () -> Unit) {
         open = false
         action()
@@ -1240,21 +1224,8 @@ private fun PortraitMenu(state: AnalysisState) {
                 enabled = !live,
                 onClick = { pick { state.notice = "Game review is not implemented yet." } },
             )
-            MenuRule()
-            // Line: both change the tree; neither on a live game, neither
-            // touching a played game's own moves.
-            DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING,
-                text = { Text("Raise line") },
-                leadingIcon = { RaiseIcon() },
-                enabled = state.canRaiseHere(),
-                onClick = { pick(state::raiseHere) },
-            )
-            DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING,
-                text = { Text("Delete from here") },
-                leadingIcon = { TrashIcon() },
-                enabled = state.canDeleteHere(),
-                onClick = { pick { confirmDelete = true } },
-            )
+            // No Raise line nor Delete from here: they edited a board's tree,
+            // which opening the game again rebuilds (developer, 2026-12-23).
             MenuRule()
             // Clipboard. Never in a live game: one tap from an outside engine.
             DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING,
@@ -1269,11 +1240,11 @@ private fun PortraitMenu(state: AnalysisState) {
                 enabled = !live,
                 onClick = { pick { copyToClipboard(state.tree.current.position.fen) } },
             )
-            MenuRule()
             // The Analysis board's alone, each replacing its content: a
             // finished game's ☰ acts on that game only (developer,
             // 2026-12-22).
             if (state.onAnalysisBoard) {
+                MenuRule()
                 DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING,
                     text = { Text("New analysis") },
                     leadingIcon = { NewAnalysisIcon() },
@@ -1284,24 +1255,12 @@ private fun PortraitMenu(state: AnalysisState) {
                     leadingIcon = { PasteIcon() },
                     onClick = { pick { if (state.canPaste()) paste = true } },
                 )
-                MenuRule()
             }
-            // Games and notes.
-            DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING,
-                text = { Text("Sync games") },
-                leadingIcon = { SyncIcon() },
-                onClick = { pick { sync = true } },
-            )
-            // Searching games is Finished games' filter; notes will be
-            // found through a repertoire slot, to be designed: no search
-            // item here.
-            // App: no rule before it (developer), one group with the above.
-            DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING, text = { Text("Settings") }, leadingIcon = { GearIcon() }, onClick = { pick { state.settingsOpen = true } })
-            DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING, text = { Text("About") }, leadingIcon = { InfoIcon() }, onClick = { pick { state.aboutOpen = true } })
+            // Sync games, Settings and About are More's alone (developer,
+            // 2026-12-23). Searching games is Finished games' filter; notes
+            // will be found through a repertoire slot, to be designed.
     }
-    if (confirmDelete) DeleteDialog(state, onClose = { confirmDelete = false })
     if (paste) PasteDialog(onOpen = state::paste, onClose = { paste = false })
-    if (sync) SyncGamesDialog(state, onClose = { sync = false })
 }
 
 /** "Sync games": two arcs, each ending in an arrowhead, chasing each other
@@ -1390,22 +1349,6 @@ private fun FlipIcon() {
             drawLine(color, Offset(x, tip), Offset(x - head, back), stroke, StrokeCap.Round)
             drawLine(color, Offset(x, tip), Offset(x + head, back), stroke, StrokeCap.Round)
         }
-    }
-}
-
-/** "Raise line": an arrow pointing up over a short bar, the line moving
- * up a place. Same size and stroke as the other menu icons. */
-@Composable
-private fun RaiseIcon() {
-    val color = LocalContentColor.current
-    Canvas(Modifier.size(16.dp)) {
-        val stroke = 2.dp.toPx()
-        val w = size.width
-        val c = w / 2
-        drawLine(color, Offset(c, w * 0.72f), Offset(c, stroke / 2), stroke, StrokeCap.Round)
-        drawLine(color, Offset(c, stroke / 2), Offset(c - w * 0.28f, w * 0.3f), stroke, StrokeCap.Round)
-        drawLine(color, Offset(c, stroke / 2), Offset(c + w * 0.28f, w * 0.3f), stroke, StrokeCap.Round)
-        drawLine(color, Offset(w * 0.15f, w - stroke / 2), Offset(w * 0.85f, w - stroke / 2), stroke, StrokeCap.Round)
     }
 }
 

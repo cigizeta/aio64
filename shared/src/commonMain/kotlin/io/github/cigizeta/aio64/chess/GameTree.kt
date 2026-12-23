@@ -37,15 +37,6 @@ class Node internal constructor(
         _children.remove(child)
     }
 
-    /** Moves [child] one place earlier among the children. */
-    internal fun raise(child: Node) {
-        val i = _children.indexOf(child)
-        if (i > 0) {
-            _children.removeAt(i)
-            _children.add(i - 1, child)
-        }
-    }
-
     /** Moves from the root to this node, in order. */
     fun path(): List<Node> = generateSequence(this) { it.parent }.toList().asReversed().drop(1)
 
@@ -119,32 +110,6 @@ class GameTree(
         val currentGone = generateSequence(current) { it.parent }.any { it === node }
         parent.remove(node)
         if (currentGone) current = parent
-    }
-
-    /** Where the variation through [node] branches off: the nearest node,
-     * [node] or before it, that is not its parent's first child. Null on
-     * the main line. */
-    private fun variationStart(node: Node): Node? =
-        generateSequence(node) { it.parent }.firstOrNull { n -> n.parent?.let { it.children.first() !== n } == true }
-
-    /**
-     * Whether the variation through [node] can be raised: there is one, and
-     * in a played game it would not take the place of the moves played (the
-     * main line of a played game is always the game).
-     */
-    fun canRaise(node: Node): Boolean {
-        val start = variationStart(node) ?: return false
-        val parent = start.parent ?: return false
-        return !(isPlayedGame && parent.isMainLine && parent.children.indexOf(start) == 1)
-    }
-
-    /** Raises the variation through [node] one place among its siblings;
-     * raised from second place, it becomes the main continuation there. */
-    fun raise(node: Node) {
-        require(node.root() === root) { "node from another tree" }
-        if (!canRaise(node)) return
-        val start = variationStart(node) ?: return
-        start.parent?.raise(start)
     }
 
     /** The main line's last node (the game's final position). */

@@ -79,32 +79,6 @@ private fun PromotionDialog(state: AnalysisState) {
     )
 }
 
-/** Asks before deleting the board's move and everything after it. */
-@Composable
-internal fun DeleteDialog(state: AnalysisState, onClose: () -> Unit) {
-    val node = state.tree.current
-    val n = state.movesFromHere()
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text("Delete from ${moveLabel(node)}?") },
-        text = {
-            Text(
-                if (n == 1) {
-                    "This move will be deleted."
-                } else {
-                    "This move and everything after it will be deleted: $n moves, variations included."
-                },
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                onClose()
-                state.deleteFromHere()
-            }) { Text("Delete") }
-        },
-        dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } },
-    )
-}
 
 /** A text area for a FEN or a PGN, focused on open. Open reads it: on
  * success the box closes and the new tree is current; otherwise the box

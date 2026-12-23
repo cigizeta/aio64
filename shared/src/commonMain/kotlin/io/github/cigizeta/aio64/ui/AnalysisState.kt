@@ -461,18 +461,6 @@ class AnalysisState(val trees: Trees = Trees()) {
         }
     }
 
-    /** Whether the board's move may be deleted: not the start, and in a
-     * played game not one of the game's own moves (its main line is always
-     * the moves played); variations always. */
-    fun canDeleteHere(): Boolean {
-        revision
-        val node = tree.current
-        val live = tree.live
-        // A live game holds only its real moves: nothing to delete.
-        if (live != null) return false
-        return node.parent != null && !(tree.isPlayedGame && node.isMainLine)
-    }
-
     /** Whether a piece may be moved on the board. Always in an analysis; in
      * a live game only your own pieces, on your turn, at the game's last
      * position (no variations: trying lines on the board is analysis). */
@@ -841,37 +829,6 @@ class AnalysisState(val trees: Trees = Trees()) {
         generateSequence(node) { it.parent }.last().let { root ->
             trees.list.firstOrNull { it.root === root }?.delete(node)
         }
-        changed()
-    }
-
-    /** How many moves deleting the board's move removes (it and every move
-     * after it, variations included). */
-    fun movesFromHere(): Int {
-        fun count(n: Node): Int = 1 + n.children.sumOf { count(it) }
-        return count(tree.current)
-    }
-
-    /** Deletes the board's move and every move after it; the board goes to
-     * the move before. */
-    fun deleteFromHere() {
-        if (!canDeleteHere()) return
-        tree.delete(tree.current)
-        changed()
-    }
-
-    /** Whether the variation through the board's move can be raised: never
-     * in a live game (no editing), never over a played game's own moves. */
-    fun canRaiseHere(): Boolean {
-        revision
-        if (tree.live != null) return false
-        return tree.canRaise(tree.current)
-    }
-
-    /** Raises the variation through the board's move one place; the board
-     * stays on its move. */
-    fun raiseHere() {
-        if (!canRaiseHere()) return
-        tree.raise(tree.current)
         changed()
     }
 

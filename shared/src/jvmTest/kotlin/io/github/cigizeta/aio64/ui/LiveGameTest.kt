@@ -48,7 +48,6 @@ class LiveGameTest {
         state.onEngineLines(START_FEN, listOf(InfoLine(multipv = 1, depth = 30, cp = 20, mate = null, pv = listOf("e2e4"))))
         assertNull(state.resultFor(START_FEN))
         assertEquals("Not during a live game.", state.askRefusal())
-        assertFalse(state.canDeleteHere())
         assertFalse(state.canPaste())
         assertEquals("Not during a live game.", state.paste(START_FEN))
         assertEquals(2, state.trees.list.size, "nothing was pasted")
@@ -293,8 +292,7 @@ class LiveGameTest {
         assertEquals(listOf("e2e4"), state.tree.root.children.map { it.move!!.uci })
         assertTrue(state.tree.current === state.tree.end)
         assertTrue(state.canMoveHere())
-        // A real move is never deleted; stepping back allows no variation.
-        assertFalse(state.canDeleteHere())
+        // Stepping back allows no variation.
         state.back()
         assertFalse(state.canMoveHere())
     }
