@@ -138,6 +138,9 @@ object ChessCom {
         val black = game.obj("black") ?: return Parsed.Rejected("$siteId: no black player")
         val whiteResult = white.str("result")
         val blackResult = black.str("result")
+        // Aborted: no result, nothing to keep, nothing to report, as Lichess's
+        // aborted games (developer, 2026-12-23).
+        if (whiteResult == "aborted" && blackResult == "aborted") return Parsed.Skipped(siteId)
         if (pgn == null || endTime == null || whiteResult == null || blackResult == null) {
             return Parsed.Rejected("$siteId: missing PGN, end time or result")
         }

@@ -84,6 +84,17 @@ class GamesTest {
     }
 
     @Test
+    fun chessComAbortedGamesAreSkipped() {
+        val json = """
+            {"url":"https://www.chess.com/game/live/155620601753","pgn":"[Result \"*\"]\n\n1. e4 *",
+             "time_control":"180","end_time":1761992500,"rated":true,"rules":"chess",
+             "white":{"username":"Carol","rating":1500,"result":"aborted"},
+             "black":{"username":"Dave","rating":1490,"result":"aborted"}}
+        """.trimIndent()
+        assertEquals(Parsed.Skipped("live/155620601753"), ChessCom.parse(json))
+    }
+
+    @Test
     fun epochMillis() {
         assertEquals(0L, epochMillisUtc(1970, 1, 1, 0, 0, 0))
         assertEquals(951_782_400_000L, epochMillisUtc(2000, 2, 29, 0, 0, 0))

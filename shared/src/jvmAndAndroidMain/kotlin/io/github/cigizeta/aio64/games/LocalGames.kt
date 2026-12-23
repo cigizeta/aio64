@@ -49,7 +49,11 @@ class LocalGames(
                 val stored: () -> Unit = { context.ensureActive(); added(account) }
                 try {
                     val counts = Sync.sync(db.of(account), step, stored)
-                    if (counts.rejected > 0) problems += "${account.label}: ${counts.rejected} games unreadable"
+                    if (counts.rejected > 0) {
+                        problems += "${account.label}: ${counts.rejected} games unreadable"
+                        // Which, and why: one line each.
+                        counts.unreadable.forEach { problems += "  $it" }
+                    }
                 } catch (e: SyncException) {
                     problems += "${account.label}: ${e.message}"
                 }

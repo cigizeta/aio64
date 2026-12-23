@@ -16,7 +16,11 @@ import java.time.ZoneOffset
 
 class SyncException(message: String) : Exception(message)
 
-data class SyncCounts(var added: Int = 0, var skipped: Int = 0, var rejected: Int = 0)
+data class SyncCounts(var added: Int = 0, var skipped: Int = 0, var rejected: Int = 0) {
+    /** Each rejected game's reason, as the parser gives it ("live/123: ..."),
+     * for the sync's summary: to find the games (developer, 2026-12-23). */
+    val unreadable: MutableList<String> = mutableListOf()
+}
 
 /**
  * Fetches finished games of public accounts (no login, no token). Requests
@@ -172,7 +176,10 @@ object Sync {
                 counts.skipped++
                 if (db.account.site == Site.Lichess) parsed.siteId?.let(db::deletePending)
             }
-            is Parsed.Rejected -> counts.rejected++
+            is Parsed.Rejected -> {
+                counts.rejected++
+                counts.unreadable += parsed.reason
+            }
         }
     }
 
@@ -240,7 +247,10 @@ object Sync {
                             counts.added++
                             added()
                         }
-                        is Parsed.Rejected -> counts.rejected++
+                        is Parsed.Rejected -> {
+                            counts.rejected++
+                            counts.unreadable += parsed.reason
+                        }
                         else -> counts.skipped++
                     }
                 }
