@@ -22,8 +22,12 @@ with its plan (to move to `done/` once the developer confirms it):
 
 **Open (2026-12-23):**
 
-- Game review version 1: designed (game-review-brainstorm.md, "Decided
-  (2026-12-23)"), plan in game-review-plan.md, waiting for approval.
+- Game review version 1: implemented and tried on the desktop
+  (game-review-plan.md, its Progress section); constants to tune by
+  dog-fooding.
+- Reviews much slower on the phone: settled (developer, 2026-12-23) by
+  one Stockfish at a time, the review's with four threads and the same
+  node budgets (review-one-engine-plan.md).
 - Every dialog modal (developer, 2026-12-23): clicking outside and Back
   do nothing, only the dialog's own buttons close it. List every dialog
   first and add a Close button where one relies on the outside click
@@ -34,9 +38,10 @@ with its plan (to move to `done/` once the developer confirms it):
   the shade without sound or pop-up, as Aio64 did: Android's own Do Not
   Disturb behaviour, no code change (the category stays out). The one
   notification that seemed hidden entirely was probably cancelled by the
-  app (no longer your turn, or the game opened). Left: a move with the app
-  closed and Do Not Disturb off should pop up (notifications-plan.md,
-  which stays active).
+  app (no longer your turn, or the game opened). Confirmed (developer,
+  2026-12-23): with Do Not Disturb off, a notification popped up
+  (notifications-plan.md can move to done/ once the questions below are
+  settled).
 - Notifying while the app is in front: keep posting, or post nothing (the
   list and the badge already tell)? Asked, not answered.
 - The notification icon's thickness: the developer judges on the phone.

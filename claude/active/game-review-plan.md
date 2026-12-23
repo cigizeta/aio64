@@ -188,3 +188,25 @@ how much stricter Stockfish's WDL scale makes the cutoffs.
   - Desktop and Android: the review launcher (the same Stockfish; none on
     the x86 emulators), the level remembered.
   - Test: `ReviewStateTest`.
+- Steps 7 to 10 written together (`ui/ReviewViews.kt`):
+  - `ReviewDialog`: modal (outside clicks and Back do nothing). Choosing:
+    the levels as radio buttons, Review and Cancel. Running: progress bar,
+    positions done of planned, Cancel. Deviation: relative costs ("the
+    quickest", "about twice as long as Fast", ...) instead of minute
+    estimates, which depend on the device.
+  - `PgnText`: the symbol after the move (none for best, excellent, good).
+  - `ReviewTab`: the counts per class and side, "Reviewed at", "Review
+    deeper"; the reason when a board cannot be reviewed; blank when live.
+  - The light bulb on a board not reviewed opens the dialog; the tab shows
+    once a review starts. Landscape shares the same panel, so step 10 needs
+    nothing of its own.
+- Dog-fooding refinements (2026-12-23): the dialog shows only the levels'
+  radio buttons; while running, "<Level> review", "Pass i" (1 to 3, the
+  third being the second bests) and the bar. The tab: "<Level> review"
+  with Review deeper (filled) on its right, then a table of symbol, class,
+  White, Black (counts right-aligned). Table symbols: the move list's
+  ASCII ones, plus ✓✓✓ best, ✓✓ excellent, ✓ good (table only, never in
+  the PGN). Tricky (!?) stays out. Each table row in its class's color,
+  in Chess.com's column order (class, White, symbol, Black). Standard is
+  always preselected (the remembered level and its setting removed); with
+  a single deeper level left, Review deeper starts it without the dialog.

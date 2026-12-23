@@ -6,13 +6,14 @@ import io.github.cigizeta.aio64.engine.Wdl
 
 /**
  * How hard a review looks: nodes per position in pass 1 ([n1], every
- * position) and pass 2 ([n2], the moves whose class is at stake). Each
- * level doubles the one before. Working values, like ReviewRules'.
+ * position) and pass 2 ([n2], the moves whose class is at stake).
+ * Standard doubles Fast; Deep is one and a half times Standard (developer,
+ * 2026-12-23). Working values, like ReviewRules'.
  */
 enum class ReviewLevel(val key: String, val title: String, val n1: Long, val n2: Long) {
     FAST("fast", "Fast", 500_000, 1_000_000),
     STANDARD("standard", "Standard", 1_000_000, 2_000_000),
-    DEEP("deep", "Deep", 2_000_000, 4_000_000),
+    DEEP("deep", "Deep", 1_500_000, 3_000_000),
     ;
 
     companion object {
@@ -24,9 +25,10 @@ enum class ReviewLevel(val key: String, val title: String, val n1: Long, val n2:
  * ply (see [classify]). */
 data class StoredReview(val level: ReviewLevel, val reviewedAt: Long, val classes: String)
 
-/** Positions searched so far, of those planned (the plan grows when pass 2
- * and the second-best searches are known). */
-data class ReviewProgress(val done: Int, val planned: Int)
+/** Searches done so far in [pass], of those it plans: pass 1 every position,
+ * pass 2 the deeper ones, pass 3 the second bests. A pass with nothing to
+ * search is skipped. */
+data class ReviewProgress(val pass: Int, val done: Int, val planned: Int)
 
 /**
  * Reviews one main line: [start] and its [moves] (UCI). Returns one class
@@ -61,8 +63,16 @@ fun review(
     val wdl = arrayOfNulls<Wdl>(plies + 1)
     val pv = Array(plies + 1) { emptyList<String>() }
     val forced = BooleanArray(plies) { positions[it].legalMoves.size == 1 }
+    var pass = 0
     var done = 0
     var planned = 0
+
+    fun startPass(size: Int) {
+        pass++
+        done = 0
+        planned = size
+        if (size > 0) onProgress(ReviewProgress(pass, 0, planned))
+    }
 
     /** A position that needs no search: the game is over there. */
     fun terminal(k: Int): Wdl? {
@@ -76,7 +86,7 @@ fun review(
         val line = engine.search(positions[k].fen, nodes) ?: return false
         wdl[k] = line.wdl ?: throw EngineException("Stockfish sent no win/draw/loss figures.")
         pv[k] = line.pv
-        onProgress(ReviewProgress(++done, planned))
+        onProgress(ReviewProgress(pass, ++done, planned))
         return true
     }
 
@@ -94,8 +104,7 @@ fun review(
     // Pass 1.
     val toSearch = (0..last).filter { k -> terminal(k) == null && !(k < plies && forced[k]) }
     for (k in 0..last) terminal(k)?.let { wdl[k] = it }
-    planned = toSearch.size
-    onProgress(ReviewProgress(0, planned))
+    startPass(toSearch.size)
     for (k in toSearch) if (!search(k, level.n1)) return null
     fillForced()
 
@@ -121,7 +130,7 @@ fun review(
     val again = flagged.flatMap { listOf(it, it + 1) }.distinct().sorted().filter { k ->
         k in toSearch && !ReviewRules.isDecisive(wdl[k]!!)
     }
-    planned += again.size
+    startPass(again.size)
     for (k in again) if (!search(k, level.n2)) return null
     fillForced()
 
@@ -131,12 +140,12 @@ fun review(
     val needSecond = (0 until plies).filter { i ->
         !forced[i] && playedBest(i) && positions[i].legalMoves.size > 1 && !ReviewRules.isDecisive(wdl[i]!!)
     }
-    planned += needSecond.size
+    startPass(needSecond.size)
     for (i in needSecond) {
         val others = positions[i].legalMoves.map { it.uci }.filter { it != played[i] }
         val line = engine.search(positions[i].fen, level.n2, others) ?: return null
         second[i] = line.wdl ?: throw EngineException("Stockfish sent no win/draw/loss figures.")
-        onProgress(ReviewProgress(++done, planned))
+        onProgress(ReviewProgress(pass, ++done, planned))
     }
 
     return classify(

@@ -257,8 +257,15 @@ fun PortraitScreen(
         val select = { it: PortraitTab ->
             // The open tab's own symbol too: a way out of the field.
             focus.clearFocus()
-            if (live) playTab = it else analysisTab = it
+            // The light bulb on a board not reviewed opens the review's
+            // dialog; its tab shows once a review starts (Cancel stays here).
+            if (it == PortraitTab.Review && !live && state.boardReview() == null && state.canReview()) {
+                state.openReviewDialog()
+            } else if (live) playTab = it else analysisTab = it
         }
+        // A review started (here or from the tab): its tab shows the result.
+        val reviewing = state.reviewRun != null
+        LaunchedEffect(reviewing) { if (reviewing && !live) analysisTab = PortraitTab.Review }
         // The tab's area: the open tab, or what must be answered first.
         val panel: @Composable (Modifier) -> Unit = { area ->
             Box(area) {
@@ -292,14 +299,7 @@ fun PortraitScreen(
                     PortraitTab.Explorer -> ExplorerTab(state, content)
                     PortraitTab.Wikibook -> WikibookTab(state, content)
                     PortraitTab.AskAi -> AskMessage(state, content)
-                    // Not designed yet: its place first (developer, 2026-12-23).
-                    PortraitTab.Review -> Box(content.padding(16.dp)) {
-                        Text(
-                            "Game review is not implemented yet.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    PortraitTab.Review -> ReviewTab(state, content)
                 }
                 // The play screen's ☰: a centered dialog.
                 if (live && state.playCardOpen && pending == null && !offer) PlayCard(state)

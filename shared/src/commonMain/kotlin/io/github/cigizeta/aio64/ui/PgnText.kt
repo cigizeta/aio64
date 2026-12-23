@@ -129,8 +129,11 @@ private fun PgnFlow(
                     continue
                 }
                 val isCurrent = node === current
+                // A reviewed move's symbol (!!, !, ?!, ?, ??, *), shown here
+                // only: Copy PGN writes none.
+                val symbol = state.classOf(node)?.symbol.orEmpty()
                 Text(
-                    token.text,
+                    token.text + symbol,
                     modifier = Modifier
                         .then(if (isCurrent) Modifier.background(MaterialTheme.colorScheme.primaryContainer) else Modifier)
                         .clickable { state.goTo(node) }

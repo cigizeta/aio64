@@ -50,6 +50,7 @@ internal fun ScreenDialogs(state: AnalysisState) {
     LaunchedEffect(board) { state.loadReview() }
     val run = state.reviewRun
     LaunchedEffect(run?.tree, run?.level) { if (run != null) state.runReview() }
+    ReviewDialog(state)
     state.notice?.let { message ->
         AlertDialog(
             onDismissRequest = { state.notice = null },

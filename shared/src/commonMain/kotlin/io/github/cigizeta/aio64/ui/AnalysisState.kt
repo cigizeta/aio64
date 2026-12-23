@@ -344,6 +344,16 @@ class AnalysisState(val trees: Trees = Trees()) {
      * [status] saying why. Known results are dropped: they were computed
      * with the old options (e.g. fewer lines). */
     fun attachEngine(newEngine: Analyzer?, status: String? = null) {
+        // One Stockfish at a time (developer, 2026-12-23): an engine that
+        // finished starting during a review goes; the review restarts the
+        // board's engine, with the latest settings, when it ends.
+        if (reviewRun != null && newEngine != null) {
+            newEngine.close()
+            engine?.close()
+            engine = null
+            engineStatus = REVIEWING
+            return
+        }
         engine?.close()
         engine = newEngine
         results.clear()
@@ -359,9 +369,20 @@ class AnalysisState(val trees: Trees = Trees()) {
         engineStatus = STARTING_ENGINE
     }
 
+    /** Starts the board's engine again with the current settings; set by
+     * the app. Called when a review, which closed it, ends. */
+    var restartEngine: () -> Unit = {}
+
+    /** The app is closing: nothing restarts the board's engine. */
+    @kotlin.concurrent.Volatile private var closing = false
+
     fun closeEngine() {
+        closing = true
         engine?.close()
         engine = null
+        // A review under way is lost with the app (developer, 2026-12-23).
+        reviewCancelled = true
+        reviewEngine?.cancel()
     }
 
     /** The engine's callback. The running search replaces an earlier one's
@@ -481,13 +502,6 @@ class AnalysisState(val trees: Trees = Trees()) {
     /** Starts the review's own engine; set by the app. Null: no review. */
     var reviewLauncher: ReviewEngineLauncher? = null
 
-    /** The level chosen last, preselected in the dialog; set by the app at
-     * startup, from the settings. */
-    var reviewLevel by mutableStateOf(ReviewLevel.STANDARD)
-
-    /** Saves the level just chosen; set by the app at startup. */
-    var onReviewLevelChosen: (ReviewLevel) -> Unit = {}
-
     /** A board's review: its level, and one class code per main-line ply. */
     class BoardReview(val level: ReviewLevel, val classes: String)
 
@@ -532,8 +546,13 @@ class AnalysisState(val trees: Trees = Trees()) {
         !tree.isLive && tree.root.children.isNotEmpty() && reviewLauncher != null &&
             reviewLevels().isNotEmpty() && reviewRun == null
 
+    /** The light bulb's and the buttons' action: the dialog's choice of
+     * level, or, with a single level left, that review at once (nothing to
+     * choose, developer 2026-12-23). */
     fun openReviewDialog() {
-        if (canReview()) reviewChoosing = true
+        if (!canReview()) return
+        val levels = reviewLevels()
+        if (levels.size == 1) startReview(levels.single()) else reviewChoosing = true
     }
 
     fun closeReviewDialog() {
@@ -545,8 +564,6 @@ class AnalysisState(val trees: Trees = Trees()) {
     fun startReview(level: ReviewLevel) {
         reviewChoosing = false
         if (!canReview() || level !in reviewLevels()) return
-        reviewLevel = level
-        onReviewLevelChosen(level)
         reviewCancelled = false
         reviewRun = ReviewRun(tree, level)
         analyzeCurrent()
@@ -574,6 +591,11 @@ class AnalysisState(val trees: Trees = Trees()) {
         val t = current.tree
         val start = t.root.position
         val moves = t.root.mainContinuation().drop(1).mapNotNull { it.move?.uci }
+        // One Stockfish at a time: the board's engine closes for the review.
+        engine?.close()
+        engine = null
+        results.clear()
+        engineStatus = REVIEWING
         try {
             val classes = coroutineScope {
                 val work = async(Dispatchers.Default) {
@@ -611,7 +633,7 @@ class AnalysisState(val trees: Trees = Trees()) {
             notice = e.message
         } finally {
             reviewRun = null
-            analyzeCurrent()
+            if (!closing) restartEngine()
         }
     }
 
@@ -1461,6 +1483,7 @@ class AnalysisState(val trees: Trees = Trees()) {
     companion object {
         const val NO_ENGINE = "No engine."
         const val STARTING_ENGINE = "Starting the engine..."
+        const val REVIEWING = "Paused during the game review."
 
         /** How long the sending dialog waits for Lichess before saying it did
          * not answer (Chess.com's value is not published; developer,

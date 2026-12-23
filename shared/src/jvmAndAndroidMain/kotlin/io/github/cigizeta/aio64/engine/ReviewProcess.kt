@@ -11,10 +11,11 @@ import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 /**
- * The bundled Stockfish as a review's engine: a process of its own, started
- * for one review and closed after it, so the board's engine and settings
- * are never touched. One thread (the machine stays free), 16 MB of hash,
- * one line, and WDL (`UCI_ShowWDL`), which the review's measure is made of.
+ * The bundled Stockfish as a review's engine: started for one review and
+ * closed after it, while the board's engine is closed (one Stockfish at a
+ * time, developer 2026-12-23). Four threads (fewer on a machine with fewer
+ * cores), one 16 MB hash never cleared between positions, one line, and WDL
+ * (`UCI_ShowWDL`), which the review's measure is made of.
  */
 class ReviewProcess private constructor(
     private val process: Process,
@@ -96,6 +97,10 @@ class ReviewProcess private constructor(
     companion object {
         private const val END = "\u0000end"
         const val HASH_MB = 16
+        private const val MAX_THREADS = 4
+
+        /** Four threads, or as many as the machine has cores. */
+        val threads: Int get() = minOf(MAX_THREADS, Runtime.getRuntime().availableProcessors()).coerceAtLeast(1)
 
         /** Starts the engine at [executable] for a review and completes the
          * UCI handshake, or fails with a plain message. */
@@ -114,7 +119,7 @@ class ReviewProcess private constructor(
                 process.destroy()
                 throw EngineException("Stockfish did not answer.")
             }
-            engine.send("setoption name Threads value 1")
+            engine.send("setoption name Threads value $threads")
             engine.send("setoption name Hash value $HASH_MB")
             engine.send("setoption name MultiPV value 1")
             engine.send("setoption name UCI_ShowWDL value true")

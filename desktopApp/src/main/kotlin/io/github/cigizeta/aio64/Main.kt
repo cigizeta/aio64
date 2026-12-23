@@ -30,7 +30,6 @@ import io.github.cigizeta.aio64.book.ResourceBook
 import io.github.cigizeta.aio64.engine.EngineException
 import io.github.cigizeta.aio64.engine.EngineProcess
 import io.github.cigizeta.aio64.engine.ReviewProcess
-import io.github.cigizeta.aio64.review.ReviewLevel
 import io.github.cigizeta.aio64.games.AccountCheck
 import io.github.cigizeta.aio64.games.GamesDb
 import io.github.cigizeta.aio64.games.LocalGames
@@ -179,7 +178,6 @@ fun main(args: Array<String>) {
     val launcher = EngineProcess.launcher(stockfish)
     // Game review runs its own Stockfish, the same executable.
     state.reviewLauncher = ReviewProcess.launcher(stockfish)
-    state.reviewLevel = ReviewLevel.of(currentSettings.reviewLevel.orEmpty()) ?: ReviewLevel.STANDARD
     // One thread starts engines in order, so quick option changes cannot
     // race: the last options win.
     val engineStarter = Executors.newSingleThreadExecutor { Thread(it, "engine-start").apply { isDaemon = true } }
@@ -209,6 +207,8 @@ fun main(args: Array<String>) {
 
     // The engine starts in the background so the window opens at once.
     startEngine(currentSettings.engineOptions())
+    // A game review closes it (one Stockfish at a time) and asks for it back.
+    state.restartEngine = { startEngine(currentSettings.engineOptions()) }
 
     // Lichess correspondence games: alive as long as the app, restarted when
     // the token changes. Its state is Compose state, so it runs on the UI
@@ -323,8 +323,6 @@ fun main(args: Array<String>) {
             settingsStore.save(new)
         }
         state.onAiAppChosen = { id -> updateSettings(settings.copy(aiApp = id)) }
-        state.onReviewLevelChosen = { level -> updateSettings(settings.copy(reviewLevel = level.key)) }
-
         /** Deletes the token here at once, then revokes it on Lichess. */
         fun dropToken() {
             val token = lichessToken
@@ -495,19 +493,6 @@ fun main(args: Array<String>) {
                 window.toFront()
                 window.requestFocus()
             }
-            if (confirmClose) {
-                AlertDialog(
-                    onDismissRequest = { confirmClose = false },
-                    title = { Text("Close Aio64?") },
-                    confirmButton = {
-                        TextButton(onClick = {
-                            confirmClose = false
-                            close()
-                        }) { Text("Close") }
-                    },
-                    dismissButton = { TextButton(onClick = { confirmClose = false }) { Text("Cancel") } },
-                )
-            }
             // Never smaller than the smallest tablet held sideways, unless the
             // screen itself is (developer, 2026-12-22).
             LaunchedEffect(Unit) {
@@ -563,6 +548,21 @@ fun main(args: Array<String>) {
                     },
                 )
             })
+            // After the app, so above its own dialogs: a modal one before it
+            // took the clicks meant for Close.
+            if (confirmClose) {
+                AlertDialog(
+                    onDismissRequest = { confirmClose = false },
+                    title = { Text("Close Aio64?") },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            confirmClose = false
+                            close()
+                        }) { Text("Close") }
+                    },
+                    dismissButton = { TextButton(onClick = { confirmClose = false }) { Text("Cancel") } },
+                )
+            }
         }
     }
 }

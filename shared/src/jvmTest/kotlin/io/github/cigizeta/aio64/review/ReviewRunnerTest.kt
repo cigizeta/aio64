@@ -95,8 +95,9 @@ class ReviewRunnerTest {
         val moves = listOf("e2e4", "e7e5")
         val seen = mutableListOf<ReviewProgress>()
         review(start, moves, ReviewLevel.FAST, followsTheGame(moves)) { seen += it }
-        val final = seen.last()
-        assertEquals(final.planned, final.done)
-        assertTrue(seen.zipWithNext().all { (a, b) -> b.done >= a.done })
+        assertEquals(1, seen.first().pass)
+        // Every pass counts up to its own plan, and passes only go forward.
+        for ((_, steps) in seen.groupBy { it.pass }) assertEquals(steps.last().planned, steps.last().done)
+        assertTrue(seen.zipWithNext().all { (a, b) -> b.pass > a.pass || (b.pass == a.pass && b.done >= a.done) })
     }
 }

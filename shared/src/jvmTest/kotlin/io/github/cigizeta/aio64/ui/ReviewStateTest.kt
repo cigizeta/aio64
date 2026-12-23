@@ -2,6 +2,7 @@ package io.github.cigizeta.aio64.ui
 
 import io.github.cigizeta.aio64.chess.GameTree
 import io.github.cigizeta.aio64.chess.Trees
+import io.github.cigizeta.aio64.engine.Analyzer
 import io.github.cigizeta.aio64.engine.InfoLine
 import io.github.cigizeta.aio64.engine.Wdl
 import io.github.cigizeta.aio64.games.AccountSummary
@@ -74,8 +75,6 @@ class ReviewStateTest {
     fun aStoredGamesReviewIsShownAndSaved() {
         val games = FakeGames()
         val state = state(games)
-        var chosen: ReviewLevel? = null
-        state.onReviewLevelChosen = { chosen = it }
         state.openPlayed(record)
 
         assertTrue(state.canReview())
@@ -84,8 +83,6 @@ class ReviewStateTest {
         state.startReview(ReviewLevel.FAST)
         assertFalse(state.reviewChoosing)
         assertNotNull(state.reviewRun)
-        assertEquals(ReviewLevel.FAST, chosen)
-        assertEquals(ReviewLevel.FAST, state.reviewLevel)
 
         runBlocking { state.runReview() }
         assertNull(state.reviewRun)
@@ -136,6 +133,40 @@ class ReviewStateTest {
         assertNull(state.reviewRun)
         assertNull(state.boardReview())
         assertTrue(games.saved.isEmpty())
+    }
+
+    /** A board engine that only records being closed. */
+    private class BoardEngine : Analyzer {
+        var closed = false
+        override val name = "Board"
+        override fun analyze(fen: String) {}
+        override fun stop() {}
+        override fun close() { closed = true }
+    }
+
+    @Test
+    fun theBoardsEngineMakesRoomForTheReview() {
+        val state = state(FakeGames())
+        state.openPlayed(record)
+        val board = BoardEngine()
+        state.attachEngine(board)
+        var restarts = 0
+        // One Stockfish at a time: the board's engine closes while the
+        // review searches, and one started meanwhile goes too.
+        val late = BoardEngine()
+        state.reviewLauncher = io.github.cigizeta.aio64.review.ReviewEngineLauncher {
+            assertTrue(board.closed)
+            state.attachEngine(late)
+            assertTrue(late.closed)
+            assertEquals(AnalysisState.REVIEWING, state.engineStatus)
+            FakeEngine()
+        }
+        state.restartEngine = { restarts++ }
+        state.startReview(ReviewLevel.FAST)
+        runBlocking { state.runReview() }
+        assertEquals("eee", state.boardReview()?.classes)
+        // Asked back once, after the review.
+        assertEquals(1, restarts)
     }
 
     @Test
