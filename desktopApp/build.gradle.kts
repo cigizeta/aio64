@@ -94,6 +94,9 @@ compose.desktop {
             targetFormats(TargetFormat.Deb, TargetFormat.Msi, TargetFormat.Dmg)
             packageName = "Aio64"
             packageVersion = project.version.toString()
+            // Aio64.exe's "Company", which Windows shows as the publisher (Settings, Apps,
+            // Startup); "Unknown" without it. The same name as the MSI's Manufacturer.
+            vendor = "cigizeta"
             // The Lichess sign-in's short-lived loopback address (LichessSignIn):
             // not in the runtime jpackage trims down by default.
             modules("jdk.httpserver")
