@@ -58,6 +58,10 @@ interface Analyzer {
 
     /** Continues after [freeze]; nothing otherwise. */
     fun thaw() {}
+
+    /** A game review's engine on this same process (one Stockfish at a
+     * time), or null when this engine cannot review (the fake one). */
+    fun reviewEngine(): io.github.cigizeta.aio64.review.ReviewEngine? = null
 }
 
 class EngineException(message: String) : Exception(message)

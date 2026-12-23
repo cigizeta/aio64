@@ -34,7 +34,6 @@ import io.github.cigizeta.aio64.chess.Trees
 import io.github.cigizeta.aio64.engine.EngineException
 import io.github.cigizeta.aio64.engine.EngineProcess
 import io.github.cigizeta.aio64.engine.FakeAnalyzer
-import io.github.cigizeta.aio64.engine.ReviewProcess
 import io.github.cigizeta.aio64.engine.Signals
 import io.github.cigizeta.aio64.games.AccountCheck
 import io.github.cigizeta.aio64.games.LocalGames
@@ -275,15 +274,6 @@ private object AppState {
         it.keepEndedOnPlayingBoard = true
         val app = context.applicationContext
         it.onAiAppChosen = { id -> updateSettings(app, settings.copy(aiApp = id)) }
-        // Game review runs its own Stockfish, the same executable, while the
-        // board's is closed (one Stockfish at a time), and asks for that one
-        // back at its end. None where the board has none (the x86 emulators).
-        it.reviewLauncher = if (Build.SUPPORTED_ABIS.firstOrNull() == "arm64-v8a") {
-            ReviewProcess.launcher { File(app.applicationInfo.nativeLibraryDir, "libstockfish.so") }
-        } else {
-            null
-        }
-        it.restartEngine = { startEngine(app, it) }
         it.book = { ResourceBook.book }
         it.openings = ResourceOpenings
         it.wikibook = WikiReader(StoredWikibook(WikiStore(File(context.filesDir, "wikibook"))))

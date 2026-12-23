@@ -64,7 +64,7 @@ private const val PAGE_NUMBERS = 3
  * the game on the one board, at its end, in place of what it held.
  */
 @Composable
-fun FinishedGames(state: AnalysisState, modifier: Modifier) {
+fun FinishedGames(state: AnalysisState, modifier: Modifier, header: (@Composable () -> Unit)? = null) {
     val games = state.games
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val scope = rememberCoroutineScope()
@@ -144,6 +144,8 @@ fun FinishedGames(state: AnalysisState, modifier: Modifier) {
     // The scroll bar (the desktop only) in the list's right margin.
     Box(modifier) {
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp), state = listState) {
+        // The "Last synced" line scrolls with the list (developer).
+        if (header != null) item { header() }
         // The one filter: which followed account; only when there is a choice.
         if (accounts != null && accounts.size >= 2) {
             item { AccountLine(account, onClick = { choosing = true }) }

@@ -129,7 +129,7 @@ internal fun EngineLines(state: AnalysisState, modifier: Modifier, full: Boolean
             Status.STALEMATE -> "Stalemate: draw."
             else -> null
         }
-        val message = over ?: state.engineStatus
+        val message = over ?: state.engineStatus ?: state.reviewBusy()
         if (message != null) {
             Text(message, style = small, color = muted)
             return@Column

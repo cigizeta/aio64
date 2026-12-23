@@ -50,23 +50,23 @@ class ReviewRunnerTest {
     fun theGamesOwnMovesAreBestAndTheirAlternativesAreSearched() {
         val moves = listOf("e2e4", "e7e5")
         val engine = followsTheGame(moves)
-        assertEquals("bb", review(start, moves, ReviewLevel.FAST, engine))
+        assertEquals("bb", review(start, moves, engine))
 
-        val pass1 = engine.calls.filter { it.nodes == ReviewLevel.FAST.n1 }
+        val pass1 = engine.calls.filter { it.nodes == ReviewNodes.PASS1 }
         assertEquals(3, pass1.size, "every position once in pass 1")
         val seconds = engine.calls.filter { it.searchmoves != null }
         assertEquals(2, seconds.size, "a second best for each best move")
         assertFalse(seconds[0].searchmoves!!.contains("e2e4"))
-        assertTrue(seconds.all { it.nodes == ReviewLevel.FAST.n2 })
+        assertTrue(seconds.all { it.nodes == ReviewNodes.PASS2 })
         // Best moves are at stake (great, brilliant): pass 2 looks again.
-        assertTrue(engine.calls.count { it.nodes == ReviewLevel.FAST.n2 && it.searchmoves == null } > 0)
+        assertTrue(engine.calls.count { it.nodes == ReviewNodes.PASS2 && it.searchmoves == null } > 0)
     }
 
     @Test
     fun aCancelledReviewReturnsNothing() {
         val moves = listOf("e2e4", "e7e5")
         val engine = FakeEngine(cancelAt = 2) { _, _ -> even to listOf("a2a3") }
-        assertNull(review(start, moves, ReviewLevel.STANDARD, engine))
+        assertNull(review(start, moves, engine))
     }
 
     @Test
@@ -74,7 +74,7 @@ class ReviewRunnerTest {
         // Black's king can only go to h7.
         val p = Position.fromFen("R6k/8/5K2/8/8/8/8/8 b - - 0 1")!!
         val engine = FakeEngine { _, _ -> even to listOf("a8a1") }
-        assertEquals("-", review(p, listOf("h8h7"), ReviewLevel.FAST, engine))
+        assertEquals("-", review(p, listOf("h8h7"), engine))
         assertTrue(engine.calls.none { it.fen == p.fen })
     }
 
@@ -85,7 +85,7 @@ class ReviewRunnerTest {
         val engine = FakeEngine { _, searchmoves ->
             if (searchmoves == null) Wdl.WON to listOf("a1a8") else even to listOf(searchmoves.first())
         }
-        val classes = review(p, listOf("a1a8"), ReviewLevel.FAST, engine)
+        val classes = review(p, listOf("a1a8"), engine)
         assertEquals("b", classes)
         assertTrue(engine.calls.none { it.fen == mated.fen })
     }
@@ -94,7 +94,7 @@ class ReviewRunnerTest {
     fun progressCountsUpToThePlan() {
         val moves = listOf("e2e4", "e7e5")
         val seen = mutableListOf<ReviewProgress>()
-        review(start, moves, ReviewLevel.FAST, followsTheGame(moves)) { seen += it }
+        review(start, moves, followsTheGame(moves)) { seen += it }
         assertEquals(1, seen.first().pass)
         // Every pass counts up to its own plan, and passes only go forward.
         for ((_, steps) in seen.groupBy { it.pass }) assertEquals(steps.last().planned, steps.last().done)

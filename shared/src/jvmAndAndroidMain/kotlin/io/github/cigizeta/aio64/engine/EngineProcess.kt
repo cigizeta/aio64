@@ -5,7 +5,9 @@ import java.io.BufferedReader
 import java.io.BufferedWriter
 import java.io.File
 import java.io.IOException
+import io.github.cigizeta.aio64.review.ReviewEngine
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
@@ -30,12 +32,21 @@ class EngineProcess private constructor(
     private val pid: Int?,
     private val signals: Signals?,
     private val depth: Int?,
+    private val lines: Int,
     private val onLines: (fen: String, lines: List<InfoLine>) -> Unit,
 ) : Analyzer {
     private val writer: BufferedWriter = process.outputStream.bufferedWriter()
     private val uciOk = CountDownLatch(1)
     private val readyOk = CountDownLatch(1)
     private val lock = Any()
+
+    /** The MultiPV the engine is set to: the user's lines, or 1 after a
+     * review's search. */
+    private var multiPv = lines
+
+    /** While a review's search runs: where its output goes, instead of the
+     * board's. */
+    private var reviewLines: LinkedBlockingQueue<String>? = null
 
     /** The FEN being searched, until its `bestmove` arrives. */
     private var searching: String? = null
@@ -57,10 +68,16 @@ class EngineProcess private constructor(
             } catch (_: IOException) {
                 // Process ended.
             }
+            synchronized(lock) { reviewLines?.put(END) }
         }
     }
 
     private fun handle(line: String) {
+        // A review's search: all of its output is the review's.
+        synchronized(lock) { reviewLines }?.let {
+            it.put(line)
+            return
+        }
         when {
             line.startsWith("id name ") -> name = line.removePrefix("id name ").trim()
             line == "uciok" -> uciOk.countDown()
@@ -100,12 +117,88 @@ class EngineProcess private constructor(
 
     /** Called with [lock] held. */
     private fun startPending() {
+        if (reviewLines != null) return // after the review's search
         val fen = pending ?: return
         pending = null
         searching = fen
         current.clear()
+        // Back to the user's lines after a review's search.
+        if (multiPv != lines) {
+            send("setoption name MultiPV value $lines")
+            multiPv = lines
+        }
         send("position fen $fen")
         send(Uci.goCommand(depth))
+    }
+
+    /**
+     * One search for a game review, on this same process (one Stockfish at a
+     * time, developer 2026-12-23): ends the board's search if one runs, sets
+     * MultiPV 1 (more lines would spread the node budget), searches [fen]
+     * for [nodes], and returns the last main line, or null when [cancelled]
+     * or the engine ended. Blocking. The board asks nothing while a review
+     * runs; a board position asked meanwhile is searched afterwards.
+     */
+    private fun reviewSearch(fen: String, nodes: Long, searchmoves: List<String>?, cancelled: () -> Boolean): InfoLine? {
+        val queue = LinkedBlockingQueue<String>()
+        // Options change only between searches: the board's ends first.
+        while (true) {
+            if (cancelled() || !process.isAlive) return null
+            val started = synchronized(lock) {
+                if (searching == null) {
+                    if (multiPv != 1) {
+                        send("setoption name MultiPV value 1")
+                        multiPv = 1
+                    }
+                    reviewLines = queue
+                    send("position fen $fen")
+                    val restrict = if (searchmoves.isNullOrEmpty()) "" else " searchmoves ${searchmoves.joinToString(" ")}"
+                    send("go nodes $nodes$restrict")
+                    true
+                } else {
+                    // The board's search ends, and nothing follows it.
+                    pending = null
+                    if (!stopping) {
+                        stopping = true
+                        send("stop")
+                    }
+                    false
+                }
+            }
+            if (started) break
+            Thread.sleep(10)
+        }
+        var last: InfoLine? = null
+        try {
+            while (true) {
+                val line = queue.take()
+                if (line == END) return null
+                if (line.startsWith("bestmove")) break
+                Uci.parseInfo(line)?.takeIf { it.multipv == 1 }?.let { last = it }
+            }
+        } finally {
+            synchronized(lock) {
+                reviewLines = null
+                if (pending != null) startPending()
+            }
+        }
+        // After a stop, the last line may be a depth left half done.
+        return if (cancelled()) null else last
+    }
+
+    /** A review's engine on this process: [ReviewEngine.close] leaves the
+     * process to the board; [ReviewEngine.cancel] ends the search under way
+     * and refuses any later one. */
+    override fun reviewEngine(): ReviewEngine = object : ReviewEngine {
+        @Volatile private var cancelled = false
+        override val name: String get() = this@EngineProcess.name
+        override fun search(fen: String, nodes: Long, searchmoves: List<String>?): InfoLine? =
+            if (cancelled) null else reviewSearch(fen, nodes, searchmoves) { cancelled }
+        override fun cancel() {
+            cancelled = true
+            synchronized(lock) { if (reviewLines != null) send("stop") }
+        }
+        override fun close() {}
     }
 
     override fun analyze(fen: String) {
@@ -147,6 +240,8 @@ class EngineProcess private constructor(
         val pid = pid ?: return false
         val signals = signals ?: return false
         if (!process.isAlive) return false
+        // A review's search goes on in the background (developer).
+        if (synchronized(lock) { reviewLines != null }) return false
         signals.freeze(pid)
         frozen = true
         return true
@@ -167,6 +262,8 @@ class EngineProcess private constructor(
     }
 
     companion object {
+        private const val END = "\u0000end"
+
         /**
          * Starts the engine at [executable] with [options] and completes the
          * UCI handshake, or fails with a plain message. With [signals]
@@ -200,7 +297,7 @@ class EngineProcess private constructor(
             } catch (_: IOException) {
                 null
             }
-            val engine = EngineProcess(process, output, pid, signals, options.depth, onLines)
+            val engine = EngineProcess(process, output, pid, signals, options.depth, options.lines, onLines)
             engine.send("uci")
             if (!engine.uciOk.await(5, TimeUnit.SECONDS)) {
                 process.destroy()
@@ -209,6 +306,8 @@ class EngineProcess private constructor(
             engine.send("setoption name Threads value ${options.threads}")
             engine.send("setoption name Hash value ${options.hashMb}")
             engine.send("setoption name MultiPV value ${options.lines}")
+            // A game review reads them; the board ignores them.
+            engine.send("setoption name UCI_ShowWDL value true")
             engine.send("isready")
             if (!engine.readyOk.await(10, TimeUnit.SECONDS)) {
                 process.destroy()

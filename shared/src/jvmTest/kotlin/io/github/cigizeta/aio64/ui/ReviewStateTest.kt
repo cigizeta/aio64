@@ -14,14 +14,15 @@ import io.github.cigizeta.aio64.games.GamesService
 import io.github.cigizeta.aio64.games.OpponentSuggestion
 import io.github.cigizeta.aio64.review.MoveClass
 import io.github.cigizeta.aio64.review.ReviewEngine
-import io.github.cigizeta.aio64.review.ReviewLevel
 import io.github.cigizeta.aio64.review.StoredReview
 import io.github.cigizeta.aio64.settings.Account
 import io.github.cigizeta.aio64.settings.Site
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -36,20 +37,32 @@ class ReviewStateTest {
     )
 
     /** An engine that finds every position even, its best move never the
-     * one played: every move comes out excellent. Cancelled, it returns
-     * nothing. */
+     * one played: every move comes out excellent. */
     private class FakeEngine : ReviewEngine {
-        @Volatile var cancelled = false
         override val name = "Fake"
         override fun search(fen: String, nodes: Long, searchmoves: List<String>?): InfoLine? =
-            if (cancelled) null else InfoLine(1, 20, 0, null, listOf("a2a3"), Wdl(100, 800, 100))
-        override fun cancel() { cancelled = true }
+            InfoLine(1, 20, 0, null, listOf("a2a3"), Wdl(100, 800, 100))
+        override fun cancel() {}
         override fun close() {}
     }
 
-    /** Only the review part of the games database. */
-    private class FakeGames(var stored: StoredReview? = null) : GamesService {
+    /** The board's engine: records stops, and lends [reviewer] (none: it
+     * cannot review). */
+    private class BoardEngine(private val reviewer: ReviewEngine? = FakeEngine()) : Analyzer {
+        var analyzed = 0
+        override val name = "Board"
+        override fun analyze(fen: String) { analyzed++ }
+        override fun stop() {}
+        override fun close() {}
+        override fun reviewEngine() = reviewer
+    }
+
+    /** Only the review part of the games database, holding [records]. */
+    private class FakeGames(vararg records: GameRecord) : GamesService {
+        val records = records.toMutableList()
+        var stored: StoredReview? = null
         val saved = mutableListOf<Pair<String, StoredReview>>()
+        val queued = mutableListOf<Pair<Site, String>>()
         override suspend fun summaries(): List<AccountSummary> = emptyList()
         override suspend fun syncAll(added: (Account) -> Unit, progress: (String) -> Unit) = ""
         override suspend fun lastSync(): String? = null
@@ -62,118 +75,120 @@ class ReviewStateTest {
             saved += siteId to review
             return true
         }
+        override suspend fun game(site: Site, siteId: String) = records.firstOrNull { it.site == site && it.siteId == siteId }
+        override suspend fun enqueue(site: Site, siteId: String): Boolean {
+            if (game(site, siteId) == null || (site to siteId) in queued) return false
+            queued += site to siteId
+            return true
+        }
+        override suspend fun dequeue(site: Site, siteId: String) { queued.remove(site to siteId) }
+        override suspend fun queue() = queued.toList()
     }
 
-    private fun state(games: FakeGames, engine: FakeEngine = FakeEngine()): AnalysisState {
+    private fun state(games: FakeGames, board: BoardEngine = BoardEngine()): AnalysisState {
         val state = AnalysisState(Trees(GameTree()))
         state.games = games
-        state.reviewLauncher = io.github.cigizeta.aio64.review.ReviewEngineLauncher { engine }
+        state.attachEngine(board)
         return state
     }
 
+    /** Runs the queue's loop until the queue is empty, then stops it. */
+    private fun AnalysisState.drainQueue(games: FakeGames) = runBlocking {
+        val loop = launch { runReviewQueue() }
+        withTimeout(10_000) {
+            while (games.queued.isNotEmpty() || reviewRun != null) delay(10)
+        }
+        loop.cancel()
+    }
+
     @Test
-    fun aStoredGamesReviewIsShownAndSaved() {
-        val games = FakeGames()
+    fun aQueuedGameIsReviewedAndSaved() {
+        val games = FakeGames(record)
         val state = state(games)
         state.openPlayed(record)
+        assertEquals(AnalysisState.ReviewState.NotReviewed, state.reviewState())
 
-        assertTrue(state.canReview())
-        state.openReviewDialog()
-        assertTrue(state.reviewChoosing)
-        state.startReview(ReviewLevel.FAST)
-        assertFalse(state.reviewChoosing)
-        assertNotNull(state.reviewRun)
+        runBlocking { state.queueReview() }
+        assertEquals(AnalysisState.ReviewState.Queued, state.reviewState())
+        assertEquals(listOf(Site.Lichess to "g1"), games.queued)
 
-        runBlocking { state.runReview() }
-        assertNull(state.reviewRun)
+        state.drainQueue(games)
         val review = assertNotNull(state.boardReview())
-        assertEquals(ReviewLevel.FAST, review.level)
         assertEquals("eee", review.classes)
-        val first = state.tree.root.children.first()
-        assertEquals(MoveClass.EXCELLENT, state.classOf(first))
+        assertEquals(AnalysisState.ReviewState.Done, state.reviewState())
+        assertEquals(MoveClass.EXCELLENT, state.classOf(state.tree.root.children.first()))
         assertNull(state.classOf(state.tree.root))
         assertEquals(listOf("g1"), games.saved.map { it.first })
-        // Only deeper levels are left.
-        assertEquals(listOf(ReviewLevel.STANDARD, ReviewLevel.DEEP), state.reviewLevels())
+    }
+
+    @Test
+    fun theBoardsEngineIsBusyWhileGamesWait() {
+        val games = FakeGames(record)
+        val state = state(games)
+        state.openPlayed(record)
+        assertNull(state.reviewBusy())
+        runBlocking { state.queueReview() }
+        assertEquals("The engine is reviewing games: 1 waiting.", state.reviewBusy())
+        assertNull(state.resultFor(state.tree.current.position.fen))
+
+        state.drainQueue(games)
+        assertNull(state.reviewBusy())
+    }
+
+    @Test
+    fun aCancelledGameLeavesTheQueue() {
+        val games = FakeGames(record)
+        val state = state(games)
+        state.openPlayed(record)
+        runBlocking {
+            state.queueReview()
+            state.cancelReview()
+        }
+        assertTrue(games.queued.isEmpty())
+        assertTrue(state.reviewQueue.isEmpty())
+        assertEquals(AnalysisState.ReviewState.NotReviewed, state.reviewState())
+        assertTrue(games.saved.isEmpty())
+    }
+
+    @Test
+    fun aGameNoLongerStoredIsDropped() {
+        val games = FakeGames(record)
+        val state = state(games)
+        state.openPlayed(record)
+        runBlocking { state.queueReview() }
+        // Its account deleted meanwhile.
+        games.records.clear()
+        state.drainQueue(games)
+        assertTrue(games.saved.isEmpty())
+        assertNull(state.boardReview())
     }
 
     @Test
     fun aSavedReviewIsReadWithItsGame() {
-        val games = FakeGames(StoredReview(ReviewLevel.DEEP, 1, "bxm"))
+        val games = FakeGames(record)
+        games.stored = StoredReview(1, "bxm")
         val state = state(games)
         state.openPlayed(record)
         runBlocking { state.loadReview() }
         assertEquals("bxm", state.boardReview()?.classes)
         assertEquals(MoveClass.BLUNDER, state.classOf(state.tree.root.children.first().children.first()))
-        // Deep already: nothing deeper.
-        assertFalse(state.canReview())
     }
 
     @Test
-    fun anAnonymousReviewIsNotSaved() {
-        val games = FakeGames()
+    fun anAnonymousBoardIsNotReviewed() {
+        val games = FakeGames(record)
         val state = AnalysisState(Trees(GameTree.fromUci(null, moves)!!))
         state.games = games
-        state.reviewLauncher = io.github.cigizeta.aio64.review.ReviewEngineLauncher { FakeEngine() }
-        state.startReview(ReviewLevel.STANDARD)
-        runBlocking { state.runReview() }
-        assertEquals("eee", state.boardReview()?.classes)
-        assertTrue(games.saved.isEmpty())
+        state.attachEngine(BoardEngine())
+        assertEquals(AnalysisState.ReviewState.Anonymous, state.reviewState())
+        runBlocking { state.queueReview() }
+        assertTrue(games.queued.isEmpty())
     }
 
     @Test
-    fun aCancelledReviewKeepsNothing() {
-        val games = FakeGames()
-        val engine = FakeEngine()
-        val state = state(games, engine)
+    fun noReviewWithoutAnEngineThatCanReview() {
+        val state = state(FakeGames(record), BoardEngine(reviewer = null))
         state.openPlayed(record)
-        state.startReview(ReviewLevel.FAST)
-        state.cancelReview()
-        runBlocking { state.runReview() }
-        assertNull(state.reviewRun)
-        assertNull(state.boardReview())
-        assertTrue(games.saved.isEmpty())
-    }
-
-    /** A board engine that only records being closed. */
-    private class BoardEngine : Analyzer {
-        var closed = false
-        override val name = "Board"
-        override fun analyze(fen: String) {}
-        override fun stop() {}
-        override fun close() { closed = true }
-    }
-
-    @Test
-    fun theBoardsEngineMakesRoomForTheReview() {
-        val state = state(FakeGames())
-        state.openPlayed(record)
-        val board = BoardEngine()
-        state.attachEngine(board)
-        var restarts = 0
-        // One Stockfish at a time: the board's engine closes while the
-        // review searches, and one started meanwhile goes too.
-        val late = BoardEngine()
-        state.reviewLauncher = io.github.cigizeta.aio64.review.ReviewEngineLauncher {
-            assertTrue(board.closed)
-            state.attachEngine(late)
-            assertTrue(late.closed)
-            assertEquals(AnalysisState.REVIEWING, state.engineStatus)
-            FakeEngine()
-        }
-        state.restartEngine = { restarts++ }
-        state.startReview(ReviewLevel.FAST)
-        runBlocking { state.runReview() }
-        assertEquals("eee", state.boardReview()?.classes)
-        // Asked back once, after the review.
-        assertEquals(1, restarts)
-    }
-
-    @Test
-    fun noReviewWithoutMovesOrEngine() {
-        val empty = state(FakeGames())
-        assertFalse(empty.canReview())
-        val noEngine = AnalysisState(Trees(GameTree.fromUci(null, moves)!!))
-        assertFalse(noEngine.canReview())
+        assertEquals(AnalysisState.ReviewState.NoEngine, state.reviewState())
     }
 }

@@ -44,13 +44,11 @@ internal fun ScreenDialogs(state: AnalysisState) {
     }
     outgoing?.failure?.let { SendFailedDialog(state, it) }
     // Game review: a board's saved review is read when the board changes;
-    // a review started in its dialog runs here, kept by this screen-wide
-    // place while tabs change.
+    // the review queue runs here, in this screen-wide place, for as long as
+    // the screen lives.
     val board = state.tree.also { state.revision }
     LaunchedEffect(board) { state.loadReview() }
-    val run = state.reviewRun
-    LaunchedEffect(run?.tree, run?.level) { if (run != null) state.runReview() }
-    ReviewDialog(state)
+    LaunchedEffect(state.games) { state.runReviewQueue() }
     state.notice?.let { message ->
         AlertDialog(
             onDismissRequest = { state.notice = null },

@@ -6,9 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.unit.Dp
@@ -16,29 +14,20 @@ import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.Button
 import androidx.compose.material3.LocalTextStyle
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogProperties
 import io.github.cigizeta.aio64.chess.Color
 import androidx.compose.ui.graphics.Color as UiColor
 import io.github.cigizeta.aio64.review.MoveClass
-import io.github.cigizeta.aio64.review.ReviewLevel
-
-/** Modal: only its buttons close it (developer, 2026-12-23). */
-private val MODAL = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false)
+import kotlinx.coroutines.launch
 
 /** The class's symbol in the Review tab: the move list's, and for the
  * classes it leaves unmarked, ticks, one per level. Not ASCII: no ASCII
@@ -67,6 +56,17 @@ private fun MoveClass.color(): UiColor = when (this) {
     MoveClass.BLUNDER -> UiColor(0xFFD32F2F)
 }
 
+/** 1st, 2nd, 3rd, 4th, ..., 11th, 12th, 13th, 21st. */
+private fun ordinal(n: Int): String {
+    val suffix = if (n % 100 in 11..13) "th" else when (n % 10) {
+        1 -> "st"
+        2 -> "nd"
+        3 -> "rd"
+        else -> "th"
+    }
+    return "$n$suffix"
+}
+
 /** The class's name in the Review tab. */
 private fun MoveClass.title(): String = when (this) {
     MoveClass.BRILLIANT -> "Brilliant"
@@ -81,93 +81,50 @@ private fun MoveClass.title(): String = when (this) {
 }
 
 /**
- * The review dialog, one dialog from start to end: first the choice of
- * level (the last one chosen preselected), then, once started, the progress
- * with Cancel. It closes when the review ends.
- */
-@Composable
-internal fun ReviewDialog(state: AnalysisState) {
-    val run = state.reviewRun
-    if (run != null) {
-        AlertDialog(
-            onDismissRequest = {},
-            properties = MODAL,
-            title = { Text("${run.level.title} review") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    val p = run.progress
-                    Text("Pass ${p?.pass ?: 1}")
-                    // Before the first figures (the engine starting): an
-                    // empty bar, not Material's waiting animation.
-                    val ready = p != null && p.planned > 0
-                    LinearProgressIndicator(
-                        progress = { if (ready) p.done.toFloat() / p.planned else 0f },
-                        modifier = Modifier.fillMaxWidth(),
-                        drawStopIndicator = {}, // Material's dot at the track's end: noise here
-                    )
-                    // Kept while starting too, so the dialog does not grow.
-                    Text(
-                        if (ready) "Position ${p.done} of ${p.planned}" else "",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-            },
-            confirmButton = {},
-            dismissButton = { TextButton(onClick = { state.cancelReview() }) { Text("Cancel") } },
-        )
-        return
-    }
-    if (!state.reviewChoosing) return
-    val levels = state.reviewLevels()
-    var chosen by remember(levels) { mutableStateOf(ReviewLevel.STANDARD.takeIf { it in levels } ?: levels.first()) }
-    AlertDialog(
-        onDismissRequest = {},
-        properties = MODAL,
-        title = { Text(if (state.boardReview() == null) "Game review" else "Review deeper") },
-        text = {
-            Column {
-                for (level in levels) {
-                    Row(
-                        Modifier.fillMaxWidth().selectable(selected = level == chosen, onClick = { chosen = level }),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(selected = level == chosen, onClick = { chosen = level })
-                        Text(level.title)
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = { state.startReview(chosen) }) { Text("Review") } },
-        dismissButton = { TextButton(onClick = { state.closeReviewDialog() }) { Text("Cancel") } },
-    )
-}
-
-/**
- * The Review tab: after a review, a count per side for every class, with a
- * symbol or not, the level it was made at, and Review deeper while a deeper
- * level is left. Before one, why there is none, or the Review button.
+ * The Review tab (developer, 2026-12-23: reviews run in the background, on
+ * a queue): the title "Game review", with Review or Cancel on its right,
+ * then why there is no review, the game's place in the queue, or the
+ * counts per class and side. Blank on live boards.
  */
 @Composable
 internal fun ReviewTab(state: AnalysisState, modifier: Modifier) {
     state.revision
     val tree = state.tree
-    val review = state.boardReview()
+    val scope = rememberCoroutineScope()
+    val reviewState = state.reviewState()
     Column(modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (tree.isLive) return@Column
-        if (review == null) {
-            val why = when {
-                tree.root.children.isEmpty() -> "No moves to review."
-                state.reviewLauncher == null -> "No engine on this device."
-                else -> null
+        if (reviewState == AnalysisState.ReviewState.Live) return@Column
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Game review", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            when (reviewState) {
+                AnalysisState.ReviewState.NotReviewed ->
+                    Button(onClick = { scope.launch { state.queueReview() } }) { Text("Review") }
+                AnalysisState.ReviewState.Queued, AnalysisState.ReviewState.Reviewing ->
+                    OutlinedButton(onClick = { scope.launch { state.cancelReview() } }) { Text("Cancel") }
+                else -> {}
             }
-            Text(
-                why ?: "No review yet for this game.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (why == null) Button(onClick = { state.openReviewDialog() }, enabled = state.canReview()) { Text("Review") }
+        }
+        val note: String? = when (reviewState) {
+            AnalysisState.ReviewState.Anonymous -> "Reviews are for saved finished games."
+            AnalysisState.ReviewState.NoMoves -> "No moves to review."
+            AnalysisState.ReviewState.NoEngine -> "No engine on this device."
+            AnalysisState.ReviewState.NotReviewed -> "No review yet for this game."
+            // No progress shown: nothing to wait for, the review appears
+            // here when done (developer, 2026-12-23).
+            AnalysisState.ReviewState.Queued -> {
+                val queue = state.reviewQueue
+                val at = queue.indexOf(state.reviewKey()) + 1
+                "Added to the review queue (${ordinal(at)} of ${queue.size}). " +
+                    "You can keep using Aio64: the review will appear here when it is done."
+            }
+            AnalysisState.ReviewState.Reviewing -> "Being reviewed now. It will appear here when it is done."
+            else -> null
+        }
+        if (note != null) {
+            Text(note, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             return@Column
         }
+        val review = state.boardReview() ?: return@Column
         // Who moved at each ply: the side to move at the start, then turns.
         val whiteFirst = tree.root.position.sideToMove == Color.WHITE
         val counts = MoveClass.entries.associateWith { IntArray(2) }
@@ -175,12 +132,6 @@ internal fun ReviewTab(state: AnalysisState, modifier: Modifier) {
             val c = MoveClass.of(code) ?: return@forEachIndexed
             val white = (i % 2 == 0) == whiteFirst
             counts.getValue(c)[if (white) 0 else 1]++
-        }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("${review.level.title} review", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            if (state.reviewLevels().isNotEmpty()) {
-                Button(onClick = { state.openReviewDialog() }, enabled = state.canReview()) { Text("Review deeper") }
-            }
         }
         // The class's name takes what the narrow columns leave (it never
         // wraps). Black's counts get a column only as wide as the digits,

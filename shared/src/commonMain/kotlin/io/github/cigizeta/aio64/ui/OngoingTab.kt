@@ -67,7 +67,7 @@ internal fun ongoingTitle(state: AnalysisState): Pair<String, Int> {
 }
 
 @Composable
-fun OngoingTab(state: AnalysisState, modifier: Modifier, gamesOnly: Boolean = false) {
+fun OngoingTab(state: AnalysisState, modifier: Modifier, gamesOnly: Boolean = false, header: (@Composable () -> Unit)? = null) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val small = MaterialTheme.typography.bodySmall
     val service = state.correspondence
@@ -126,6 +126,8 @@ fun OngoingTab(state: AnalysisState, modifier: Modifier, gamesOnly: Boolean = fa
         // The scroll bar (the desktop only) at the list's right edge.
         Box(Modifier.weight(1f).fillMaxWidth()) {
         LazyColumn(Modifier.fillMaxSize(), state = listState) {
+            // The "Last updated" line scrolls with the list (developer).
+            if (header != null) item { header() }
             items(challenges.incoming, key = { "in-" + it.id }) { c ->
                 RequestRow(AnnotatedString("Challenge from ") + who(c.challenger), terms(c.daysPerTurn, c.rated, c.color)) {
                     TextButton(onClick = { act { service.decline(c) } }) { Text("Decline") }

@@ -1,5 +1,6 @@
 package io.github.cigizeta.aio64.games
 
+import io.github.cigizeta.aio64.review.EvalStore
 import io.github.cigizeta.aio64.review.StoredReview
 import io.github.cigizeta.aio64.settings.Account
 import io.github.cigizeta.aio64.settings.Site
@@ -52,8 +53,24 @@ interface GamesService {
     suspend fun review(site: Site, siteId: String): StoredReview? = null
 
     /** Saves [review] with the stored game [siteId]; false when that game
-     * is not stored (then the review stays on the board only). */
+     * is not stored. */
     suspend fun saveReview(site: Site, siteId: String, review: StoredReview): Boolean = false
+
+    /** The stored game [siteId] on [site], whichever account's copy; null
+     * if it is gone. */
+    suspend fun game(site: Site, siteId: String): GameRecord? = null
+
+    /** Queues the stored game for a review; false when it is not stored or
+     * already queued. */
+    suspend fun enqueue(site: Site, siteId: String): Boolean = false
+
+    suspend fun dequeue(site: Site, siteId: String) {}
+
+    /** The games waiting for a review, oldest request first. */
+    suspend fun queue(): List<Pair<Site, String>> = emptyList()
+
+    /** The engine's results per position, for the reviews; null: none kept. */
+    val evals: EvalStore? get() = null
 }
 
 /** A game that reached a position, at [ply]. */

@@ -3,6 +3,8 @@ package io.github.cigizeta.aio64.games
 import io.github.cigizeta.aio64.lichess.OngoingGame
 import io.github.cigizeta.aio64.lichess.OngoingStore
 import io.github.cigizeta.aio64.localDateTime
+import io.github.cigizeta.aio64.review.Eval
+import io.github.cigizeta.aio64.review.EvalStore
 import io.github.cigizeta.aio64.review.StoredReview
 import io.github.cigizeta.aio64.settings.Account
 import io.github.cigizeta.aio64.settings.Site
@@ -82,6 +84,28 @@ class LocalGames(
 
     override suspend fun saveReview(site: Site, siteId: String, review: StoredReview): Boolean = withContext(Dispatchers.IO) {
         db { it.saveReview(site, siteId, review) }
+    }
+
+    override suspend fun game(site: Site, siteId: String): GameRecord? = withContext(Dispatchers.IO) {
+        db { it.game(site, siteId) }
+    }
+
+    override suspend fun enqueue(site: Site, siteId: String): Boolean = withContext(Dispatchers.IO) {
+        db { it.enqueue(site, siteId, System.currentTimeMillis()) }
+    }
+
+    override suspend fun dequeue(site: Site, siteId: String) = withContext(Dispatchers.IO) {
+        db { it.dequeue(site, siteId) }
+    }
+
+    override suspend fun queue(): List<Pair<Site, String>> = withContext(Dispatchers.IO) {
+        db { it.queue() }
+    }
+
+    // Blocking, like the review that calls it (off the UI thread).
+    override val evals: EvalStore = object : EvalStore {
+        override fun eval(key: String, nodes: Long, moves: String): Eval? = db { it.eval(key, nodes, moves) }
+        override fun saveEval(key: String, nodes: Long, moves: String, eval: Eval) = db { it.saveEval(key, nodes, moves, eval) }
     }
 
     override suspend fun opponents(text: String, limit: Int): List<OpponentSuggestion> = withContext(Dispatchers.IO) {

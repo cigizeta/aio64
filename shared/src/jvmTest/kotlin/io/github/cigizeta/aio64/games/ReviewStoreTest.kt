@@ -1,6 +1,7 @@
 package io.github.cigizeta.aio64.games
 
-import io.github.cigizeta.aio64.review.ReviewLevel
+import io.github.cigizeta.aio64.engine.Wdl
+import io.github.cigizeta.aio64.review.Eval
 import io.github.cigizeta.aio64.review.StoredReview
 import io.github.cigizeta.aio64.settings.Account
 import io.github.cigizeta.aio64.settings.Site
@@ -40,13 +41,13 @@ class ReviewStoreTest {
             db.of(me).storeGame(game("g1"))
             assertNull(db.review(Site.Lichess, "g1"))
 
-            val fast = StoredReview(ReviewLevel.FAST, 10, "bgi")
-            assertTrue(db.saveReview(Site.Lichess, "g1", fast))
-            assertEquals(fast, db.review(Site.Lichess, "g1"))
+            val first = StoredReview(10, "bgi")
+            assertTrue(db.saveReview(Site.Lichess, "g1", first))
+            assertEquals(first, db.review(Site.Lichess, "g1"))
 
-            val deep = StoredReview(ReviewLevel.DEEP, 20, "bbm")
-            assertTrue(db.saveReview(Site.Lichess, "g1", deep))
-            assertEquals(deep, db.review(Site.Lichess, "g1"))
+            val again = StoredReview(20, "bbm")
+            assertTrue(db.saveReview(Site.Lichess, "g1", again))
+            assertEquals(again, db.review(Site.Lichess, "g1"))
         }
     }
 
@@ -54,8 +55,8 @@ class ReviewStoreTest {
     fun noReviewForAGameNotStored() {
         db().use { db ->
             db.of(me).storeGame(game("g1"))
-            assertFalse(db.saveReview(Site.Lichess, "nope", StoredReview(ReviewLevel.FAST, 1, "b")))
-            assertFalse(db.saveReview(Site.ChessCom, "g1", StoredReview(ReviewLevel.FAST, 1, "b")))
+            assertFalse(db.saveReview(Site.Lichess, "nope", StoredReview(1, "b")))
+            assertFalse(db.saveReview(Site.ChessCom, "g1", StoredReview(1, "b")))
             assertNull(db.review(Site.Lichess, "nope"))
         }
     }
@@ -65,7 +66,7 @@ class ReviewStoreTest {
         db().use { db ->
             db.of(me).storeGame(game("g1"))
             db.of(other).storeGame(game("g1"))
-            val review = StoredReview(ReviewLevel.STANDARD, 5, "bbb")
+            val review = StoredReview(5, "bbb")
             assertTrue(db.saveReview(Site.Lichess, "g1", review))
 
             // One account's copy gone: the other still has it.
@@ -79,14 +80,47 @@ class ReviewStoreTest {
         db().use { db ->
             db.of(me).storeGame(game("old", endedAt = 1))
             db.of(me).storeGame(game("new", endedAt = 2))
-            db.saveReview(Site.Lichess, "old", StoredReview(ReviewLevel.STANDARD, 1, "bbb"))
-            db.saveReview(Site.Lichess, "new", StoredReview(ReviewLevel.STANDARD, 1, "bbb"))
+            db.saveReview(Site.Lichess, "old", StoredReview(1, "bbb"))
+            db.saveReview(Site.Lichess, "new", StoredReview(1, "bbb"))
 
             assertEquals(1, db.keepMostRecent(me, 1))
             assertNull(db.review(Site.Lichess, "old"))
 
             db.deleteAccount(me)
             assertNull(db.review(Site.Lichess, "new"))
+        }
+    }
+
+    @Test
+    fun theQueueIsFirstInFirstOut() {
+        db().use { db ->
+            db.of(me).storeGame(game("a"))
+            db.of(me).storeGame(game("b"))
+            assertTrue(db.enqueue(Site.Lichess, "b", 1))
+            assertTrue(db.enqueue(Site.Lichess, "a", 2))
+            // Queued once only, and only stored games.
+            assertFalse(db.enqueue(Site.Lichess, "b", 3))
+            assertFalse(db.enqueue(Site.Lichess, "nope", 4))
+            assertEquals(listOf(Site.Lichess to "b", Site.Lichess to "a"), db.queue())
+
+            db.dequeue(Site.Lichess, "b")
+            assertEquals(listOf(Site.Lichess to "a"), db.queue())
+        }
+    }
+
+    @Test
+    fun aDeeperEvalAnswersAShallowerRequest() {
+        db().use { db ->
+            val key = "8/8/8/8/8/8/8/K6k w - - 0"
+            val eval = Eval(Wdl(100, 800, 100), listOf("a1a2", "h1h2"))
+            db.saveEval(key, 4_000_000, "", eval)
+            assertEquals(eval, db.eval(key, 2_000_000, ""))
+            assertEquals(eval, db.eval(key, 4_000_000, ""))
+            assertNull(db.eval(key, 8_000_000, ""))
+            // The restricted moves are part of the key.
+            assertNull(db.eval(key, 2_000_000, "a1a2"))
+            db.saveEval(key, 4_000_000, "a1b1 a1b2", eval)
+            assertEquals(eval, db.eval(key, 4_000_000, "a1b1 a1b2"))
         }
     }
 }

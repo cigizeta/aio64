@@ -9,7 +9,8 @@ import io.github.cigizeta.aio64.chess.Position
 import io.github.cigizeta.aio64.chess.START_FEN
 import io.github.cigizeta.aio64.lichess.OngoingGame
 import io.github.cigizeta.aio64.lichess.Player
-import io.github.cigizeta.aio64.review.ReviewLevel
+import io.github.cigizeta.aio64.engine.Wdl
+import io.github.cigizeta.aio64.review.Eval
 import io.github.cigizeta.aio64.review.StoredReview
 import io.github.cigizeta.aio64.settings.Account
 import io.github.cigizeta.aio64.settings.Site
@@ -43,6 +44,10 @@ class GamesDb(val file: Path) : AutoCloseable {
         conn.prepare("PRAGMA journal_mode = WAL").use { it.step() }
         // Off by default in SQLite, per connection: the cascades need it.
         conn.execSQL("PRAGMA foreign_keys = ON")
+        // Reviews made before the single level (a `level` column) are dropped
+        // (developer, 2026-12-23): only a few test reviews existed.
+        val leveled = conn.prepare("SELECT 1 FROM pragma_table_info('reviews') WHERE name = 'level'").use { it.step() }
+        if (leveled) conn.execSQL("DROP TABLE reviews")
         TABLES.forEach { conn.execSQL(it) }
     }
 
@@ -239,17 +244,26 @@ class GamesDb(val file: Path) : AutoCloseable {
     /** The account's stored game with [siteId], or null. */
     fun game(account: Account, siteId: String): GameRecord? {
         val id = existingId(account) ?: return null
-        return query(
+        return gameWhere("account_id = ? AND site_id = ?", account.site, siteId, id, siteId)
+    }
+
+    /** The stored game [siteId] on [site], whichever account's copy, or
+     * null (the review queue knows games by site and ID). */
+    fun game(site: Site, siteId: String): GameRecord? =
+        gameWhere("site = ? AND site_id = ? ORDER BY id LIMIT 1", site, siteId, site.key, siteId)
+
+    private fun gameWhere(where: String, site: Site, siteId: String, vararg args: Any): GameRecord? =
+        query(
             """
             SELECT white, black, white_rating, black_rating, result, termination, time_control, rated,
               started_at, ended_at, initial_fen, moves
-            FROM games WHERE account_id = ? AND site_id = ?
+            FROM games WHERE $where
             """.trimIndent(),
-            id, siteId,
+            *args,
         ) { st ->
             if (!st.step()) return@query null
             GameRecord(
-                site = account.site,
+                site = site,
                 siteId = siteId,
                 white = st.getText(0),
                 black = st.getText(1),
@@ -265,35 +279,66 @@ class GamesDb(val file: Path) : AutoCloseable {
                 moves = st.getText(11).split(' ').filter { it.isNotEmpty() },
             )
         }
-    }
 
     /** The saved review of the game [siteId] on [site], or null. A game
      * between two followed accounts is stored twice; both copies carry the
-     * same review (see [saveReview]). A level this version does not know
-     * reads as none. */
+     * same review (see [saveReview]). */
     fun review(site: Site, siteId: String): StoredReview? = query(
         """
-        SELECT r.level, r.reviewed_at, r.classes FROM reviews r JOIN games g ON g.id = r.game_id
+        SELECT r.reviewed_at, r.classes FROM reviews r JOIN games g ON g.id = r.game_id
         WHERE g.site = ? AND g.site_id = ? ORDER BY r.reviewed_at DESC LIMIT 1
         """.trimIndent(),
         site.key, siteId,
-    ) { st ->
-        if (!st.step()) return@query null
-        val level = ReviewLevel.of(st.getText(0)) ?: return@query null
-        StoredReview(level, st.getLong(1), st.getText(2))
-    }
+    ) { st -> if (st.step()) StoredReview(st.getLong(0), st.getText(1)) else null }
 
     /** Saves [review] for every stored copy of the game [siteId] on
-     * [site], replacing any earlier one; false when the game is not
-     * stored. Whether a review may replace another (only a deeper one) is
-     * the caller's rule. */
+     * [site]; false when the game is not stored. */
     fun saveReview(site: Site, siteId: String, review: StoredReview): Boolean = update(
         """
-        INSERT OR REPLACE INTO reviews (game_id, level, reviewed_at, classes)
-        SELECT id, ?, ?, ? FROM games WHERE site = ? AND site_id = ?
+        INSERT OR REPLACE INTO reviews (game_id, reviewed_at, classes)
+        SELECT id, ?, ? FROM games WHERE site = ? AND site_id = ?
         """.trimIndent(),
-        review.level.key, review.reviewedAt, review.classes, site.key, siteId,
+        review.reviewedAt, review.classes, site.key, siteId,
     ) > 0
+
+    // --- The review queue: games by site and ID, first in, first out. ---
+
+    /** Queues the game; false when it is not stored or already queued. */
+    fun enqueue(site: Site, siteId: String, at: Long): Boolean {
+        if (game(site, siteId) == null) return false
+        return update("INSERT OR IGNORE INTO review_queue (site, site_id, queued_at) VALUES (?, ?, ?)", site.key, siteId, at) > 0
+    }
+
+    fun dequeue(site: Site, siteId: String) {
+        update("DELETE FROM review_queue WHERE site = ? AND site_id = ?", site.key, siteId)
+    }
+
+    /** The queued games, oldest request first. */
+    fun queue(): List<Pair<Site, String>> = query("SELECT site, site_id FROM review_queue ORDER BY queued_at, rowid") { st ->
+        buildList {
+            while (st.step()) {
+                val site = Site.entries.firstOrNull { it.key == st.getText(0) } ?: continue
+                add(site to st.getText(1))
+            }
+        }
+    }
+
+    // --- The engine's results per position, shared by every review. ---
+
+    fun eval(key: String, nodes: Long, moves: String): Eval? = query(
+        "SELECT w, d, l, pv FROM evals WHERE fen = ? AND moves = ? AND nodes >= ? ORDER BY nodes DESC LIMIT 1",
+        key, moves, nodes,
+    ) { st ->
+        if (!st.step()) return@query null
+        Eval(Wdl(st.getLong(0).toInt(), st.getLong(1).toInt(), st.getLong(2).toInt()), st.getText(3).split(' ').filter { it.isNotEmpty() })
+    }
+
+    fun saveEval(key: String, nodes: Long, moves: String, eval: Eval) {
+        update(
+            "INSERT OR REPLACE INTO evals (fen, moves, nodes, w, d, l, pv) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            key, moves, nodes, eval.wdl.w, eval.wdl.d, eval.wdl.l, eval.pv.joinToString(" "),
+        )
+    }
 
     /** Restricts a query to [accounts] (the ones in Settings); none
      * matches nothing. */
@@ -591,10 +636,35 @@ class GamesDb(val file: Path) : AutoCloseable {
             """
             CREATE TABLE IF NOT EXISTS reviews (
               game_id INTEGER PRIMARY KEY REFERENCES games (id) ON DELETE CASCADE,
-              level TEXT NOT NULL,
               reviewed_at INTEGER NOT NULL,
               classes TEXT NOT NULL
             )
+            """.trimIndent(),
+            // The games waiting for a review, by site and ID: a game between
+            // two followed accounts is stored twice but queued once. A game
+            // no longer stored (its account deleted) is dropped when reached.
+            """
+            CREATE TABLE IF NOT EXISTS review_queue (
+              site TEXT NOT NULL,
+              site_id TEXT NOT NULL,
+              queued_at INTEGER NOT NULL,
+              PRIMARY KEY (site, site_id)
+            )
+            """.trimIndent(),
+            // The engine's result per searched position, shared by every review:
+            // keyed by the FEN without its move number, the moves the search was
+            // restricted to (empty: all), and the node budget.
+            """
+            CREATE TABLE IF NOT EXISTS evals (
+              fen TEXT NOT NULL,
+              moves TEXT NOT NULL,
+              nodes INTEGER NOT NULL,
+              w INTEGER NOT NULL,
+              d INTEGER NOT NULL,
+              l INTEGER NOT NULL,
+              pv TEXT NOT NULL,
+              PRIMARY KEY (fen, moves, nodes)
+            ) WITHOUT ROWID
             """.trimIndent(),
             // Chess.com: monthly archives; a complete month is never fetched again.
             """

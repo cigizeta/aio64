@@ -29,7 +29,6 @@ import androidx.compose.ui.window.rememberWindowState
 import io.github.cigizeta.aio64.book.ResourceBook
 import io.github.cigizeta.aio64.engine.EngineException
 import io.github.cigizeta.aio64.engine.EngineProcess
-import io.github.cigizeta.aio64.engine.ReviewProcess
 import io.github.cigizeta.aio64.games.AccountCheck
 import io.github.cigizeta.aio64.games.GamesDb
 import io.github.cigizeta.aio64.games.LocalGames
@@ -175,9 +174,8 @@ fun main(args: Array<String>) {
     val stockfish = {
         java.io.File(System.getProperty("compose.application.resources.dir").orEmpty(), "stockfish.exe")
     }
+    // One Stockfish: game reviews borrow it (see AnalysisState).
     val launcher = EngineProcess.launcher(stockfish)
-    // Game review runs its own Stockfish, the same executable.
-    state.reviewLauncher = ReviewProcess.launcher(stockfish)
     // One thread starts engines in order, so quick option changes cannot
     // race: the last options win.
     val engineStarter = Executors.newSingleThreadExecutor { Thread(it, "engine-start").apply { isDaemon = true } }
@@ -207,9 +205,6 @@ fun main(args: Array<String>) {
 
     // The engine starts in the background so the window opens at once.
     startEngine(currentSettings.engineOptions())
-    // A game review closes it (one Stockfish at a time) and asks for it back.
-    state.restartEngine = { startEngine(currentSettings.engineOptions()) }
-
     // Lichess correspondence games: alive as long as the app, restarted when
     // the token changes. Its state is Compose state, so it runs on the UI
     // thread; its blocking calls go to the IO threads.

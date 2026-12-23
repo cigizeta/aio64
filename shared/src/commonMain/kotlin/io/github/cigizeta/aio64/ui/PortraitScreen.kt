@@ -257,15 +257,8 @@ fun PortraitScreen(
         val select = { it: PortraitTab ->
             // The open tab's own symbol too: a way out of the field.
             focus.clearFocus()
-            // The light bulb on a board not reviewed opens the review's
-            // dialog; its tab shows once a review starts (Cancel stays here).
-            if (it == PortraitTab.Review && !live && state.boardReview() == null && state.canReview()) {
-                state.openReviewDialog()
-            } else if (live) playTab = it else analysisTab = it
+            if (live) playTab = it else analysisTab = it
         }
-        // A review started (here or from the tab): its tab shows the result.
-        val reviewing = state.reviewRun != null
-        LaunchedEffect(reviewing) { if (reviewing && !live) analysisTab = PortraitTab.Review }
         // The tab's area: the open tab, or what must be answered first.
         val panel: @Composable (Modifier) -> Unit = { area ->
             Box(area) {
@@ -507,7 +500,7 @@ private fun PortraitTabs(
                         when {
                             it == PortraitTab.Engine && !live -> EngineTabIcon(state)
                             it == PortraitTab.Notes -> NotesTabIcon(state)
-                            else -> TabIcon(it, live)
+                            else -> TabIcon(it, live, lit = it == PortraitTab.Review && state.boardReview() != null)
                         }
                     }
                 },
@@ -583,7 +576,7 @@ private fun EngineTabIcon(state: AnalysisState) {
 }
 
 @Composable
-private fun TabIcon(tab: PortraitTab, live: Boolean) {
+private fun TabIcon(tab: PortraitTab, live: Boolean, lit: Boolean = false) {
     val color = LocalContentColor.current
     Canvas(Modifier.size(24.dp)) {
         val w = size.width
@@ -675,9 +668,20 @@ private fun TabIcon(tab: PortraitTab, live: Boolean) {
                 listOf(0.36f, 0.64f).forEach { x -> drawCircle(color, w * 0.075f, Offset(w * x, w * 0.58f)) }
             }
             // A lightbulb, as ☰'s Game review had, at the tabs' size and
-            // stroke: a ring for the glass, two short bars for the base.
+            // stroke: a ring for the glass, two short bars for the base. Lit,
+            // with rays, once the board's game has a review (developer).
             PortraitTab.Review -> {
-                drawCircle(color, radius = w * 0.26f, center = Offset(w / 2, w * 0.38f), style = line)
+                val glass = Offset(w / 2, w * 0.42f)
+                drawCircle(color, radius = w * 0.22f, center = glass, style = line)
+                if (lit) {
+                    // Left, upper left, up, upper right, right.
+                    for (deg in listOf(180.0, 225.0, 270.0, 315.0, 0.0)) {
+                        val a = deg * PI / 180
+                        val dx = cos(a).toFloat()
+                        val dy = sin(a).toFloat()
+                        drawLine(color, glass + Offset(dx, dy) * (w * 0.31f), glass + Offset(dx, dy) * (w * 0.42f), stroke, StrokeCap.Round)
+                    }
+                }
                 drawLine(color, Offset(w * 0.38f, w * 0.76f), Offset(w * 0.62f, w * 0.76f), stroke, StrokeCap.Round)
                 drawLine(color, Offset(w * 0.42f, w * 0.9f), Offset(w * 0.58f, w * 0.9f), stroke, StrokeCap.Round)
             }
@@ -860,13 +864,11 @@ internal fun HomeContent(state: AnalysisState, modifier: Modifier = Modifier, ti
         when (state.homeTab) {
             HomeTab.Finished -> {
                 if (titleBar) PortraitTitle(topBar, "Finished games", icon = { DatabaseIcon() })
-                finishedSynced?.let { LastSynced(it, "synced") }
-                FinishedGames(state, Modifier.fillMaxWidth().weight(1f))
+                FinishedGames(state, Modifier.fillMaxWidth().weight(1f), header = finishedSynced?.let { { LastSynced(it, "synced") } })
             }
             HomeTab.Ongoing -> {
                 if (titleBar) PortraitTitle(topBar, ongoingText, badge = myTurn, icon = { PostcardIcon() })
-                ongoingSynced?.let { LastSynced(it, "updated") }
-                OngoingTab(state, Modifier.fillMaxWidth().weight(1f), gamesOnly = true)
+                OngoingTab(state, Modifier.fillMaxWidth().weight(1f), gamesOnly = true, header = ongoingSynced?.let { { LastSynced(it, "updated") } })
             }
             HomeTab.More -> {
                 if (titleBar) PortraitTitle(topBar, "More", icon = { MoreIcon() })
@@ -877,15 +879,16 @@ internal fun HomeContent(state: AnalysisState, modifier: Modifier = Modifier, ti
 }
 
 /** "Last synced at 2026-12-23 15:42:07" (local time, no zone), small and
- * muted, below a list's title. Finished games are synced; ongoing ones
- * are updated (developer), so [verb] is "synced" or "updated". */
+ * muted, the first item of a list, scrolling with it. Finished games are
+ * synced; ongoing ones are updated (developer), so [verb] is "synced" or
+ * "updated". The lists already have their side margins. */
 @Composable
 private fun LastSynced(time: String, verb: String) {
     Text(
         "Last $verb at $time",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+        modifier = Modifier.padding(bottom = 4.dp),
     )
 }
 
