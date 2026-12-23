@@ -156,6 +156,10 @@ fun main(args: Array<String>) {
     // Back where the user left: the tab, the board or the list, and the
     // list positions; one board of each kind, as on Android.
     if (saved != null) state.restorePlace(saved.portraitPlace())
+    // A start opens on Ongoing (developer, 2026-12-23); the list positions
+    // above stay. Minimizing keeps the process, so where the user was. A
+    // clicked toast's game opens later, over it.
+    state.showOngoing()
     state.useOneBoard()
     // The account first: setting it goes to page 1.
     state.filterFinished(saved?.finishedAccount)

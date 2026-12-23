@@ -91,6 +91,12 @@ class MainActivity : ComponentActivity() {
         // Android may have killed the app while the browser was open: back to
         // Settings if they were open (the section is restored with them).
         if (savedInstanceState?.getBoolean(SETTINGS_OPEN) == true) state.settingsOpen = true
+        // A real start, from the launcher, opens on Ongoing (developer,
+        // 2026-12-23). Not a rotation nor a return after Android killed the
+        // app out of sight (both bring saved state: the place is kept), nor
+        // a notification's tap or the browser's token answer (other
+        // actions). Coming back from Home does not reach onCreate.
+        if (savedInstanceState == null && intent?.action == Intent.ACTION_MAIN) state.showOngoing()
         AppState.tokenAnswer(this, intent?.data)
         // Not again when the activity is only recreated (a rotation).
         if (savedInstanceState == null) openFromNotification(intent)
