@@ -43,8 +43,8 @@ private fun MoveClass.tableSymbol(): String = symbol ?: when (this) {
 /** The class's color: green for good moves, darker the better; teal and
  * blue for the rare ones; yellow, orange, red for worse and worse; pink-red
  * for a chance missed. Mid shades, readable on a light background
- * (working choices). */
-private fun MoveClass.color(): UiColor = when (this) {
+ * (working choices). Also the marked moves' color in the move list. */
+internal fun MoveClass.color(): UiColor = when (this) {
     MoveClass.BRILLIANT -> UiColor(0xFF00897B)
     MoveClass.GREAT -> UiColor(0xFF1E88E5)
     MoveClass.BEST -> UiColor(0xFF2E7D32)

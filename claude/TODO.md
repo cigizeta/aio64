@@ -46,6 +46,16 @@ with its plan (to move to `done/` once the developer confirms it):
   list and the badge already tell)? Asked, not answered.
 - The notification icon's thickness: the developer judges on the phone.
 - The desktop's "New seek" in Ongoing: keep or remove (developer's call).
+- Accuracy: postponed (developer, 2026-12-23), the Finished list shows
+  dummy numbers (`dummyAccuracy`, finished-list-review-plan.md). Where it
+  stopped: Lichess's constants refused (magic numbers). Proposed, not
+  answered: per move `100 × (1 − loss / 15)`, zero at the blunder
+  threshold; forced moves and moves made in an already decided position
+  (expected score above 99 or below 1) left out; the game's accuracy the
+  plain mean of the rest. First open question: the per-move shape (linear
+  to zero at a blunder, or a blunder worth more than zero). Needed
+  whatever the formula: the loss per ply stored with the review, not
+  only the class.
 - Windows: quit on session end (found 2026-12-23, upgrading the MSI with
   Aio64 in the tray). The installer's "Files in Use" dialog, and signing
   out, ask the app's windows to close, and the X now only hides to the

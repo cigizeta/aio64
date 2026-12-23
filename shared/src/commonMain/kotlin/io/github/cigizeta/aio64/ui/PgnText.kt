@@ -131,9 +131,13 @@ private fun PgnFlow(
                 val isCurrent = node === current
                 // A reviewed move's symbol (!!, !, ?!, ?, ??, *), shown here
                 // only: Copy PGN writes none.
-                val symbol = state.classOf(node)?.symbol.orEmpty()
+                // The move and its symbol in the class's color, as the Review
+                // tab's table (developer, 2026-12-23); unmarked classes (best,
+                // excellent, good) stay plain.
+                val marked = state.classOf(node)?.takeIf { it.symbol != null }
                 Text(
-                    token.text + symbol,
+                    token.text + marked?.symbol.orEmpty(),
+                    color = marked?.color() ?: androidx.compose.ui.graphics.Color.Unspecified,
                     modifier = Modifier
                         .then(if (isCurrent) Modifier.background(MaterialTheme.colorScheme.primaryContainer) else Modifier)
                         .clickable { state.goTo(node) }
