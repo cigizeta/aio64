@@ -153,5 +153,10 @@ how much stricter Stockfish's WDL scale makes the cutoffs.
   `isSacrifice`). Simplification: for `!!`, "the best non-sacrifice
   alternative" is the second best (or the best move, when the played one
   is excellent), without checking whether it is a sacrifice itself.
-- Step 2 written: `Wdl` in `engine/Uci.kt` (engine output; `band` stays
-  in review), `InfoLine.wdl`, parsed from `wdl W D L`.
+- Step 2 done, pushed: `Wdl` in `engine/Uci.kt` (engine output; `band`
+  stays in review), `InfoLine.wdl`, parsed from `wdl W D L`.
+- Step 3 written: `review/ReviewEngine.kt` (interface and launcher,
+  commonMain), `engine/ReviewProcess.kt` (the process: Threads 1, Hash 16,
+  MultiPV 1, UCI_ShowWDL; `go nodes N [searchmoves ...]`; cancel ends the
+  search under way and every later one). Started directly, without
+  Android's shell: a review's engine is never frozen.
