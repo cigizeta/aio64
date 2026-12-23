@@ -92,6 +92,21 @@ class ReviewStoreTest {
     }
 
     @Test
+    fun aPagesSummariesCarryTheirReview() {
+        db().use { db ->
+            db.of(me).storeGame(game("old", endedAt = 1))
+            db.of(me).storeGame(game("new", endedAt = 2))
+            // Both players followed: two copies, still one row with the review.
+            db.of(other).storeGame(game("new", endedAt = 2))
+            db.saveReview(Site.Lichess, "new", StoredReview(1, "bgi"))
+            val page = db.games(GameFilter(), listOf(me, other), 0, 10)
+            assertEquals(listOf("new", "old"), page.map { it.siteId })
+            assertEquals("bgi", page[0].reviewClasses)
+            assertNull(page[1].reviewClasses)
+        }
+    }
+
+    @Test
     fun theQueueIsFirstInFirstOut() {
         db().use { db ->
             db.of(me).storeGame(game("a"))

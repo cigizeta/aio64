@@ -322,6 +322,12 @@ class AnalysisState(val trees: Trees = Trees()) {
 
     fun gamesChanged() { gamesRevision++ }
 
+    /** Bumped when a review is saved, so the Finished list reads its page
+     * again and the game shows its accuracies. Apart from [gamesRevision]:
+     * no game was added, so the page need not follow its first game. */
+    var reviewsRevision by mutableIntStateOf(0)
+        private set
+
     // --- Engine ---
 
     private var engine: Analyzer? = null
@@ -546,15 +552,26 @@ class AnalysisState(val trees: Trees = Trees()) {
         if (reviewRun?.game == key) return ReviewState.Reviewing
         if (key in reviewQueue) return ReviewState.Queued
         if (t.root.children.isEmpty()) return ReviewState.NoMoves
-        if (engineStatus == NO_ENGINE || (engine != null && engine?.reviewEngine() == null)) return ReviewState.NoEngine
+        if (!canReview()) return ReviewState.NoEngine
         return ReviewState.NotReviewed
     }
+
+    /** Whether this device can review: an engine that can lend itself (one
+     * not started yet counts, it comes soon). */
+    fun canReview(): Boolean = engineStatus != NO_ENGINE && (engine == null || engine?.reviewEngine() != null)
 
     /** The Review button: queues the current board's game. */
     suspend fun queueReview() {
         val key = reviewKey() ?: return
+        queueReview(key.first, key.second)
+    }
+
+    /** Queues a stored game by its site and ID: the Finished list's bulb,
+     * without opening the game. */
+    suspend fun queueReview(site: Site, siteId: String) {
         val games = games ?: return
-        if (games.enqueue(key.first, key.second)) {
+        if (!canReview()) return
+        if (games.enqueue(site, siteId)) {
             reviewQueue = games.queue()
             analyzeCurrent()
             queueWake.trySend(Unit)
@@ -649,6 +666,7 @@ class AnalysisState(val trees: Trees = Trees()) {
                 val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
                 games.saveReview(game.first, game.second, StoredReview(now, classes))
                 games.dequeue(game.first, game.second)
+                reviewsRevision++
                 // Shown at once on its board, if open.
                 for (open in trees.list) {
                     val ref = open.ref ?: continue

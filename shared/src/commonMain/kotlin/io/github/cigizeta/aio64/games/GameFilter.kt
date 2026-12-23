@@ -92,4 +92,8 @@ data class GameSummary(
     val rated: Boolean,
     val endedAt: Long,
     val thematic: Boolean,
+    /** False when a custom start position has Black to move. */
+    val whiteMovesFirst: Boolean = true,
+    /** The game's review, one class code per ply, or null. */
+    val reviewClasses: String? = null,
 )

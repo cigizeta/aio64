@@ -60,6 +60,9 @@ fun GameLineRow(
      * Ongoing puts its turn marker there). */
     marker: (@Composable () -> Unit)? = null,
     onOpen: (() -> Unit)? = null,
+    /** Drawn right of the two player lines, centered on them (Finished
+     * games: the review's state). */
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     val small = MaterialTheme.typography.bodySmall
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -96,16 +99,24 @@ fun GameLineRow(
         // Lines 2 and 3: White above, Black below, as on a board diagram; no
         // dash, the place says the color. Aligned past the square's column.
         val names = Modifier.padding(start = 24.dp, end = 8.dp)
-        Text(buildAnnotatedString { player(line.white, line.whiteElo, line.whiteIsYou) }, names, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(
-            buildAnnotatedString { player(line.black, line.blackElo, line.blackIsYou) },
-            names.padding(bottom = 6.dp),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Row(Modifier.padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            // With a trailing mark: names in a column at most NAMES_MAX wide,
+            // the mark right after it, so on a wide window the marks line up
+            // near the names, not at the far edge (developer); narrower
+            // screens shrink the column and the mark stays at the edge.
+            Column(if (trailing == null) Modifier.weight(1f) else Modifier.weight(1f, fill = false).width(NAMES_MAX)) {
+                Text(buildAnnotatedString { player(line.white, line.whiteElo, line.whiteIsYou) }, names, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(buildAnnotatedString { player(line.black, line.blackElo, line.blackIsYou) }, names, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            // A fixed box, so a bulb and the accuracies start at the same x.
+            if (trailing != null) Box(Modifier.width(TRAILING_WIDTH), contentAlignment = Alignment.Center) { trailing() }
+        }
         HorizontalDivider(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
+
+private val NAMES_MAX = 320.dp
+private val TRAILING_WIDTH = 64.dp
 
 /** One player: the name and the rating, bold for a followed account. */
 private fun androidx.compose.ui.text.AnnotatedString.Builder.player(name: String, elo: Int?, you: Boolean) {

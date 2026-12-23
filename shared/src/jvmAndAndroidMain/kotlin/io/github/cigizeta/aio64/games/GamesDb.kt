@@ -184,7 +184,7 @@ class GamesDb(val file: Path) : AutoCloseable {
         // One row per game (site and site id), the copy with the smallest
         // id; SQLite takes the bare columns from the row of MIN.
         val sql = """
-            SELECT $SUMMARY, MIN(g.id) AS gid FROM games g JOIN accounts a ON a.id = g.account_id
+            SELECT $SUMMARY, MIN(g.id) AS gid FROM games g JOIN accounts a ON a.id = g.account_id $REVIEW_JOIN
             WHERE ${where.joinToString(" AND ")}
             GROUP BY g.site, g.site_id
             ORDER BY g.ended_at DESC, gid DESC LIMIT ? OFFSET ?
@@ -232,7 +232,7 @@ class GamesDb(val file: Path) : AutoCloseable {
         // Every copy of a game has the same moves, so the same first ply.
         val sql = """
             SELECT $SUMMARY, MIN(p.ply), MIN(g.id) AS gid
-            FROM positions p JOIN games g ON g.id = p.game_id JOIN accounts a ON a.id = g.account_id
+            FROM positions p JOIN games g ON g.id = p.game_id JOIN accounts a ON a.id = g.account_id $REVIEW_JOIN
             WHERE ${where.joinToString(" AND ")}
             GROUP BY g.site, g.site_id ORDER BY g.ended_at DESC, gid DESC LIMIT ?
         """.trimIndent()
@@ -540,6 +540,8 @@ class GamesDb(val file: Path) : AutoCloseable {
         rated = getLong(10) != 0L,
         endedAt = getLong(11),
         thematic = !isNull(12),
+        whiteMovesFirst = textOrNull(12)?.split(' ')?.getOrNull(1) != "b",
+        reviewClasses = textOrNull(13),
     )
 
     companion object {
@@ -551,8 +553,13 @@ class GamesDb(val file: Path) : AutoCloseable {
         internal fun listedKey(account: Account) = "ongoing-listed:${account.site.key}:${account.username.lowercase()}"
 
         private const val SUMMARY = "a.site, a.username, g.site_id, g.white, g.black, g.white_rating, " +
-            "g.black_rating, g.result, g.termination, g.speed, g.rated, g.ended_at, g.initial_fen"
-        private const val SUMMARY_COLUMNS = 13
+            "g.black_rating, g.result, g.termination, g.speed, g.rated, g.ended_at, g.initial_fen, r.classes"
+        private const val SUMMARY_COLUMNS = 14
+
+        /** Joined wherever [SUMMARY] is read: the game's review, if any.
+         * Every copy of a game carries the same review, so the copy that
+         * GROUP BY keeps has it. */
+        private const val REVIEW_JOIN = "LEFT JOIN reviews r ON r.game_id = g.id"
 
         private val TABLES = listOf(
             "CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID",

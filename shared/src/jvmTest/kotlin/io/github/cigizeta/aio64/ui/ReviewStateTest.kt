@@ -175,6 +175,19 @@ class ReviewStateTest {
     }
 
     @Test
+    fun aGameIsQueuedFromTheListWithoutOpeningIt() {
+        val games = FakeGames(record)
+        val state = state(games)
+        runBlocking { state.queueReview(Site.Lichess, "g1") }
+        assertEquals(listOf(Site.Lichess to "g1"), state.reviewQueue)
+        // The empty board is untouched, and the review is saved all the same.
+        assertEquals(AnalysisState.ReviewState.Anonymous, state.reviewState())
+        state.drainQueue(games)
+        assertEquals(listOf("g1"), games.saved.map { it.first })
+        assertEquals(1, state.reviewsRevision)
+    }
+
+    @Test
     fun anAnonymousBoardIsNotReviewed() {
         val games = FakeGames(record)
         val state = AnalysisState(Trees(GameTree.fromUci(null, moves)!!))
