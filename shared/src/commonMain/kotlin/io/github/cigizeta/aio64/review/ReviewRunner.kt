@@ -20,6 +20,10 @@ enum class ReviewLevel(val key: String, val title: String, val n1: Long, val n2:
     }
 }
 
+/** A finished game's saved review: its level, when, and one class code per
+ * ply (see [classify]). */
+data class StoredReview(val level: ReviewLevel, val reviewedAt: Long, val classes: String)
+
 /** Positions searched so far, of those planned (the plan grows when pass 2
  * and the second-best searches are known). */
 data class ReviewProgress(val done: Int, val planned: Int)

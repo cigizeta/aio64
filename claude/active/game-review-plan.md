@@ -164,4 +164,10 @@ how much stricter Stockfish's WDL scale makes the cutoffs.
   `ReviewProgress`, `review(start, moves, level, engine, onProgress)`).
   Forced positions are not searched: they take the value of the position
   after their one move. A main line with an unreadable move is reviewed up
-  to it.
+  to it. Pushed.
+- Step 5 written: the `reviews` table in `GamesDb`, `review(account,
+  siteId)` and `saveReview(account, siteId, StoredReview)` (games are
+  found by account and site ID, as `game` does); `StoredReview` in
+  `review/ReviewRunner.kt`. Replacing only with a deeper level is the
+  caller's rule. Additive: an existing `games.sqlite` gets the table on
+  open.

@@ -9,6 +9,8 @@ import io.github.cigizeta.aio64.chess.Position
 import io.github.cigizeta.aio64.chess.START_FEN
 import io.github.cigizeta.aio64.lichess.OngoingGame
 import io.github.cigizeta.aio64.lichess.Player
+import io.github.cigizeta.aio64.review.ReviewLevel
+import io.github.cigizeta.aio64.review.StoredReview
 import io.github.cigizeta.aio64.settings.Account
 import io.github.cigizeta.aio64.settings.Site
 import java.nio.file.Files
@@ -263,6 +265,37 @@ class GamesDb(val file: Path) : AutoCloseable {
                 moves = st.getText(11).split(' ').filter { it.isNotEmpty() },
             )
         }
+    }
+
+    /** The saved review of the account's game [siteId], or null. A row
+     * with a level this version does not know reads as none. */
+    fun review(account: Account, siteId: String): StoredReview? {
+        val id = existingId(account) ?: return null
+        return query(
+            """
+            SELECT r.level, r.reviewed_at, r.classes FROM reviews r JOIN games g ON g.id = r.game_id
+            WHERE g.account_id = ? AND g.site_id = ?
+            """.trimIndent(),
+            id, siteId,
+        ) { st ->
+            if (!st.step()) return@query null
+            val level = ReviewLevel.of(st.getText(0)) ?: return@query null
+            StoredReview(level, st.getLong(1), st.getText(2))
+        }
+    }
+
+    /** Saves [review] for the account's game [siteId], replacing any
+     * earlier one; false when that game is not stored. Whether a review
+     * may replace another (only a deeper one) is the caller's rule. */
+    fun saveReview(account: Account, siteId: String, review: StoredReview): Boolean {
+        val id = existingId(account) ?: return false
+        return update(
+            """
+            INSERT OR REPLACE INTO reviews (game_id, level, reviewed_at, classes)
+            SELECT id, ?, ?, ? FROM games WHERE account_id = ? AND site_id = ?
+            """.trimIndent(),
+            review.level.key, review.reviewedAt, review.classes, id, siteId,
+        ) == 1
     }
 
     /** Restricts a query to [accounts] (the ones in Settings); none
@@ -554,6 +587,17 @@ class GamesDb(val file: Path) : AutoCloseable {
               last_move TEXT,
               PRIMARY KEY (account_id, site_id)
             ) WITHOUT ROWID
+            """.trimIndent(),
+            // Game review: one row per reviewed game, one class code per ply of
+            // its main line in `classes`. Kept apart from `games`, which is
+            // never rewritten; removed with its game.
+            """
+            CREATE TABLE IF NOT EXISTS reviews (
+              game_id INTEGER PRIMARY KEY REFERENCES games (id) ON DELETE CASCADE,
+              level TEXT NOT NULL,
+              reviewed_at INTEGER NOT NULL,
+              classes TEXT NOT NULL
+            )
             """.trimIndent(),
             // Chess.com: monthly archives; a complete month is never fetched again.
             """
