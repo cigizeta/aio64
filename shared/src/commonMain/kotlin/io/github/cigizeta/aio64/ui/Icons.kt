@@ -71,20 +71,6 @@ internal fun InfoIcon() {
     }
 }
 
-/** "Game review": a light bulb (a ring for the glass, two short bars for
- * the base). Same size, stroke and color as [GearIcon]. */
-@Composable
-internal fun ReviewIcon() {
-    val color = LocalContentColor.current
-    Canvas(Modifier.size(16.dp)) {
-        val w = size.width
-        val stroke = 2.dp.toPx()
-        drawCircle(color, radius = w * 0.3f, center = Offset(w / 2, w * 0.36f), style = Stroke(stroke))
-        drawLine(color, Offset(w * 0.36f, w * 0.78f), Offset(w * 0.64f, w * 0.78f), stroke, StrokeCap.Round)
-        drawLine(color, Offset(w * 0.4f, w * 0.95f), Offset(w * 0.6f, w * 0.95f), stroke, StrokeCap.Round)
-    }
-}
-
 /** "Copy": two filled sheets, the front one (lower left) set off from the
  * back one (upper right) by a thin gap in the background color. Same size
  * and color as [GearIcon]. */

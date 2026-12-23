@@ -129,7 +129,8 @@ private val MIN_CONTENT = 160.dp
  * tab, with their own screen. Nor are the games at the board's position:
  * tapping one had no good default, it was dropped (developer, 2026-12-22). */
 enum class PortraitTab {
-    Moves, Engine, Explorer, Wikibook, Notes, AskAi;
+    // Review: Game review, moved from ☰ (developer, 2026-12-23).
+    Moves, Engine, Explorer, Wikibook, Notes, AskAi, Review;
 
     /** Kept on the play screen: books and your own notes are fair in
      * correspondence; the engine and AI are not shown there. */
@@ -142,6 +143,7 @@ enum class PortraitTab {
         Wikibook -> "Wikibook"
         Notes -> "Notes"
         AskAi -> "Ask AI"
+        Review -> "Game review"
     }
 }
 
@@ -285,6 +287,14 @@ fun PortraitScreen(
                     PortraitTab.Explorer -> ExplorerTab(state, content)
                     PortraitTab.Wikibook -> WikibookTab(state, content)
                     PortraitTab.AskAi -> AskMessage(state, content)
+                    // Not designed yet: its place first (developer, 2026-12-23).
+                    PortraitTab.Review -> Box(content.padding(16.dp)) {
+                        Text(
+                            "Game review is not implemented yet.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
                 // The play screen's ☰: a centered dialog.
                 if (live && state.playCardOpen && pending == null && !offer) PlayCard(state)
@@ -450,7 +460,7 @@ internal fun PortraitDialog(onDismiss: () -> Unit, content: @Composable () -> Un
     }
 }
 
-/** Symbols, not words: six text labels do not fit a phone's width (as in
+/** Symbols, not words: seven text labels do not fit a phone's width (as in
  * Lichess's app). Drawn by hand like the app's other icons. */
 // PrimaryTabRow was experimental in some Material 3 releases.
 @OptIn(ExperimentalMaterial3Api::class)
@@ -462,8 +472,9 @@ private fun PortraitTabs(
     onSelect: (PortraitTab) -> Unit,
     modifier: Modifier,
 ) {
-    // Six symbols fit, so no overflow. The play screen keeps all six
-    // places, so the symbols do not move; the two it lacks stay blank.
+    // Seven symbols fit (about 54 dp each on a phone; the engine's chip,
+    // the widest, is 32), so no overflow. The play screen keeps all seven
+    // places, so the symbols do not move; the three it lacks stay blank.
     val slots = PortraitTab.entries
     val selected = slots.indexOf(tab).coerceAtLeast(0)
     // Material's own indicator did not show on the phone: ours is drawn with
@@ -657,6 +668,13 @@ private fun TabIcon(tab: PortraitTab, live: Boolean) {
                     drawLine(color, Offset(w * x, w * 0.52f), Offset(w * x, w * 0.68f), stroke, StrokeCap.Round)
                 }
                 listOf(0.36f, 0.64f).forEach { x -> drawCircle(color, w * 0.075f, Offset(w * x, w * 0.58f)) }
+            }
+            // A lightbulb, as ☰'s Game review had, at the tabs' size and
+            // stroke: a ring for the glass, two short bars for the base.
+            PortraitTab.Review -> {
+                drawCircle(color, radius = w * 0.26f, center = Offset(w / 2, w * 0.38f), style = line)
+                drawLine(color, Offset(w * 0.38f, w * 0.76f), Offset(w * 0.62f, w * 0.76f), stroke, StrokeCap.Round)
+                drawLine(color, Offset(w * 0.42f, w * 0.9f), Offset(w * 0.58f, w * 0.9f), stroke, StrokeCap.Round)
             }
         }
     }
@@ -1195,10 +1213,8 @@ internal val MENU_ITEM = Modifier.fillMaxWidth()
 internal val MENU_PADDING = PaddingValues(horizontal = 20.dp)
 
 /**
- * ☰: everything that is not stepping through the moves or flipping, in
- * groups: game review; clipboard (copy PGN, copy FEN); on the Analysis
- * board, new analysis and paste. Every planned item
- * is listed (developer): those not done yet say so when tapped.
+ * ☰: the clipboard (copy PGN, copy FEN); on the Analysis board, new
+ * analysis and paste.
  */
 @Composable
 private fun PortraitMenu(state: AnalysisState) {
@@ -1216,17 +1232,10 @@ private fun PortraitMenu(state: AnalysisState) {
     }
     // A centered dialog with rounded corners (developer), not a dropdown.
     if (open) PortraitDialog(onDismiss = { open = false }) {
-            // Flip board is in the bottom bar, first.
-            // No review while a live game runs.
-            DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING,
-                text = { Text("Game review") },
-                leadingIcon = { ReviewIcon() },
-                enabled = !live,
-                onClick = { pick { state.notice = "Game review is not implemented yet." } },
-            )
-            // No Raise line nor Delete from here: they edited a board's tree,
-            // which opening the game again rebuilds (developer, 2026-12-23).
-            MenuRule()
+            // Flip board is in the bottom bar, first. Game review is a symbol
+            // of its own, after Ask AI. No Raise line nor Delete from here:
+            // they edited a board's tree, which opening the game again
+            // rebuilds (developer, 2026-12-23).
             // Clipboard. Never in a live game: one tap from an outside engine.
             DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING,
                 text = { Text("Copy PGN") },
