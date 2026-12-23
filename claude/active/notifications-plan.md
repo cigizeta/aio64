@@ -19,6 +19,12 @@ moves or ends it; gone when that game is opened on the play board.
   read every time Settings shows.
 - **Sound, never vibration:** the channel plays the default sound and
   has vibration disabled.
+- **Pop up (developer, 2026-12-23, from dog fooding):** the channel is
+  `IMPORTANCE_HIGH`, so a notification shows as a heads-up banner, then
+  stays in the shade (as alfiere's "Events" channel). Importance is fixed
+  at a channel's creation, so the ID changes to `moves-popup` and the old
+  `moves` and `moves-sound` channels are deleted. No `setPriority`:
+  ignored from Android 8, and minSdk is 31.
 - **While off:** the list is still read and saved, so the moves in between
   count as seen. Nothing catches up when notifications come back.
 

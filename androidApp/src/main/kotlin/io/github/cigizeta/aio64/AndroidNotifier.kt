@@ -26,12 +26,15 @@ class AndroidNotifier(context: Context) : MoveNotifier {
     private val manager = NotificationManagerCompat.from(app)
 
     init {
-        // A channel's sound and vibration are fixed once created: a change
-        // needs a new channel ID, and the old one deleted.
+        // A channel's importance, sound and vibration are fixed once
+        // created: a change needs a new channel ID, and the old ones deleted.
         manager.deleteNotificationChannel("moves")
-        // The default sound, never a vibration (developer, 2026-12-22).
+        manager.deleteNotificationChannel("moves-sound")
+        // High importance pops the notification up as a banner, then it stays
+        // in the shade (developer, 2026-12-23); the default sound, never a
+        // vibration (developer, 2026-12-22).
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Moves and results", NotificationManager.IMPORTANCE_DEFAULT).apply {
+            NotificationChannel(CHANNEL, "Moves and results", NotificationManager.IMPORTANCE_HIGH).apply {
                 description = "The opponent's moves and the end of your Lichess correspondence games"
                 enableVibration(false)
                 vibrationPattern = null
@@ -86,7 +89,7 @@ class AndroidNotifier(context: Context) : MoveNotifier {
     }
 
     companion object {
-        private const val CHANNEL = "moves-sound"
+        private const val CHANNEL = "moves-popup"
         const val ACTION_OPEN = "io.github.cigizeta.aio64.OPEN_GAME"
         const val EXTRA_GAME = "game"
         const val EXTRA_ENDED = "ended"
