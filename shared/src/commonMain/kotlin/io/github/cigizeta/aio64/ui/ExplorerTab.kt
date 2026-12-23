@@ -75,7 +75,7 @@ fun ExplorerTab(state: AnalysisState, modifier: Modifier) {
                 when {
                     shown.minGames == null -> item { Text("No book in this build.", color = muted) }
                     // Not "Out of book": ours is only one book, not theory (developer).
-                    shown.moves.isEmpty() -> item { Text("No moves in the book for this position.", color = muted) }
+                    shown.moves.isEmpty() -> item { Text("No moves in the book for this position.", color = muted, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic) }
                     else -> {
                         items(shown.moves, key = { "book/${it.move.uci}" }) { played ->
                             BookRow(

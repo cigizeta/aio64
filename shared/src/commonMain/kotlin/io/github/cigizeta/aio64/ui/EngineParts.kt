@@ -45,7 +45,6 @@ import androidx.compose.ui.unit.dp
 import io.github.cigizeta.aio64.chess.Color
 import io.github.cigizeta.aio64.chess.Status
 import io.github.cigizeta.aio64.engine.Uci
-import io.github.cigizeta.aio64.lichess.LiveSync
 import kotlinx.coroutines.delay
 
 /** One engine line's height. */
@@ -122,8 +121,6 @@ internal fun EngineLines(state: AnalysisState, modifier: Modifier, full: Boolean
             } else {
                 LivePlay(state, small, muted)
             }
-            // Below, only when not connected: what the connection is doing.
-            ConnectionLine(state, small, muted)
             return@Column
         }
         val over = when (position.status) {
@@ -200,47 +197,6 @@ internal fun EngineLines(state: AnalysisState, modifier: Modifier, full: Boolean
     }
 }
 
-/** "45s" under a minute, "1:30" above. */
-internal fun countdown(millis: Long): String {
-    val s = (millis + 999) / 1000
-    return if (s < 60) "${s}s" else "${s / 60}:${(s % 60).toString().padStart(2, '0')}"
-}
-
-/**
- * The live game's connection, on its own line under the mode line or the
- * waiting move; nothing while Live. As Gmail does: a countdown to the next
- * try, and Try now.
- */
-@Composable
-internal fun ConnectionLine(state: AnalysisState, small: TextStyle, muted: androidx.compose.ui.graphics.Color) {
-    val sync = state.liveSync() ?: return
-    if (sync == LiveSync.Live || state.liveState()?.isOver == true) return
-    val service = state.correspondence
-    val retryAt = service?.retryAt
-    var tick by remember { mutableStateOf(0) }
-    LaunchedEffect(retryAt) {
-        while (retryAt != null) {
-            delay(1000)
-            tick++
-        }
-    }
-    tick
-    val retryIn = service?.retryInMillis()
-    // One text line, Try now a link in it (as Gmail has it): no button row.
-    Row(Modifier.height(ENGINE_LINE), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        val text = if (retryIn != null) "Not connected to Lichess, retrying in ${countdown(retryIn)}" else "Connecting to Lichess…"
-        Text(text, style = small, color = muted)
-        if (retryIn != null) {
-            Text(
-                "Try now",
-                Modifier.clickable { service.tryNow() },
-                style = small,
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
-    }
-}
 
 /**
  * The live game's actions, where the engine lines would be. The opponent's
@@ -261,7 +217,7 @@ private fun LivePlay(state: AnalysisState, small: TextStyle, muted: androidx.com
     val waiting = state.waiting()?.action
     val sent = waiting?.takeIf { it == AnalysisState.PlayAction.OFFER_DRAW || it == AnalysisState.PlayAction.RESIGN }
     val asking = state.asking?.takeIf { it.gameId == live.gameId }?.action ?: sent
-    // As tall as a row of buttons, so the connection line below never jumps.
+    // As tall as a row of buttons, so the card never jumps.
     Row(Modifier.height(32.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         when {
             // Over: no status line; in a moment the game becomes a finished

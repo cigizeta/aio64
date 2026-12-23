@@ -281,8 +281,8 @@ class Correspondence(
                     gameStream = null
                 }
                 if (watched == gameId) onSync(gameId, LiveSync.Disconnected)
-                // Waits, as Gmail does, with the time of the next try shown
-                // (a countdown) and Try now cutting the wait short.
+                // Waits before the next try; [tryNow] cuts the wait short.
+                // Nothing shows the wait (developer, 2026-12-23).
                 wake.tryReceive()
                 retryAt = now() + backoff
                 try {
@@ -458,8 +458,8 @@ class Correspondence(
     /**
      * Runs a play action in game [gameId]. No answer at all means the
      * connection is gone: the game stream is closed at once (the game goes
-     * Disconnected and reconnects) instead of waiting for its silence, and
-     * the caller shows no message, since the connection line says it all.
+     * Disconnected and reconnects) instead of waiting for its silence;
+     * [Sent.Offline] makes the sending dialog say so.
      */
     private suspend fun play(gameId: String, action: () -> Unit): Sent = try {
         acted += gameId

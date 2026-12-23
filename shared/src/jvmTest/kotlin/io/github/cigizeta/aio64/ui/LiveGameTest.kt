@@ -312,14 +312,30 @@ class LiveGameTest {
         connect(state)
         assertEquals(LiveSync.Live, state.liveSync())
 
-        // The connection drops with a move waiting: it stays, unconfirmable.
+        // The connection drops with a move waiting: it stays, and Confirm
+        // stays too (nothing shows the connection); pressed, it sends
+        // nothing and the dialog says why. Close takes the move back.
         state.play(move(state, "e2e4"))
         state.syncChanged("g1", LiveSync.Disconnected)
         assertEquals("e4", state.pendingMove?.san)
-        assertFalse(state.canPlay())
+        assertTrue(state.canPlay())
+        assertFalse(state.connected())
         state.confirmMove()
         assertTrue(sent.isEmpty())
-        assertNull(state.pendingMove, "a Confirm slipping through takes it back")
+        assertEquals(AnalysisState.NO_CONNECTION, state.outgoing?.failure)
+        state.closeSending()
+        assertNull(state.pendingMove)
+        assertEquals(0, state.tree.end.ply)
+
+        // Offer draw without a connection: the same dialog, nothing sent.
+        var offered = false
+        state.onDraw = { _, _ -> offered = true }
+        state.ask(AnalysisState.PlayAction.OFFER_DRAW)
+        state.confirmAction()
+        assertFalse(offered)
+        assertEquals(AnalysisState.NO_CONNECTION, state.outgoing?.failure)
+        state.closeSending()
+        assertNull(state.outgoing)
 
         // The same, then back with the game unchanged: the move stays, and goes.
         state.notice = null
@@ -504,14 +520,6 @@ class LiveGameTest {
         assertNull(state.outgoing)
         assertNull(state.notice)
         assertTrue(state.canPlay())
-    }
-
-    @Test
-    fun theRetryCountdownReadsAtAGlance() {
-        assertEquals("5s", countdown(4_200))
-        assertEquals("59s", countdown(59_000))
-        assertEquals("1:30", countdown(90_000))
-        assertEquals("5:00", countdown(300_000))
     }
 
     @Test

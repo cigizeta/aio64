@@ -96,7 +96,7 @@ internal fun NotesTab(state: AnalysisState, modifier: Modifier) {
     NoteFrame(modifier, "Edit", state::editNote, canClear = false, onClear = null) {
         ScrollColumn(Modifier.fillMaxSize()) {
             Text(
-                text ?: "No note for this game",
+                text ?: "No note for this game.",
                 Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
                 style = MaterialTheme.typography.bodyMedium,
                 // No note: italic, as the question's placeholder (AskTab);

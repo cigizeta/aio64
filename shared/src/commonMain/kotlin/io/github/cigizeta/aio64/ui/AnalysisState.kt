@@ -744,27 +744,37 @@ class AnalysisState(val trees: Trees = Trees()) {
         return syncs[live.gameId] ?: LiveSync.Connecting
     }
 
-    /** Game [gameId]'s connection changed. A move waiting for confirmation
-     * stays on the board (Confirm waits for [LiveSync.Live]); taking it
-     * back on a mere drop would confuse. Only a game that changed on
-     * Lichess meanwhile takes it back (see [applyLive]). */
+    /** Game [gameId]'s connection changed. Nothing shows it (a line above
+     * the moves made them jump at every reconnection, developer,
+     * 2026-12-23): a move waiting for confirmation stays on the board, and
+     * Confirm while not [connected] says so in the sending dialog. Only a
+     * game that changed on Lichess meanwhile takes it back (see [applyLive]). */
     fun syncChanged(gameId: String, sync: LiveSync) {
         syncs[gameId] = sync
         changed()
     }
 
+    /** Whether the board's live game's stream is [LiveSync.Live] (heard
+     * from lately): nothing is sent otherwise. */
+    fun connected(): Boolean {
+        revision
+        val live = tree.live ?: return false
+        return syncs[live.gameId] == LiveSync.Live
+    }
+
     /**
      * Whether the board's live game may be played now (a move, Confirm,
-     * draws, Resign): its stream is [LiveSync.Live] (heard from lately) and
-     * the board holds exactly the stream's latest moves. Lichess's move
-     * names no ply, so this is what guarantees that a move is played from
-     * the position the user sees, or refused. Not while the game is over.
+     * draws, Resign): the board holds exactly the stream's latest moves.
+     * Lichess's move names no ply, so this, with [connected] at the send,
+     * is what guarantees that a move is played from the position the user
+     * sees, or refused. Not while the game is over. The connection is not
+     * asked here: the buttons stay, and a send while not connected fails
+     * at once in the sending dialog.
      */
     fun canPlay(): Boolean {
         revision
         val live = tree.live ?: return false
         if (live.gameId in endedLive) return false
-        if (syncs[live.gameId] != LiveSync.Live) return false
         val state = liveStates[live.gameId] ?: return false
         if (state.isOver) return false
         // A confirmed move not yet echoed by the stream: real ply ahead of
@@ -876,7 +886,7 @@ class AnalysisState(val trees: Trees = Trees()) {
     }
 
     /** Send [serial] found no connection. */
-    fun sendOffline(serial: Int) = failSending(serial, "No connection to Lichess.")
+    fun sendOffline(serial: Int) = failSending(serial, NO_CONNECTION)
 
     /** Lichess refused send [serial], saying [message]. */
     fun sendRefused(serial: Int, message: String) = failSending(serial, "Lichess refused: $message")
@@ -960,6 +970,7 @@ class AnalysisState(val trees: Trees = Trees()) {
 
     private fun send(a: GameAction) {
         startSending(a.gameId, a.action.sending, action = a.action)
+        if (!connected()) return failSending(sendSerial, NO_CONNECTION)
         when (a.action) {
             PlayAction.RESIGN -> onResign?.invoke(a.gameId)
             PlayAction.OFFER_DRAW, PlayAction.ACCEPT_DRAW -> onDraw?.invoke(a.gameId, true)
@@ -1121,6 +1132,8 @@ class AnalysisState(val trees: Trees = Trees()) {
         }
         pendingMove = null
         startSending(live.gameId, "Sending…", node = node)
+        // Not connected: nothing sent; the dialog says so, Close takes it back.
+        if (!connected()) return failSending(sendSerial, NO_CONNECTION)
         realPly[live.gameId] = node.ply
         onLiveMove?.invoke(live, node.move!!)
         changed()
@@ -1555,6 +1568,8 @@ class AnalysisState(val trees: Trees = Trees()) {
 
     companion object {
         const val NO_ENGINE = "No engine."
+        /** A send that found no connection, or was tried without one. */
+        const val NO_CONNECTION = "No connection to Lichess."
         const val STARTING_ENGINE = "Starting the engine..."
 
         /** How long the sending dialog waits for Lichess before saying it did

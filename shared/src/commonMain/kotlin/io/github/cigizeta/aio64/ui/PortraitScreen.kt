@@ -1053,8 +1053,9 @@ internal fun ArrowIcon(forward: Boolean, toEnd: Boolean) {
  * The play screen's status, at the head of the moves: the opponent's draw
  * offer (Decline, Accept) above, while it stands; then the game over (the
  * result, and Analyse), a move or an action being sent, a move to send, or
- * whose turn it is. The connection, while not connected, below them as
- * everywhere. Offer draw and Resign are confirmed in ☰'s card.
+ * whose turn it is. Never the connection (developer, 2026-12-23): a
+ * reconnection made the moves jump; a send without one says so in its
+ * dialog. Offer draw and Resign are confirmed in ☰'s card.
  */
 @Composable
 private fun PlayStatus(state: AnalysisState, modifier: Modifier) {
@@ -1093,7 +1094,6 @@ private fun PlayStatus(state: AnalysisState, modifier: Modifier) {
                 }
             }
         }
-        ConnectionLine(state, small, muted)
     }
 }
 

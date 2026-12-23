@@ -51,7 +51,7 @@ fun WikibookTab(state: AnalysisState, modifier: Modifier) {
     when (val shown = reader.shown) {
         null -> {}
         WikiShown.Loading -> Message("Loading...", area)
-        WikiShown.NoPage -> Message("No page for this position.", area)
+        WikiShown.NoPage -> Message("No page in the Wikibook for this position.", area, italic = true)
         is WikiShown.Failed -> Column(area) {
             Message(shown.message, Modifier)
             TextButton(onClick = { tries++ }, contentPadding = NO_SIDES) { Text("Retry") }
@@ -62,8 +62,13 @@ fun WikibookTab(state: AnalysisState, modifier: Modifier) {
 }
 
 @Composable
-private fun Message(text: String, modifier: Modifier) {
-    Text(text, modifier, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun Message(text: String, modifier: Modifier, italic: Boolean = false) {
+    Text(
+        text,
+        modifier,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        fontStyle = if (italic) androidx.compose.ui.text.font.FontStyle.Italic else null,
+    )
 }
 
 @Composable
