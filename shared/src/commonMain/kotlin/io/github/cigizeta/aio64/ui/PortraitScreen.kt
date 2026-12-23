@@ -992,7 +992,6 @@ private fun PlayStatus(state: AnalysisState, modifier: Modifier) {
     val small = MaterialTheme.typography.bodySmall
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val canPlay = state.canPlay()
-    val scope = rememberCoroutineScope()
     val sendingAction = state.sendingAction?.takeIf { it.gameId == live.gameId }
     val sendingMove = state.sending?.takeIf { it.isMainLine && state.tree.end === it }
     // The time left counts down: redrawn every 15 seconds; the text may lag
@@ -1007,14 +1006,9 @@ private fun PlayStatus(state: AnalysisState, modifier: Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             when {
-                state.liveIsOver() -> {
-                    Text(resultLine(state), Modifier.weight(1f), style = small)
-                    // A copy on an analysis board; the playing board stays
-                    // as it is, ended (developer).
-                    Button(onClick = { scope.launch { state.analyseEnded() } }, modifier = PLAY_BUTTON, contentPadding = PLAY_PADDING) {
-                        Text("Analyse")
-                    }
-                }
+                // Seen for a moment, until the game over dialog shows (its
+                // OK turns the board to analysis, developer 2026-12-23).
+                state.liveIsOver() -> Text(resultLine(state), Modifier.weight(1f), style = small)
                 sendingMove != null -> Text("Sending ${moveLabel(sendingMove)}…", style = small, color = muted)
                 sendingAction != null -> Text(sendingAction.action.sending, style = small, color = muted)
                 else -> {

@@ -19,11 +19,19 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import io.github.cigizeta.aio64.chess.Color
+import io.github.cigizeta.aio64.games.GameRecord
+import io.github.cigizeta.aio64.lichess.endedText
 
-/** The dialogs shown over either screen: promotion, a notice. */
+/** The dialogs shown over either screen: promotion, game over, a notice. */
 @Composable
 internal fun ScreenDialogs(state: AnalysisState) {
     if (state.promotionChoices.isNotEmpty()) PromotionDialog(state)
+    // A restored playing board whose game ended in an earlier run: its
+    // record is read, so that the dialog below shows.
+    val over = state.liveIsOver()
+    LaunchedEffect(over, state.tree.live?.gameId) { if (over) state.loadEnded() }
+    state.endedOnBoard()?.let { record -> GameOverDialog(state, record) }
     state.notice?.let { message ->
         AlertDialog(
             onDismissRequest = { state.notice = null },
@@ -31,6 +39,26 @@ internal fun ScreenDialogs(state: AnalysisState) {
             text = { Text(message) },
         )
     }
+}
+
+/**
+ * The playing board's game has ended: the result from your side, as the
+ * notification says it ("Bob (1900): You won by resignation."). OK, or a
+ * tap outside, turns the board to analysis ([AnalysisState.closeEnded]).
+ */
+@Composable
+private fun GameOverDialog(state: AnalysisState, record: GameRecord) {
+    val me = when (state.tree.live?.myColor) {
+        Color.BLACK -> record.black
+        else -> record.white
+    }
+    val (opponent, outcome) = endedText(record, me)
+    AlertDialog(
+        onDismissRequest = state::closeEnded,
+        confirmButton = { TextButton(onClick = state::closeEnded) { Text("OK") } },
+        title = { Text("Game over") },
+        text = { Text("$opponent: $outcome") },
+    )
 }
 
 @Composable

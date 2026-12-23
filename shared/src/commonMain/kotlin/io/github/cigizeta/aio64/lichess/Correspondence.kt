@@ -59,8 +59,9 @@ class Correspondence(
      * ending are not notified, they are seen. */
     private val onBoard: (gameId: String) -> Boolean = { false },
 ) {
-    /** The games in which you moved, resigned or answered a draw here: an
-     * ending that follows is yours, not notified. */
+    /** The games in which you moved, resigned or answered a draw here, until
+     * a read saves them again: an ending found meanwhile is yours, not
+     * notified. */
     private val acted = mutableSetOf<String>()
 
     /** The ongoing games: your turn first, then the least time left. */
@@ -365,6 +366,10 @@ class Correspondence(
         // Asked before the save, which sets it.
         val listedBefore = store.listedBefore(me)
         store.saveOngoing(me, listed)
+        // The saved state now carries your actions in the listed games: a
+        // later ending is told apart by the rules alone. Kept forever, it
+        // silenced the opponent's resignation after any move from here.
+        acted.removeAll(listedIds)
         notifier?.let { n ->
             val moved = opponentMoved(stored, listed, listedBefore).map { it.gameId }.toSet()
             for (game in listed) {

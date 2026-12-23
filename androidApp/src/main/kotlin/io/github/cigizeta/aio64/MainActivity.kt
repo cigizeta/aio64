@@ -264,7 +264,8 @@ private object AppState {
         it.filterFinished(last?.finishedAccount)
         it.finishedPage = last?.finishedPage ?: 0
         it.aiApp = settings.aiApp
-        // An ended game stays on the playing board; Analyse copies it.
+        // An ended game stays on the playing board until its game over
+        // dialog is closed, then goes to analysis.
         it.keepEndedOnPlayingBoard = true
         val app = context.applicationContext
         it.onAiAppChosen = { id -> updateSettings(app, settings.copy(aiApp = id)) }

@@ -1099,10 +1099,10 @@ class AnalysisState(val trees: Trees = Trees()) {
     }
 
     /**
-     * The phone keeps an ended game on the playing board, ended, never in
-     * analysis there ([liveEnded]); Analyse ([analyseEnded]) copies it to an
-     * analysis board. The desktop keeps the earlier way: the tree becomes a
-     * played game in place. Set by the app.
+     * An ended game stays on the playing board, ended ([liveEnded]), until
+     * its dialog ([endedOnBoard]) is closed ([closeEnded]): the user sees
+     * the end before the board changes. Without it (tests), the tree becomes
+     * a played game in place at once. Set by the apps.
      */
     var keepEndedOnPlayingBoard = false
 
@@ -1119,19 +1119,59 @@ class AnalysisState(val trees: Trees = Trees()) {
     }
 
     /**
-     * Opens the playing board's ended game on an analysis board, as any
-     * finished game (at most [Trees.MAX], the usual message when full). Read
-     * from the games database when it ended in an earlier run.
+     * The game that ended on the playing board in sight, for the game over
+     * dialog; null otherwise. Read from the state alone, so a game that
+     * ended while the app was out of sight shows its dialog on return.
      */
-    suspend fun analyseEnded() {
+    fun endedOnBoard(): GameRecord? {
+        revision
+        if (!boardShown) return null
+        return tree.live?.let { endedLive[it.gameId] }
+    }
+
+    /**
+     * A restored playing board whose stream says the game is over, though it
+     * ended in an earlier run (no record here): the game is read from the
+     * games database, and the board ends as usual, so its dialog shows.
+     * Nothing when it is not stored yet; asked again on the next change.
+     */
+    suspend fun loadEnded() {
         val live = tree.live ?: return
-        val record = endedLive[live.gameId]
-            ?: lichessOwner()?.let { owner -> games?.game(Account(Site.Lichess, owner), live.gameId) }
-        if (record == null) {
-            notice = "The finished game is not in the games database yet: try again in a moment."
-            return
+        if (live.gameId in endedLive || liveStates[live.gameId]?.isOver != true) return
+        val record = lichessOwner()?.let { owner -> games?.game(Account(Site.Lichess, owner), live.gameId) } ?: return
+        liveEnded(record)
+    }
+
+    /**
+     * The game over dialog closed: the game goes to analysis. The playing
+     * board goes; the game opens on the finished game's board (the phone's
+     * one board of that kind, replacing what it held), at the move shown,
+     * same side down. Back then goes to Finished games, where the game now
+     * is (developer, 2026-12-23).
+     */
+    fun closeEnded() {
+        val live = tree.live ?: return
+        val record = endedLive.remove(live.gameId) ?: return
+        val old = tree
+        realPly.remove(live.gameId)
+        val finished = GameTree.fromUci(record.initialFen, record.moves, playedHeaders(record), GameRef(record.site.key, record.siteId))
+        if (finished == null) {
+            notice = "This game's moves could not be read."
+            return changed()
         }
-        openGame(GameTree.fromUci(record.initialFen, record.moves, playedHeaders(record), GameRef(record.site.key, record.siteId)), null)
+        finished.flipped = old.flipped
+        val ply = old.current.ply
+        if (oneBoard) {
+            trees.openAlone(finished)
+            trees.close(trees.liveIndex(live.gameId))
+        } else {
+            trees.replace(trees.liveIndex(live.gameId), finished)
+        }
+        moveTo(finished, ply)
+        homeTab = HomeTab.Finished
+        // The play card (Offer draw, Resign) belongs to the playing board.
+        playCardOpen = false
+        changed()
     }
 
     /**

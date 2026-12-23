@@ -181,6 +181,37 @@ class LiveGameTest {
     }
 
     @Test
+    fun theGameOverDialogTurnsTheBoardToAnalysisAndBackGoesToFinished() {
+        val state = AnalysisState(Trees(GameTree()))
+        state.useOneBoard()
+        state.keepEndedOnPlayingBoard = true
+        state.openLive(ongoing(), me = "Me")
+        connect(state)
+        assertTrue(state.boardShown)
+        assertNull(state.endedOnBoard())
+        val record = GameRecord(
+            site = Site.Lichess, siteId = "g1", white = "Me", black = "Bob", whiteRating = 1800, blackRating = 1900,
+            result = "1-0", termination = "resignation", timeControl = "3d", rated = true,
+            startedAt = 1_000, endedAt = 2_000, initialFen = null, moves = listOf("e2e4", "e7e5", "g1f3"),
+        )
+        state.liveEnded(record)
+        // Still the playing board, ended, with its dialog.
+        assertTrue(state.isLive)
+        assertEquals(record, state.endedOnBoard())
+
+        state.closeEnded()
+        assertNull(state.endedOnBoard())
+        assertFalse(state.isLive)
+        assertTrue(state.tree.isPlayedGame)
+        assertEquals(-1, state.trees.liveIndex("g1"), "the playing board is gone")
+        assertEquals(3, state.tree.end.ply)
+        assertTrue(state.boardShown)
+        // Back: to Finished games, though the game came from Ongoing.
+        assertTrue(state.portraitBack())
+        assertTrue(state.finishedShown)
+    }
+
+    @Test
     fun aTreeOpenedMidGameIsRebuiltFromTheWholeGame() {
         val afterE4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"
         val state = AnalysisState(Trees(GameTree()))

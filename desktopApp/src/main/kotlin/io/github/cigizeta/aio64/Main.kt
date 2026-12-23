@@ -162,7 +162,8 @@ fun main(args: Array<String>) {
     state.finishedPage = saved?.finishedPage ?: 0
     state.analysisTab = PortraitTab.entries.firstOrNull { it.name == saved?.analysisTab } ?: PortraitTab.Moves
     state.aiApp = currentSettings.aiApp
-    // An ended game stays on the playing board; Analyse copies it.
+    // An ended game stays on the playing board until its game over dialog
+    // is closed, then goes to analysis.
     state.keepEndedOnPlayingBoard = true
 
     // The bundled Stockfish: Compose's app resources folder holds it, both
