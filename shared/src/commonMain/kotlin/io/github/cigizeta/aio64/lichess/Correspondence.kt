@@ -362,9 +362,11 @@ class Correspondence(
                 failed = e.message
             }
         }
+        // Asked before the save, which sets it.
+        val listedBefore = store.listedBefore(me)
         store.saveOngoing(me, listed)
         notifier?.let { n ->
-            val moved = opponentMoved(stored, listed).map { it.gameId }.toSet()
+            val moved = opponentMoved(stored, listed, listedBefore).map { it.gameId }.toSet()
             for (game in listed) {
                 when {
                     // Seen on the board, or answered from elsewhere.

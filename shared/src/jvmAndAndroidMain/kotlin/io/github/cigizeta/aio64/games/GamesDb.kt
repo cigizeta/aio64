@@ -74,6 +74,10 @@ class GamesDb(val file: Path) : AutoCloseable {
         update("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", key, value)
     }
 
+    fun deleteMeta(key: String) {
+        update("DELETE FROM meta WHERE key = ?", key)
+    }
+
     /** The account's id, its row created if missing. */
     fun accountId(account: Account): Long {
         update("INSERT OR IGNORE INTO accounts (site, username) VALUES (?, ?)", account.site.key, account.username)
@@ -93,6 +97,9 @@ class GamesDb(val file: Path) : AutoCloseable {
     fun deleteAccount(account: Account) {
         val id = existingId(account) ?: return
         update("DELETE FROM accounts WHERE id = ?", id)
+        // Keyed by name in meta, so not cascaded: an account added again
+        // starts with no notifications on its first read.
+        deleteMeta(listedKey(account))
         closeStatements()
         conn.execSQL("VACUUM")
     }
@@ -464,6 +471,10 @@ class GamesDb(val file: Path) : AutoCloseable {
         /** The file in the data folder. */
         const val FILE_NAME = "games.sqlite"
 
+        /** The meta key set once [account]'s ongoing list has been saved.
+         * Lowercase, as usernames are compared without case. */
+        internal fun listedKey(account: Account) = "ongoing-listed:${account.site.key}:${account.username.lowercase()}"
+
         private const val SUMMARY = "a.site, a.username, g.site_id, g.white, g.black, g.white_rating, " +
             "g.black_rating, g.result, g.termination, g.speed, g.rated, g.ended_at, g.initial_fen"
         private const val SUMMARY_COLUMNS = 13
@@ -575,6 +586,12 @@ class AccountGames internal constructor(private val db: GamesDb, val account: Ac
 
     fun saveOngoing(game: OngoingGame) = db.saveOngoing(id, game)
     fun ongoing(): List<OngoingGame> = db.ongoing(id)
+    /** Whether the ongoing list was ever saved (notifications start after it). */
+    var listedOngoing: Boolean
+        get() = db.meta(GamesDb.listedKey(account)) != null
+        set(value) {
+            if (value) db.setMeta(GamesDb.listedKey(account), "1") else db.deleteMeta(GamesDb.listedKey(account))
+        }
     fun deleteOngoing(siteId: String) = db.deleteOngoing(id, siteId)
 
     /**

@@ -25,6 +25,15 @@ moves or ends it; gone when that game is opened on the play board.
   at a channel's creation, so the ID changes to `moves-popup` and the old
   `moves` and `moves-sound` channels are deleted. No `setPriority`:
   ignored from Android 8, and minSdk is 31.
+- **A game just started as White (developer, 2026-12-23, from dog
+  fooding):** Aio64 has no challenges, so a game accepted elsewhere (the
+  official app) first shows up in the list. A listed game not yet stored
+  and your turn notifies, moves or not: "New game. Your turn." It used to
+  need a last move, so White's new games never notified. The first-read
+  guard was "nothing stored", which also silenced a new game that was the
+  only one; it is now a per-account marker in the games database's `meta`
+  table (`ongoing-listed:<site>:<username>`), set by the save of the list
+  and removed with the account.
 - **While off:** the list is still read and saved, so the moves in between
   count as seen. Nothing catches up when notifications come back.
 

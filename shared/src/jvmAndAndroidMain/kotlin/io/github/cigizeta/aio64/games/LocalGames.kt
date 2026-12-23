@@ -100,8 +100,15 @@ class LocalGames(
     override suspend fun saveOngoing(owner: Account, games: List<OngoingGame>) = withContext(Dispatchers.IO) {
         db { db ->
             val mine = db.of(owner)
-            mine.transaction { games.forEach(mine::saveOngoing) }
+            mine.transaction {
+                games.forEach(mine::saveOngoing)
+                mine.listedOngoing = true
+            }
         }
+    }
+
+    override suspend fun listedBefore(owner: Account): Boolean = withContext(Dispatchers.IO) {
+        db { it.of(owner).listedOngoing }
     }
 
     override suspend fun deleteOngoing(owner: Account, gameId: String) = withContext(Dispatchers.IO) {

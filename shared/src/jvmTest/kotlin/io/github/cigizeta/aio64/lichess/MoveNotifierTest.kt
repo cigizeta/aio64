@@ -20,7 +20,12 @@ class MoveNotifierTest {
     private class MemoryStore : OngoingStore {
         val ongoing = mutableMapOf<String, OngoingGame>()
         override suspend fun ongoing(owner: Account) = ongoing.values.toList()
-        override suspend fun saveOngoing(owner: Account, games: List<OngoingGame>) = games.forEach { ongoing[it.gameId] = it }
+        var listed = false
+        override suspend fun saveOngoing(owner: Account, games: List<OngoingGame>) {
+            games.forEach { ongoing[it.gameId] = it }
+            listed = true
+        }
+        override suspend fun listedBefore(owner: Account) = listed
         override suspend fun deleteOngoing(owner: Account, gameId: String) { ongoing.remove(gameId) }
         override suspend fun finish(owner: Account, record: GameRecord) { ongoing.remove(record.siteId) }
     }
@@ -51,15 +56,22 @@ class MoveNotifierTest {
             game("b", myTurn = true, "e7e5"), // nothing new
             game("c", myTurn = true, "c7c5"), // moved again (seen from elsewhere)
             game("d", myTurn = true, "e2e4"), // a new game, they opened
-            game("e", myTurn = true, null), // a new game, nothing played
+            game("e", myTurn = true, null), // a new game, I am White
             game("f", myTurn = false, "e2e4"), // their turn
+            game("g", myTurn = false, null), // a new game, I am Black, nothing played
         )
-        assertEquals(listOf("a", "c", "d"), opponentMoved(stored, listed).map { it.gameId })
+        assertEquals(listOf("a", "c", "d", "e"), opponentMoved(stored, listed, listedBefore = true).map { it.gameId })
     }
 
     @Test
-    fun nothingIsNotifiedWhenNothingWasStored() {
-        assertTrue(opponentMoved(emptyList(), listOf(game("a", myTurn = true, "e7e5"))).isEmpty())
+    fun nothingIsNotifiedOnTheFirstRead() {
+        assertTrue(opponentMoved(emptyList(), listOf(game("a", myTurn = true, "e7e5")), listedBefore = false).isEmpty())
+    }
+
+    @Test
+    fun aNewGameIsNotifiedWhenItIsTheOnlyOne() {
+        // Read before with no games at all: an empty list, not a first read.
+        assertEquals(listOf("a"), opponentMoved(emptyList(), listOf(game("a", myTurn = true, null)), listedBefore = true).map { it.gameId })
     }
 
     @Test
@@ -78,6 +90,7 @@ class MoveNotifierTest {
     @Test
     fun theTexts() {
         assertEquals("Bob (1900)" to "Played e7-e5. Your turn.", movedText(game("a", myTurn = true, "e7e5").copy(fen = "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2")))
+        assertEquals("Bob (1900)" to "New game. Your turn.", movedText(game("a", myTurn = true, null)))
         assertEquals("Bob (1900)" to "You won by resignation.", endedText(record("1-0", "resignation"), "Alice"))
         assertEquals("Bob (1900)" to "You lost on time.", endedText(record("0-1", "time"), "alice"))
     }
@@ -115,5 +128,27 @@ class MoveNotifierTest {
         board = null
         service.readAll()
         assertTrue(notifier.events.isEmpty(), "already notified, or seen: ${notifier.events}")
+    }
+
+    @Test
+    fun aGameJustStartedAsWhiteIsNotifiedAfterAnEmptyList() = runBlocking {
+        val api = FakeLichessApi()
+        val notifier = Recorder()
+        val service = Correspondence(
+            api = api, store = MemoryStore(), owner = { me },
+            scope = CoroutineScope(Dispatchers.Unconfined), io = Dispatchers.Unconfined,
+            notifier = notifier, onBoard = { false },
+        )
+        api.ongoingGames = emptyList()
+        service.readAll()
+        assertTrue(notifier.events.isEmpty(), "first read: ${notifier.events}")
+
+        api.ongoingGames = listOf(game("a", myTurn = true, null))
+        service.readAll()
+        assertEquals(listOf("moved a"), notifier.events)
+
+        notifier.events.clear()
+        service.readAll()
+        assertTrue(notifier.events.isEmpty(), "notified once: ${notifier.events}")
     }
 }

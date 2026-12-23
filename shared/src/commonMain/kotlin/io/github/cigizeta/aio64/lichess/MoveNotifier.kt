@@ -10,7 +10,7 @@ import io.github.cigizeta.aio64.games.GameRecord
  * the desktop has none.
  */
 interface MoveNotifier {
-    /** The opponent moved in [game]: it is your turn. */
+    /** It became your turn in [game]: the opponent moved, or it just started with you as White. */
     fun moved(game: OngoingGame)
 
     /** [record] ended, not by your own doing; [me] is the token's owner. */
@@ -21,18 +21,20 @@ interface MoveNotifier {
 }
 
 /**
- * The games of [listed] in which the opponent has moved since [stored]:
- * your turn now, and before either theirs or another last move. A game
- * not stored yet counts when a move was made in it (the opponent opened).
- * Nothing at all when nothing is stored: the first read after a token
- * would otherwise notify every game where it is your turn.
+ * The games of [listed] in which it became your turn since [stored]: your
+ * turn now, and before either theirs or another last move. A game not
+ * stored yet counts whenever it is your turn, moves or not: a game just
+ * started where you are White (accepted elsewhere, as Aio64 has no
+ * challenges) is your turn too. Nothing at all unless [listedBefore]: the
+ * first read after a token would otherwise notify every game where it is
+ * your turn. An empty [stored] after a read is a real "no games".
  */
-fun opponentMoved(stored: List<OngoingGame>, listed: List<OngoingGame>): List<OngoingGame> {
-    if (stored.isEmpty()) return emptyList()
+fun opponentMoved(stored: List<OngoingGame>, listed: List<OngoingGame>, listedBefore: Boolean): List<OngoingGame> {
+    if (!listedBefore) return emptyList()
     val before = stored.associateBy { it.gameId }
     return listed.filter { game ->
         if (!game.isMyTurn) return@filter false
-        val old = before[game.gameId] ?: return@filter game.lastMove != null
+        val old = before[game.gameId] ?: return@filter true
         !old.isMyTurn || old.lastMove != game.lastMove
     }
 }
@@ -63,10 +65,15 @@ fun endedByOpponent(record: GameRecord, before: OngoingGame, me: String, acted: 
 /** "Bob (1900)", "Bob" without a rating. */
 fun playerLabel(name: String, rating: Int?): String = if (rating == null) name else "$name ($rating)"
 
-/** A move notification's title and text: "Bob (1900)", "Played Ng1-f3. Your turn." */
+/** A move notification's title and text: "Bob (1900)", "Played Ng1-f3. Your turn.";
+ * "New game. Your turn." when nothing was played yet (you are White). */
 fun movedText(game: OngoingGame): Pair<String, String> {
     val move = game.lastMove?.let { describeMove(game.fen, it) }
-    val text = if (move == null) "Your turn." else "Played $move. Your turn."
+    val text = when {
+        game.lastMove == null -> "New game. Your turn."
+        move == null -> "Your turn."
+        else -> "Played $move. Your turn."
+    }
     return playerLabel(game.opponent.name, game.opponent.rating) to text
 }
 

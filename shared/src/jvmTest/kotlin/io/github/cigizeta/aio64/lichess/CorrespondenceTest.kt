@@ -23,7 +23,12 @@ class CorrespondenceTest {
         val ongoing = mutableMapOf<String, OngoingGame>()
         val finished = mutableListOf<GameRecord>()
         override suspend fun ongoing(owner: Account) = ongoing.values.toList()
-        override suspend fun saveOngoing(owner: Account, games: List<OngoingGame>) = games.forEach { ongoing[it.gameId] = it }
+        var listed = false
+        override suspend fun saveOngoing(owner: Account, games: List<OngoingGame>) {
+            games.forEach { ongoing[it.gameId] = it }
+            listed = true
+        }
+        override suspend fun listedBefore(owner: Account) = listed
         override suspend fun deleteOngoing(owner: Account, gameId: String) { ongoing.remove(gameId) }
         override suspend fun finish(owner: Account, record: GameRecord) {
             ongoing.remove(record.siteId)
