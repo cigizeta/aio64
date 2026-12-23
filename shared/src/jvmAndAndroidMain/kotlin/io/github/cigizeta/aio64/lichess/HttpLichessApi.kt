@@ -221,8 +221,13 @@ class HttpLichessApi(
 
         override fun close() {
             closed = true
-            runCatching { conn.inputStream.close() }
+            // Disconnect first: it closes the socket at once, ending a read
+            // blocked in another thread. Closing the input stream first waits
+            // for that read to let go of it, until Lichess's next line.
             runCatching { conn.disconnect() }
+            // The reader, not conn.inputStream: asked again after a
+            // disconnect, the connection might try to reconnect.
+            runCatching { reader.close() }
         }
     }
 }

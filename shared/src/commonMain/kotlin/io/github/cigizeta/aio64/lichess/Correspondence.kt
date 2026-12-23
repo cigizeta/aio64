@@ -145,7 +145,7 @@ class Correspondence(
         jobs.forEach { it.cancel() }
         jobs = emptyList()
         // The event stream blocks in a read: closing it ends the read.
-        events?.close()
+        closeInBackground(events)
         events = null
         watch(null)
     }
@@ -194,10 +194,20 @@ class Correspondence(
      * reopened; meanwhile, and after any drop, the game is
      * [LiveSync.Disconnected] until a new full state arrives.
      */
+    /**
+     * Closes a stream off the caller's thread. A close can wait for the
+     * thread blocked reading the stream to let go of it (until Lichess's
+     * next keep-alive line, seconds): on the UI thread, opening a game from
+     * the Ongoing list froze that long (developer, 2026-12-23).
+     */
+    private fun closeInBackground(stream: LineStream?) {
+        if (stream != null) scope.launch(io) { stream.close() }
+    }
+
     fun watch(gameId: String?) {
         if (gameId == watched) return
         gameJob?.cancel()
-        gameStream?.close()
+        closeInBackground(gameStream)
         gameStream = null
         watched = gameId
         if (gameId == null || owner() == null) return
@@ -219,7 +229,7 @@ class Correspondence(
                             // full state (which would leave it Connecting).
                             if (now() - heard > silenceMillis || (!full && now() - opened > silenceMillis)) {
                                 // Ends the blocked read: next() returns null.
-                                stream.close()
+                                closeInBackground(stream)
                                 break
                             }
                         }
@@ -445,7 +455,7 @@ class Correspondence(
         Sent.Done
     } catch (e: LichessException) {
         if (e.offline) {
-            if (watched == gameId) gameStream?.close()
+            if (watched == gameId) closeInBackground(gameStream)
             Sent.Offline
         } else {
             Sent.Refused(e.message ?: "refused")
