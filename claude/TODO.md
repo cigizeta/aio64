@@ -1,6 +1,34 @@
 # TODO
 
-**Resume here (2026-12-22), branch `flavio`.** `ettore` is squash-merged
+**Resume here (2026-12-23), branch `flavio`.** The dog-fooding list of
+2026-12-23 is exhausted; everything below is pushed. Done that day, each
+with its plan (to move to `done/` once the developer confirms it):
+
+- Game over on the board: a dialog, then the board turns to analysis and
+  Back goes to Finished (game-end-plan.md).
+- Raise line and Delete from here dropped (drop-raise-delete-plan.md).
+- Game review as a seventh symbol, after Ask AI, blank on live boards; not
+  implemented yet (review-tab-plan.md).
+- Start on Ongoing; coming back keeps the place (start-on-ongoing-plan.md).
+- Chess.com aborted games skipped; the sync summary names unreadable games
+  (unreadable-games-plan.md).
+- Sending: the pressed button reads "Sending…" until Lichess answers; a
+  dialog only on failure (timeout 10 s, no connection, refused), Close
+  takes the move back (sending-dialog-plan.md).
+- Opening a game no longer freezes the desktop for seconds: streams are
+  closed off the UI thread, disconnecting first (stream-close-plan.md).
+- Lichess seeks: not added on the phone (seeks-decision.md, in
+  `archived/`, with a correction: the desktop already has "New seek").
+
+**Open (2026-12-23):**
+
+- Android notifications pop up: `IMPORTANCE_HIGH`, then no message
+  category (Do Not Disturb filtered it). Waiting for the next move to
+  confirm the banner (notifications-plan.md, which stays active).
+- The notification icon's thickness: the developer judges on the phone.
+- The desktop's "New seek" in Ongoing: keep or remove (developer's call).
+
+**Earlier (2026-12-22), branch `flavio`.** `ettore` is squash-merged
 into `main`: landscape for tablets, the Windows pass (Windows is the tablet
 held sideways), the old desktop screen removed, and Windows notifications
 mirroring Alfiere (toasts, a scheduled `--check` every 15 minutes, dev and
