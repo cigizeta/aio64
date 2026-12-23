@@ -116,8 +116,14 @@ private val BAR_WIDTH = 12.dp
 private val BAR_GAP = 10.dp
 private val BAR_SPACE = BAR_WIDTH + BAR_GAP
 private val TAB_ROW = 48.dp
-internal val BOTTOM_BAR = 56.dp
+// Material's minimum touch target, as the top bar and tab row (developer).
+internal val BOTTOM_BAR = 48.dp
 private val SIDE = 8.dp
+/** One engine line above the board: a score badge and the moves, one text
+ * row of the small style with a little space between lines. */
+private val ENGINE_ROW = 22.dp
+/** Between the last engine line and the board (developer). */
+private val ENGINE_GAP = 4.dp
 
 /** Landscape: the least width left right of the board, for the symbols
  * line and its panel. */
@@ -211,14 +217,18 @@ fun PortraitScreen(
     BoxWithConstraints(modifier.fillMaxSize().then(room)) {
         // The play screen keeps the analysis layout, so the board and the
         // symbols line stay where they are on an analysis board.
-        val fixed = TOP_BAR + SIDE * 2 + TAB_ROW + BOTTOM_BAR + MIN_CONTENT
+        // The engine's lines above the board, one row each, as many as the
+        // Lines setting (developer, 2026-12-23); none on the play board, where
+        // they collapse: one more way to tell the two boards apart.
+        val engineRows = if (live) 0.dp else ENGINE_ROW * state.engineLines + ENGINE_GAP
+        val fixed = TOP_BAR + SIDE * 2 + engineRows + TAB_ROW + BOTTOM_BAR + MIN_CONTENT
         // As wide a share of the screen as the board in Lichess's mobile
         // analysis; the bar, its gap and the margins fit in the rest.
         // Landscape: as tall as the room between the bars, leaving the
         // symbols line and its panel at least RIGHT_MIN on the right.
         val boardSize = if (landscape) {
             // Margins above and below the board, and below the bar under it.
-            minOf(maxHeight - TOP_BAR - BOTTOM_BAR - SIDE * 3, maxWidth - SIDE * 2 - BAR_SPACE - RIGHT_MIN)
+            minOf(maxHeight - TOP_BAR - BOTTOM_BAR - SIDE * 3 - engineRows, maxWidth - SIDE * 2 - BAR_SPACE - RIGHT_MIN)
         } else {
             minOf(maxWidth * BOARD_SHARE, maxWidth - SIDE * 2 - BAR_SPACE, maxHeight - fixed)
         }.coerceAtLeast(200.dp)
@@ -250,6 +260,14 @@ fun PortraitScreen(
                     modifier = Modifier.size(boardSize),
                     colors = if (state.inPlayMode) BoardColors.Play else BoardColors.Analysis,
                 )
+            }
+        }
+        // Over the board, lined up with it (past the evaluation bar).
+        val engineLines: @Composable () -> Unit = {
+            if (!live) {
+                Box(boardRow.height(engineRows)) {
+                    EngineLines(state, Modifier.padding(start = BAR_SPACE, bottom = ENGINE_GAP).fillMaxWidth())
+                }
             }
         }
         // Under the risen field only their tops would show.
@@ -312,7 +330,8 @@ fun PortraitScreen(
                     // under it, the panel runs down to the bottom
                     // (developer, 2026-12-22).
                     Column(Modifier.width(boardSize + BAR_SPACE + SIDE * 2).fillMaxHeight()) {
-                        Box(Modifier.padding(SIDE).weight(1f)) { boardWithBar() }
+                        if (!live) Box(Modifier.padding(start = SIDE, end = SIDE, top = SIDE)) { engineLines() }
+                        Box(Modifier.padding(start = SIDE, end = SIDE, bottom = SIDE, top = if (live) SIDE else 0.dp).weight(1f)) { boardWithBar() }
                         // Inset as the board: its edges line up with the
                         // evaluation bar's left and the board's right.
                         val under = Modifier.padding(start = SIDE, end = SIDE, bottom = SIDE)
@@ -362,6 +381,7 @@ fun PortraitScreen(
             // every tab (developer).
             PortraitTitle(topBar, title, icon = if (live) ({ PlayingIcon() }) else null, onBack = { state.portraitBack() })
             Spacer(Modifier.height(SIDE))
+            engineLines()
             boardWithBar()
             Spacer(Modifier.height(SIDE))
             PortraitTabs(state, tab, live, onSelect = select, tabs)
@@ -372,7 +392,7 @@ fun PortraitScreen(
         }
         // Over the rest: it fills the tab's area, or stands on the keyboard.
         if (tab == PortraitTab.AskAi) {
-            val area = maxHeight - TOP_BAR - SIDE * 2 - boardSize - TAB_ROW - BOTTOM_BAR
+            val area = maxHeight - TOP_BAR - SIDE * 2 - engineRows - boardSize - TAB_ROW - BOTTOM_BAR
             // As tall on the keyboard (developer: the same lines in view), at
             // the price of the board's lower part.
             AskField(
@@ -470,10 +490,10 @@ private fun PortraitTabs(
     onSelect: (PortraitTab) -> Unit,
     modifier: Modifier,
 ) {
-    // Seven symbols fit (about 54 dp each on a phone; the engine's chip,
-    // the widest, is 32), so no overflow. The play screen keeps all seven
-    // places, so the symbols do not move; the three it lacks stay blank.
-    val slots = PortraitTab.entries
+    // No Engine tab on an analysis board: its lines are above the board, its
+    // chip in the bottom bar (developer, 2026-12-23). The play screen keeps
+    // its seven places (Engine is its Play tab), the three it lacks blank.
+    val slots = if (live) PortraitTab.entries else PortraitTab.entries - PortraitTab.Engine
     val selected = slots.indexOf(tab).coerceAtLeast(0)
     // Material's own indicator did not show on the phone: ours is drawn with
     // the symbol, below it.
@@ -488,17 +508,12 @@ private fun PortraitTabs(
             // The names stay, for screen readers.
             Tab(
                 selected = tab == it,
-                // The Engine tab, tapped again once shown, pauses or resumes
-                // the engine (its chip shows which).
-                onClick = {
-                    if (it == PortraitTab.Engine && tab == it && !live) state.toggleEnginePause() else onSelect(it)
-                },
+                onClick = { onSelect(it) },
                 modifier = Modifier.semantics { contentDescription = it.title() },
                 icon = {
                     val color = LocalContentColor.current
                     Box(if (tab == it) Modifier.drawBehind { underline(color) } else Modifier) {
                         when {
-                            it == PortraitTab.Engine && !live -> EngineTabIcon(state)
                             it == PortraitTab.Notes -> NotesTabIcon(state)
                             else -> TabIcon(it, live, lit = it == PortraitTab.Review && state.boardReview() != null)
                         }
@@ -534,16 +549,18 @@ private fun DrawScope.underline(color: Color) {
 }
 
 /**
- * The Engine tab's chip, showing the engine at work from any tab (as
- * Lichess's app does): the depth reached for the board's position inside
- * it, pause bars while paused, empty with no result or no engine.
+ * The engine's chip, in the bottom bar between < and > (developer,
+ * 2026-12-23), showing the engine at work (as Lichess's app does): the depth
+ * reached for the board's position inside it, pause bars while paused,
+ * empty with no result or no engine. [blank] (the play board): the box
+ * alone, never a depth or a pause.
  */
 @Composable
-private fun EngineTabIcon(state: AnalysisState) {
+private fun EngineChip(state: AnalysisState, blank: Boolean = false) {
     // The board's move is not observable by itself.
     state.revision
-    val depth = state.resultFor(state.tree.current.position.fen)?.depth
-    val paused = state.enginePaused
+    val depth = if (blank) null else state.resultFor(state.tree.current.position.fen)?.depth
+    val paused = !blank && state.enginePaused
     val color = LocalContentColor.current
     Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
@@ -564,7 +581,7 @@ private fun EngineTabIcon(state: AnalysisState) {
         }
         if (!paused && depth != null) {
             Text(
-                // Three digits do not fit; the Engine tab shows the real depth.
+                // Three digits do not fit.
                 minOf(depth, 99).toString(),
                 color = color,
                 fontSize = 13.sp,
@@ -621,7 +638,7 @@ private fun TabIcon(tab: PortraitTab, live: Boolean, lit: Boolean = false) {
                 }
                 drawPath(play, color)
             }
-            // (Not live: the chip with the depth, EngineTabIcon.)
+            // (Not live: no Engine tab, the chip is in the bottom bar.)
             // An open book, as book moves are marked: two pages from the
             // spine, their outer edges sagging a little, as an opened book's do.
             PortraitTab.Explorer -> {
@@ -796,9 +813,9 @@ private fun EngineTab(state: AnalysisState, modifier: Modifier) {
     }
 }
 
-/** Exactly six buttons: Flip, |<, <, >, >|, ☰, each a sixth of the width:
- * the arrows together, a board action on either side; ☰ on the right
- * (developer). */
+/** Exactly seven buttons: Flip, |<, <, chip, >, >|, ☰, each a seventh of
+ * the width: the arrows around the engine's chip, a board action on either
+ * side; ☰ on the right (developer). */
 @Composable
 private fun BottomBar(state: AnalysisState, modifier: Modifier) {
     // Read so that every move redraws the bar: which arrows are enabled
@@ -814,6 +831,14 @@ private fun BottomBar(state: AnalysisState, modifier: Modifier) {
         }
         TextButton(onClick = state::back, enabled = node.parent != null, modifier = fill.weight(1f), contentPadding = NO_PADDING) {
             ArrowIcon(forward = false, toEnd = false)
+        }
+        // Pauses or resumes the engine; the chip shows which, and the depth.
+        TextButton(
+            onClick = state::toggleEnginePause,
+            modifier = fill.weight(1f).semantics { contentDescription = if (state.enginePaused) "Resume the engine" else "Pause the engine" },
+            contentPadding = NO_PADDING,
+        ) {
+            EngineChip(state)
         }
         TextButton(onClick = state::forward, enabled = node.children.isNotEmpty(), modifier = fill.weight(1f), contentPadding = NO_PADDING) {
             ArrowIcon(forward = true, toEnd = false)
@@ -1152,6 +1177,11 @@ private fun PlayBottomBar(state: AnalysisState, modifier: Modifier) {
         }
         TextButton(onClick = state::back, enabled = free && node.parent != null, modifier = fill.weight(1f), contentPadding = NO_PADDING) {
             ArrowIcon(forward = false, toEnd = false)
+        }
+        // The chip's place, as on the analysis board: the box alone, no
+        // engine in a live game (fair play).
+        Box(fill.weight(1f), contentAlignment = Alignment.Center) {
+            CompositionLocalProvider(LocalContentColor provides LocalContentColor.current.copy(alpha = 0.38f)) { EngineChip(state, blank = true) }
         }
         TextButton(onClick = state::forward, enabled = free && node.children.isNotEmpty(), modifier = fill.weight(1f), contentPadding = NO_PADDING) {
             ArrowIcon(forward = true, toEnd = false)

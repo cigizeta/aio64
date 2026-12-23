@@ -85,9 +85,10 @@ internal fun EvalBar(state: AnalysisState, modifier: Modifier, dimWhenPaused: Bo
     }
 }
 
-/** The engine's lines (1 to 5, from Settings): White-side score and the
- * line in SAN. Game over or no engine: a one-line message instead.
- * [full] (the Engine tab): two rows per line instead of one. */
+/** The engine's lines (1 to 3, from Settings): White-side score and the
+ * line in SAN, one row each, above the board (developer, 2026-12-23). Game
+ * over, no engine or the review queue: a one-line message instead. [full]
+ * (the live board's Play tab): two rows per line instead of one. */
 @Composable
 internal fun EngineLines(state: AnalysisState, modifier: Modifier, full: Boolean = false) {
     state.revision
@@ -137,13 +138,11 @@ internal fun EngineLines(state: AnalysisState, modifier: Modifier, full: Boolean
         val result = state.resultFor(position.fen)
         val paused = state.enginePaused
         if (result == null) {
-            // The pause is the Engine tab's chip, not a depth square.
-            val resume = if (full) "tap the chip to resume" else "click the depth square to resume"
-            Text(if (paused) "Engine paused: $resume." else "Analyzing...", style = small, color = muted)
+            // The chip in the bottom bar shows the pause and resumes.
+            Text(if (paused) "Engine paused." else "Analyzing...", style = small, color = muted)
             return@Column
         }
-        // Paused: the known lines stay, greyed out; not on the Engine tab
-        // ([full]), where the chip shows the pause (developer).
+        // Paused: the known lines stay, greyed out.
         val dim = paused && !full
         CompositionLocalProvider(LocalContentColor provides if (dim) muted else LocalContentColor.current) {
         // Every badge has the same width, measured from the font: the widest

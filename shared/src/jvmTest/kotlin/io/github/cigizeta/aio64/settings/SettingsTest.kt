@@ -57,7 +57,11 @@ class SettingsTest {
     @Test
     fun engineOptionsAreBroughtIntoRange() {
         val wild = EngineOptions(lines = 9, depth = 99, threads = 64, hashMb = 300)
-        assertEquals(EngineOptions(lines = 5, depth = 40, threads = 8, hashMb = 256), wild.normalized(cores = 8))
+        assertEquals(EngineOptions(lines = 3, depth = 40, threads = 8, hashMb = 256), wild.normalized(cores = 8))
+        // At most three lines now: a saved 4 or 5 reads as 3.
+        assertEquals(3, EngineOptions(5, 24, 1, 64).normalized(cores = 8).lines)
+        assertEquals(3, EngineOptions(4, 24, 1, 64).normalized(cores = 8).lines)
+        assertEquals(2, EngineOptions(2, 24, 1, 64).normalized(cores = 8).lines)
         val low = EngineOptions(lines = 0, depth = 5, threads = 0, hashMb = 1)
         assertEquals(EngineOptions(lines = 1, depth = 20, threads = 1, hashMb = 16), low.normalized(cores = 8))
         // The phone's lower memory limit.

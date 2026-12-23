@@ -22,6 +22,16 @@ is why the developer never had this problem there.
 - **The chip** leaves the tab row and becomes a button in the bottom bar,
   between < and > (developer's proposal): stepping through moves and
   watching the engine are one activity.
+- **No more chip tab** (developer): the rows above the board replace it.
+  The tab row keeps e4, the book, W, notes, the robot and the bulb.
+
+- **Lines: 1 to 3** (developer), on both platforms: the Engine setting's
+  range drops from 1-5 to 1-3, and the rows above the board are as many as
+  the setting. A saved 4 or 5 reads as 3.
+
+- **The chip button pauses and resumes** the engine, showing the depth as
+  the chip does today. When playing (a live game), the chip is only its
+  box, blank: no depth, no action (developer).
 
 ## Rejected along the way
 
@@ -33,15 +43,17 @@ is why the developer never had this problem there.
 
 ## Open
 
-1. Always three rows, or the MultiPV setting capped at three on the phone
-   (proposed: capped, default 3).
-2. What the chip button in the bottom bar does: pause and the depth, the
-   engine settings, or both. The full Engine tab may go.
+2. What the chip tab showed besides the lines (messages such as
+   "reviewing games", "Engine failed to start") goes into the rows above
+   the board, where the lines would be (proposed).
 3. Seven buttons in the bottom bar (Flip, |<, <, chip, >, >|, ☰): about
    55 dp each on a phone, still above 48 dp.
-4. Live games: no engine (fair play); the rows' space could hold the
-   clocks, which the play board shows in its own tab today.
+4. Live games: the play board keeps its Play tab (the triangle) as it is,
+   clocks and the game's controls (developer: clocks stay where they
+   are). The rows above its board collapse (developer): one more way to
+   tell the two board modes apart.
 5. While the review queue holds the engine: the rows show the chip
    tab's message, "The engine is reviewing games: N waiting."
-6. The desktop's exact layout: the same rows above the board, or below
-   it (agreed earlier: below the board, before the phone idea).
+6. The desktop: the same as the phone (developer), rows above the board,
+   the chip in the bottom bar, no chip tab; it replaces the earlier
+   "below the board".

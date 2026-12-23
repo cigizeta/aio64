@@ -36,7 +36,10 @@ data class EngineOptions(
     )
 
     companion object {
-        val LINES = 1..5
+        /** At most three: the lines show above the board, one row each, and
+         * a phone has room for three (developer, 2026-12-23). A saved 4 or 5
+         * reads as 3 through [normalized]. */
+        val LINES = 1..3
         val DEPTHS = 20..40
         val HASH_MB = listOf(16, 32, 64, 128, 256, 512, 1024)
 
