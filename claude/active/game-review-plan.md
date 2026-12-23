@@ -159,4 +159,9 @@ how much stricter Stockfish's WDL scale makes the cutoffs.
   commonMain), `engine/ReviewProcess.kt` (the process: Threads 1, Hash 16,
   MultiPV 1, UCI_ShowWDL; `go nodes N [searchmoves ...]`; cancel ends the
   search under way and every later one). Started directly, without
-  Android's shell: a review's engine is never frozen.
+  Android's shell: a review's engine is never frozen. Pushed.
+- Step 4 written: `review/ReviewRunner.kt` (`ReviewLevel` with N1 and N2,
+  `ReviewProgress`, `review(start, moves, level, engine, onProgress)`).
+  Forced positions are not searched: they take the value of the position
+  after their one move. A main line with an unreadable move is reviewed up
+  to it.
