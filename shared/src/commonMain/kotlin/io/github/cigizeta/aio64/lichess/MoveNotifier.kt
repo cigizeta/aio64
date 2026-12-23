@@ -1,6 +1,7 @@
 package io.github.cigizeta.aio64.lichess
 
 import io.github.cigizeta.aio64.chess.Color
+import io.github.cigizeta.aio64.chess.Position
 import io.github.cigizeta.aio64.games.GameRecord
 
 /**
@@ -10,8 +11,9 @@ import io.github.cigizeta.aio64.games.GameRecord
  * the desktop has none.
  */
 interface MoveNotifier {
-    /** It became your turn in [game]: the opponent moved, or it just started with you as White. */
-    fun moved(game: OngoingGame)
+    /** It became your turn in [game]: the opponent moved, or it just started with you as White.
+     * [before] is the game as stored at the previous read, or null. */
+    fun moved(game: OngoingGame, before: OngoingGame?)
 
     /** [record] ended, not by your own doing; [me] is the token's owner. */
     fun ended(record: GameRecord, me: String)
@@ -65,10 +67,12 @@ fun endedByOpponent(record: GameRecord, before: OngoingGame, me: String, acted: 
 /** "Bob (1900)", "Bob" without a rating. */
 fun playerLabel(name: String, rating: Int?): String = if (rating == null) name else "$name ($rating)"
 
-/** A move notification's title and text: "Bob (1900)", "Played Ng1-f3. Your turn.";
- * "New game. Your turn." when nothing was played yet (you are White). */
-fun movedText(game: OngoingGame): Pair<String, String> {
-    val move = game.lastMove?.let { describeMove(game.fen, it) }
+/** A move notification's title and text: "Bob (1900)", "Played Nxe5+. Your turn.";
+ * "New game. Your turn." when nothing was played yet (you are White); just
+ * "Your turn." when the move cannot be told from [before], the game as
+ * stored at the previous read. */
+fun movedText(game: OngoingGame, before: OngoingGame?): Pair<String, String> {
+    val move = game.lastMove?.let { uci -> before?.let { sanOf(it.fen, uci, game.fen) } }
     val text = when {
         game.lastMove == null -> "New game. Your turn."
         move == null -> "Your turn."
@@ -96,39 +100,14 @@ fun endedText(record: GameRecord, me: String): Pair<String, String> {
 }
 
 /**
- * [uci] in long algebraic form, "Ng1-f3", "e7-e8=Q", "O-O", read from
- * [fen], the position after the move: the piece now on the target square.
- * Captures are not told apart (the position before is not known). Null
- * if the move or the position cannot be read.
+ * [uci] in SAN ("Nxe5+", "O-O", "e8=Q#"), as in PGNs, played on
+ * [beforeFen]. Null unless that leads to [afterFen]'s placement: a move
+ * the position before does not explain (more than one move since, an
+ * unreadable FEN) has no single SAN.
  */
-fun describeMove(fen: String, uci: String): String? {
-    if (uci.length < 4) return null
-    val from = uci.substring(0, 2)
-    val to = uci.substring(2, 4)
-    val piece = pieceAt(fen, to) ?: return null
-    val letter = piece.uppercaseChar()
-    if (letter == 'K' && kotlin.math.abs(from[0] - to[0]) == 2) return if (to[0] > from[0]) "O-O" else "O-O-O"
-    val promotion = uci.getOrNull(4)?.let { "=${it.uppercaseChar()}" } ?: ""
-    val prefix = if (letter == 'P' || promotion.isNotEmpty()) "" else letter.toString()
-    return "$prefix$from-$to$promotion"
-}
-
-/** The FEN letter on [square] ("e4"), or null if empty or unreadable. */
-private fun pieceAt(fen: String, square: String): Char? {
-    val file = square[0] - 'a'
-    val rank = square[1] - '1'
-    if (file !in 0..7 || rank !in 0..7) return null
-    val rows = fen.substringBefore(' ').split('/')
-    if (rows.size != 8) return null
-    var col = 0
-    for (c in rows[7 - rank]) {
-        if (c.isDigit()) {
-            col += c - '0'
-        } else {
-            if (col == file) return c
-            col++
-        }
-        if (col > file) return null
-    }
-    return null
+fun sanOf(beforeFen: String, uci: String, afterFen: String): String? {
+    val before = Position.fromFen(beforeFen) ?: return null
+    val move = before.moveFromUci(uci) ?: return null
+    if (before.play(move).fen.substringBefore(' ') != afterFen.substringBefore(' ')) return null
+    return before.san(move)
 }

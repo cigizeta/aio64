@@ -22,8 +22,8 @@ import java.util.concurrent.Executors
 class DesktopNotifier(private val launch: (gameId: String, ended: Boolean) -> String) : MoveNotifier {
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "toasts").apply { isDaemon = true } }
 
-    override fun moved(game: OngoingGame) {
-        val (title, text) = movedText(game)
+    override fun moved(game: OngoingGame, before: OngoingGame?) {
+        val (title, text) = movedText(game, before)
         post(game.gameId, title, text, ended = false)
     }
 

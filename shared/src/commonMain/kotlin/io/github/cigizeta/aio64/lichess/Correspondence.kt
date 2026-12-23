@@ -393,11 +393,12 @@ class Correspondence(
         acted.removeAll(listedIds)
         notifier?.let { n ->
             val moved = opponentMoved(stored, listed, listedBefore).map { it.gameId }.toSet()
+            val before = stored.associateBy { it.gameId }
             for (game in listed) {
                 when {
                     // Seen on the board, or answered from elsewhere.
                     onBoard(game.gameId) || !game.isMyTurn -> n.cancel(game.gameId)
-                    game.gameId in moved -> n.moved(game)
+                    game.gameId in moved -> n.moved(game, before[game.gameId])
                 }
             }
         }

@@ -42,8 +42,8 @@ class AndroidNotifier(context: Context) : MoveNotifier {
         )
     }
 
-    override fun moved(game: OngoingGame) {
-        val (title, text) = movedText(game)
+    override fun moved(game: OngoingGame, before: OngoingGame?) {
+        val (title, text) = movedText(game, before)
         post(game.gameId, title, text, ended = false)
     }
 

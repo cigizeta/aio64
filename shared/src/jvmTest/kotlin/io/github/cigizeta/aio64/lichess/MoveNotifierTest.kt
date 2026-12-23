@@ -32,7 +32,7 @@ class MoveNotifierTest {
 
     private class Recorder : MoveNotifier {
         val events = mutableListOf<String>()
-        override fun moved(game: OngoingGame) { events += "moved ${game.gameId}" }
+        override fun moved(game: OngoingGame, before: OngoingGame?) { events += "moved ${game.gameId}" }
         override fun ended(record: GameRecord, me: String) { events += "ended ${record.siteId}" }
         override fun cancel(gameId: String) { events += "cancel $gameId" }
     }
@@ -89,19 +89,27 @@ class MoveNotifierTest {
 
     @Test
     fun theTexts() {
-        assertEquals("Bob (1900)" to "Played e7-e5. Your turn.", movedText(game("a", myTurn = true, "e7e5").copy(fen = "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2")))
-        assertEquals("Bob (1900)" to "New game. Your turn.", movedText(game("a", myTurn = true, null)))
+        val afterE4 = game("a", myTurn = false, "e2e4").copy(fen = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1")
+        val afterE5 = game("a", myTurn = true, "e7e5").copy(fen = "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2")
+        assertEquals("Bob (1900)" to "Played e5. Your turn.", movedText(afterE5, afterE4))
+        assertEquals("Bob (1900)" to "Your turn.", movedText(afterE5, null), "not stored before: no move")
+        assertEquals("Bob (1900)" to "New game. Your turn.", movedText(game("a", myTurn = true, null), null))
         assertEquals("Bob (1900)" to "You won by resignation.", endedText(record("1-0", "resignation"), "Alice"))
         assertEquals("Bob (1900)" to "You lost on time.", endedText(record("0-1", "time"), "alice"))
     }
 
     @Test
-    fun movesAreReadFromThePositionAfter() {
-        val afterNf3 = "rnbqkbnr/pppppppp/8/8/8/5N2/PPPPPPPP/RNBQKB1R b KQkq - 1 1"
-        assertEquals("Ng1-f3", describeMove(afterNf3, "g1f3"))
-        assertEquals("O-O", describeMove("rnbq1rk1/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQ - 0 1", "e8g8"))
-        assertEquals("e7-e8=Q", describeMove("4Q3/8/8/8/8/8/8/k6K b - - 0 1", "e7e8q"))
-        assertNull(describeMove(START_FEN, "e2e4"), "nothing on e4: unreadable")
+    fun movesAreInSanFromThePositionBefore() {
+        assertEquals("Nf3", sanOf(START_FEN, "g1f3", "rnbqkbnr/pppppppp/8/8/8/5N2/PPPPPPPP/RNBQKB1R b KQkq - 1 1"))
+        // Capture and mate.
+        assertEquals(
+            "Qxf7#",
+            sanOf("r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR w KQkq - 2 4", "f3f7", "r1bqkbnr/pppp1Qpp/2n5/4p3/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 0 4"),
+        )
+        assertEquals("O-O", sanOf("r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 0 1", "e8g8", "r4rk1/8/8/8/8/8/8/R3K2R w KQ - 1 2"))
+        assertEquals("e8=Q", sanOf("8/4P3/8/8/8/8/8/k6K w - - 0 1", "e7e8q", "4Q3/8/8/8/8/8/8/k6K b - - 0 1"))
+        assertNull(sanOf(START_FEN, "e2e4", START_FEN), "does not lead to the position after: more moves since")
+        assertNull(sanOf("not a fen", "e2e4", START_FEN))
     }
 
     @Test
