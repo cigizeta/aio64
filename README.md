@@ -30,9 +30,9 @@ Windows and Android. There are no releases and no support: if you want it, build
 - **Your games:** syncs your Lichess and Chess.com games into a local database, listed in
   Finished games with filters.
 - **Lichess correspondence play:** with a Lichess API token (Settings, Lichess Token), the
-  Ongoing games tab lists your correspondence games, challenges and seeks; play them on the board,
-  every move confirmed, with no engine or other help while a game runs. Player names open
-  their profile, with a Challenge button on Lichess.
+  Ongoing games tab lists your correspondence games; play them on the board,
+  every move confirmed, with no engine or other help while a game runs. Lichess seeks, under More,
+  posts new seeks and lists your open ones.
 - **Explorer:** for the current position, the moves people played, from a book you make out of any
   PGN collection (see Opening books): each with its games and results.
 - **Wikibook** (Android): what Wikibooks' "Chess Opening Theory" says about the current position,

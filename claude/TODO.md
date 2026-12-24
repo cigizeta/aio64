@@ -17,8 +17,8 @@ with its plan (to move to `done/` once the developer confirms it):
   takes the move back (sending-dialog-plan.md).
 - Opening a game no longer freezes the desktop for seconds: streams are
   closed off the UI thread, disconnecting first (stream-close-plan.md).
-- Lichess seeks: not added on the phone (seeks-decision.md, in
-  `archived/`, with a correction: the desktop already has "New seek").
+- Lichess seeks: a page under More, on both platforms (2026-12-24,
+  seeks-plan.md); the first one posted was accepted. Being dog-fooded.
 
 **Open (2026-12-23):**
 
@@ -45,7 +45,6 @@ with its plan (to move to `done/` once the developer confirms it):
 - Notifying while the app is in front: keep posting, or post nothing (the
   list and the badge already tell)? Asked, not answered.
 - The notification icon's thickness: the developer judges on the phone.
-- The desktop's "New seek" in Ongoing: keep or remove (developer's call).
 - Accuracy: postponed (developer, 2026-12-23), the Finished list shows
   dummy numbers (`dummyAccuracy`, finished-list-review-plan.md). Where it
   stopped: Lichess's constants refused (magic numbers). Proposed, not

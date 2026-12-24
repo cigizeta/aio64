@@ -23,10 +23,9 @@ import kotlin.time.TimeSource
 
 /**
  * Keeps the Ongoing state of the one Lichess token's account: its
- * correspondence games, its challenges (received and sent), its seeks.
+ * correspondence games; its open seeks, read only when asked ([readSeeks]).
  *
- * Lichess reports games starting and finishing, and challenges, on the
- * event stream, but no event tells of an opponent's move in a game whose
+ * Lichess reports games starting and finishing on the event stream, but no event tells of an opponent's move in a game whose
  * own stream is not open, so the ongoing list is also read every
  * [pollMillis] (5 minutes). Each read is compared with the games stored as
  * ongoing: a game no longer listed has ended, which is also how a game
@@ -99,12 +98,21 @@ class Correspondence(
         return (left - (now() - readAt) / 1000).coerceAtLeast(0)
     }
 
-    var challenges: ChallengeLists by mutableStateOf(ChallengeLists(emptyList(), emptyList()))
+    /** Your open seeks at the last [readSeeks], or null: not read yet, or
+     * not readable ([seeksProblem]). */
+    var seeks: List<Seek>? by mutableStateOf(null)
         private set
 
-    /** Your seeks in the lobby, or null when they cannot be read (the
-     * endpoint is undocumented): their rows are then hidden. */
-    var seeks: List<Seek>? by mutableStateOf(null)
+    /** Why [seeks] could not be read; null if fine. */
+    var seeksProblem: String? by mutableStateOf(null)
+        private set
+
+    /** Your correspondence rating at the last [readMyRating], or null. */
+    var myRating: MyRating? by mutableStateOf(null)
+        private set
+
+    /** Why [myRating] could not be read; null if fine. */
+    var myRatingProblem: String? by mutableStateOf(null)
         private set
 
     /** What went wrong at the last read, for the Ongoing tab; null if fine. */
@@ -124,8 +132,6 @@ class Correspondence(
         games = emptyList()
         listRead = false
         lastRead = null
-        challenges = ChallengeLists(emptyList(), emptyList())
-        seeks = null
         problem = null
         val me = owner() ?: return
         // The last list read, as stored, at once: back in the app the tab
@@ -329,8 +335,8 @@ class Correspondence(
                 val stream = withContext(io) { api.events() }
                 events = stream
                 backoff = 5_000L
-                // Lichess sends the current games and challenges on opening;
-                // one read covers them all.
+                // Lichess sends the current games on opening; one read
+                // covers them all.
                 refresh()
                 while (true) {
                     val line = withContext(io) { stream.next() } ?: break
@@ -350,8 +356,7 @@ class Correspondence(
         }
     }
 
-    /** One read: the ongoing list, challenges and seeks, compared with what
-     * is stored; the opponent's moves and endings found go to [notifier].
+    /** One read: the ongoing list, compared with what is stored; the opponent's moves and endings found go to [notifier].
      * Also run on its own by the phone's background job. */
     suspend fun readAll() {
         val me = owner() ?: return
@@ -415,13 +420,6 @@ class Correspondence(
         fromDeadline = infos.filterValues { it.deadline != null }.keys
         games = sorted(listed)
         listRead = true
-
-        challenges = withContext(io) { api.challenges() }
-        seeks = try {
-            withContext(io) { api.lobbySeeks() }.filter { it.username.equals(me.username, ignoreCase = true) }
-        } catch (e: LichessException) {
-            null
-        }
         problem = failed
     }
 
@@ -444,24 +442,62 @@ class Correspondence(
         }
     }
 
-    // --- Actions, each followed by a read ---
+    // --- Seeks: read when their page opens and after a post, never polled ---
 
-    /** Runs [action]; null when done, else a message for the user. */
-    private suspend fun act(action: () -> Unit): String? = try {
-        withContext(io) { action() }
-        refresh()
-        null
-    } catch (e: LichessException) {
-        e.message
+    /** Whose [seeks] and [myRating] are. Not cleared by [restart]: the phone
+     * restarts at every return to the app, with their page perhaps open. */
+    private var seeksOwner: Account? = null
+
+    /** The token's account; another one's seeks and rating are forgotten. */
+    private fun seeksAccount(): Account? {
+        val me = owner()
+        if (me != seeksOwner) {
+            seeksOwner = me
+            seeks = null
+            seeksProblem = null
+            myRating = null
+            myRatingProblem = null
+        }
+        return me
     }
 
-    suspend fun accept(challenge: Challenge): String? = act { api.acceptChallenge(challenge.id) }
+    /** Reads your open seeks from the lobby. */
+    suspend fun readSeeks() {
+        val me = seeksAccount() ?: return
+        try {
+            seeks = withContext(io) { api.lobbySeeks() }.filter { it.username.equals(me.username, ignoreCase = true) }
+            seeksProblem = null
+        } catch (e: LichessException) {
+            seeks = null
+            seeksProblem = e.message ?: "Lichess could not be read."
+        }
+    }
 
-    suspend fun decline(challenge: Challenge): String? = act { api.declineChallenge(challenge.id) }
+    /** Reads your correspondence rating, which a seek's range is made from. */
+    suspend fun readMyRating() {
+        if (seeksAccount() == null) return
+        try {
+            myRating = withContext(io) { api.myRating() }
+            myRatingProblem = null
+        } catch (e: LichessException) {
+            myRating = null
+            myRatingProblem = e.message ?: "Lichess could not be read."
+        }
+    }
 
-    suspend fun cancel(challenge: Challenge): String? = act { api.cancelChallenge(challenge.id) }
+    /** Posts a seek, then reads the list again; null when done, else a
+     * message for the user. */
+    suspend fun postSeek(request: SeekRequest): String? {
+        try {
+            withContext(io) { api.postSeek(request) }
+        } catch (e: LichessException) {
+            return e.message ?: "The seek was not posted."
+        }
+        readSeeks()
+        return null
+    }
 
-    suspend fun postSeek(request: GameRequest): String? = act { api.postSeek(request) }
+    // --- Playing, each action followed by a read ---
 
     /**
      * Runs a play action in game [gameId]. No answer at all means the

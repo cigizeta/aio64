@@ -1,57 +1,36 @@
 package io.github.cigizeta.aio64.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import io.github.cigizeta.aio64.VerticalScrollbarFor
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.cigizeta.aio64.chess.Color
 import io.github.cigizeta.aio64.games.GameLine
-import io.github.cigizeta.aio64.lichess.Challenge
-import io.github.cigizeta.aio64.lichess.ChallengeLists
 import io.github.cigizeta.aio64.lichess.OngoingGame
-import io.github.cigizeta.aio64.lichess.Player
 import io.github.cigizeta.aio64.settings.Site
-import androidx.compose.ui.text.AnnotatedString
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.LaunchedEffect
 
-/**
- * Your Lichess correspondence games in progress: challenges (received and
- * sent) and your open seeks above, then the games, your turn first. A
- * click on a game opens it as a live game. No analysis of any kind here:
- * finished games are in All Games. Kept current by the Correspondence
- * service (events, and a read every 5 minutes); no Refresh button.
- * [gamesOnly] (the phone's Ongoing tab): the games alone; challenges are
- * dropped on the phone, and seeks not done there (developer, 2026-12-22).
- */
+/** What needs a Lichess token says so without one. */
+internal const val NO_LICHESS_TOKEN = "No Lichess token: set one in Settings, Lichess Token, to play correspondence games."
+
 /** "34 ongoing games" ("Ongoing games" without a Lichess token) and how many
  * are on your turn: the Ongoing tab's title. */
 internal fun ongoingTitle(state: AnalysisState): Pair<String, Int> {
@@ -66,27 +45,29 @@ internal fun ongoingTitle(state: AnalysisState): Pair<String, Int> {
     return text to games.count { it.isMyTurn }
 }
 
+/**
+ * Your Lichess correspondence games in progress, your turn first; the count
+ * and the badge are in the title ([ongoingTitle]). A click on a game opens
+ * it as a live game. No analysis of any kind here: finished games are in
+ * Finished. Kept current by the Correspondence service (events, and a read
+ * every 5 minutes); no Refresh button. Your open seeks have their own page,
+ * under More; challenges are not shown.
+ */
 @Composable
-fun OngoingTab(state: AnalysisState, modifier: Modifier, gamesOnly: Boolean = false, header: (@Composable () -> Unit)? = null) {
+fun OngoingTab(state: AnalysisState, modifier: Modifier, header: (@Composable () -> Unit)? = null) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val small = MaterialTheme.typography.bodySmall
     val service = state.correspondence
     val me = state.lichessOwner()
     if (service == null || me == null) {
         Text(
-            "No Lichess token: set one in Settings, Lichess Token, to play correspondence games.",
+            NO_LICHESS_TOKEN,
             modifier.padding(12.dp),
             style = small,
             color = muted,
         )
         return
     }
-    val scope = rememberCoroutineScope()
-    var seekDialog by remember { mutableStateOf(false) }
-    fun act(action: suspend () -> String?) {
-        scope.launch { action()?.let { state.notice = it } }
-    }
-
     val games = service.games
     // Redraws every 15 seconds: the time left counts down between reads;
     // the text may lag by that much (the developer does not mind).
@@ -98,51 +79,16 @@ fun OngoingTab(state: AnalysisState, modifier: Modifier, gamesOnly: Boolean = fa
         }
     }
     tick
-    val challenges = if (gamesOnly) ChallengeLists(emptyList(), emptyList()) else service.challenges
-    val seeks = if (gamesOnly) emptyList() else service.seeks.orEmpty()
     Column(modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        // Portrait (gamesOnly): the count and the badge are in the top bar.
-        if (!gamesOnly) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                // "34 ongoing games", then games on your turn in a badge,
-                // only when there are any.
-                val (title, myTurn) = ongoingTitle(state)
-                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                    Text(title, style = MaterialTheme.typography.titleSmall)
-                    if (myTurn > 0) CircledCount(myTurn, Modifier.padding(start = 8.dp))
-                }
-                OutlinedButton(onClick = { seekDialog = true }) { Text("New seek") }
-            }
-        }
         service.problem?.let { Text(it, style = small, color = MaterialTheme.colorScheme.error) }
-        if (!gamesOnly) HorizontalDivider()
 
-        // Portrait (gamesOnly) comes back where the list was; the desktop
-        // tab starts at the top.
-        val listState = rememberPlacedList(
-            if (gamesOnly) state.ongoingScroll else ListScroll(),
-            ready = games.isNotEmpty(),
-        ) { if (gamesOnly) state.scrolled(HomeTab.Ongoing, it) }
+        // Comes back where the list was.
+        val listState = rememberPlacedList(state.ongoingScroll, ready = games.isNotEmpty()) { state.scrolled(HomeTab.Ongoing, it) }
         // The scroll bar (the desktop only) at the list's right edge.
         Box(Modifier.weight(1f).fillMaxWidth()) {
         LazyColumn(Modifier.fillMaxSize(), state = listState) {
             // The "Last updated" line scrolls with the list (developer).
             if (header != null) item { header() }
-            items(challenges.incoming, key = { "in-" + it.id }) { c ->
-                RequestRow(AnnotatedString("Challenge from ") + who(c.challenger), terms(c.daysPerTurn, c.rated, c.color)) {
-                    TextButton(onClick = { act { service.decline(c) } }) { Text("Decline") }
-                    TextButton(onClick = { act { service.accept(c) } }) { Text("Accept") }
-                }
-            }
-            items(challenges.outgoing, key = { "out-" + it.id }) { c ->
-                RequestRow(AnnotatedString("Challenge to ") + who(c.destination), terms(c.daysPerTurn, c.rated, c.color)) {
-                    TextButton(onClick = { act { service.cancel(c) } }) { Text("Cancel") }
-                }
-            }
-            items(seeks, key = { "seek-" + it.id }) { s ->
-                // No Cancel: Lichess offers none for correspondence seeks.
-                RequestRow(AnnotatedString("Your seek"), terms(s.days, s.rated, s.color ?: "random") + " · open until someone joins") {}
-            }
             // No key: with one, the list keeps the first visible game in
             // view, so a game moving down after a move would scroll the list.
             // Without, the list stays where it is.
@@ -159,7 +105,7 @@ fun OngoingTab(state: AnalysisState, modifier: Modifier, gamesOnly: Boolean = fa
         // Over the list, so it takes the mouse.
         VerticalScrollbarFor(listState, Modifier.align(Alignment.CenterEnd).fillMaxHeight())
         }
-        if (gamesOnly && games.isEmpty()) {
+        if (games.isEmpty()) {
             // Loading, or a failure (said above, in red) before any read,
             // is not "none".
             if (service.listRead) {
@@ -167,38 +113,7 @@ fun OngoingTab(state: AnalysisState, modifier: Modifier, gamesOnly: Boolean = fa
             } else if (service.problem == null) {
                 Text("Reading...", style = small, color = muted)
             }
-        } else if (games.isEmpty() && challenges.incoming.isEmpty() && challenges.outgoing.isEmpty() && seeks.isEmpty()) {
-            Text("No correspondence games in progress.", style = small, color = muted)
         }
-    }
-
-    if (seekDialog) {
-        GameRequestDialog(
-            title = "New seek",
-            send = "Post seek",
-            initial = state.lastRequest,
-            onSend = { request ->
-                state.lastRequest = request
-                seekDialog = false
-                act { service.postSeek(request) }
-            },
-            onClose = { seekDialog = false },
-        )
-    }
-}
-
-/** A challenge or seek: what it is, its terms, and its buttons. */
-@Composable
-private fun RequestRow(title: AnnotatedString, terms: String, buttons: @Composable () -> Unit) {
-    Column {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
-                Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(terms, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            buttons()
-        }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 
@@ -274,15 +189,6 @@ private fun TurnMarker(myTurn: Boolean) {
         }
     }
 }
-
-private fun who(p: Player): AnnotatedString = titledName(p.title, p.name, p.rating?.let { " ($it)" } ?: "")
-
-/** "3 days per move · rated · you play white", or "unlimited · casual". */
-private fun terms(days: Int?, rated: Boolean, color: String?): String = listOfNotNull(
-    days?.let { if (it == 1) "1 day per move" else "$it days per move" } ?: "unlimited",
-    if (rated) "rated" else "casual",
-    color?.takeIf { it != "random" }?.let { "color: $it" },
-).joinToString(" · ")
 
 /** An ongoing game as a game row: line 2 says whose turn and the time left. */
 private fun OngoingGame.toLine(me: String, secondsLeft: Long?): GameLine {

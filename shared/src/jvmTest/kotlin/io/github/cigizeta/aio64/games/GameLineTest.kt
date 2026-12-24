@@ -34,6 +34,14 @@ class GameLineTest {
     }
 
     @Test
+    fun daysPerMoveInEachSitesOwnWord() {
+        val lichess = game("me", "bob", "1-0").copy(speed = Speed.Daily)
+        assertEquals("Lichess · Correspondence", lichess.toLine().where)
+        assertEquals("Chess.com · Daily", lichess.copy(account = Account(Site.ChessCom, "Me")).toLine().where)
+        assertEquals("Lichess · Blitz", lichess.copy(speed = Speed.Blitz).toLine().where)
+    }
+
+    @Test
     fun followedAccountsAreBoldAndOnlyASingleOneGetsTheSquare() {
         val followed = listOf(Account(Site.Lichess, "Me"), Account(Site.Lichess, "Friend"), Account(Site.ChessCom, "bob"))
         val both = game("me", "friend", "1-0").toLine(followed)

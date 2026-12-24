@@ -6,9 +6,12 @@ open class FakeLichessApi : LichessApi, TokenApi {
     var account: String = "Me"
     var scopes: Map<String, Set<String>> = emptyMap()
     var ongoingGames: List<OngoingGame> = emptyList()
-    var challengeLists: ChallengeLists = ChallengeLists(emptyList(), emptyList())
     var seeks: List<Seek> = emptyList()
     var seeksFail: Boolean = false
+    /** Why a post is refused; null to accept it. */
+    var postRefused: String? = null
+    /** Null to fail. */
+    var rating: MyRating? = null
     /** Game ID to its export line. */
     var exports: Map<String, String> = emptyMap()
     val calls: MutableList<String> = mutableListOf()
@@ -20,16 +23,20 @@ open class FakeLichessApi : LichessApi, TokenApi {
     var infos: Map<String, ExportInfo>? = emptyMap()
     override fun exportInfo(gameIds: List<String>): Map<String, ExportInfo> =
         infos?.filterKeys { it in gameIds } ?: throw LichessException("export unavailable")
-    override fun challenges(): ChallengeLists = challengeLists.also { calls += "challenges" }
     override fun lobbySeeks(): List<Seek> {
         calls += "seeks"
         if (seeksFail) throw LichessException("seeks unavailable")
         return seeks
     }
-    override fun postSeek(request: GameRequest): String = "seek".also { calls += "postSeek ${request.days}" }
-    override fun acceptChallenge(id: String) { calls += "accept $id" }
-    override fun declineChallenge(id: String) { calls += "decline $id" }
-    override fun cancelChallenge(id: String) { calls += "cancel $id" }
+    override fun postSeek(request: SeekRequest): String {
+        calls += "postSeek ${request.days}"
+        postRefused?.let { throw LichessException(it) }
+        return "seek"
+    }
+    override fun myRating(): MyRating {
+        calls += "myRating"
+        return rating ?: throw LichessException("rating unavailable")
+    }
     override fun move(gameId: String, uci: String) { calls += "move $gameId $uci" }
     override fun resign(gameId: String) { calls += "resign $gameId" }
     override fun draw(gameId: String, accept: Boolean) { calls += "draw $gameId $accept" }

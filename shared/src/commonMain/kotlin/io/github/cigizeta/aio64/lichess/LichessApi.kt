@@ -25,16 +25,6 @@ interface LineStream : AutoCloseable {
     fun next(): String?
 }
 
-/** How Aio64 asks for a correspondence game, as a seek or a challenge.
- * Always with days per move: Aio64 never asks for unlimited games, and a
- * seek without days would be a real-time 10+5 seek. */
-data class GameRequest(val days: Int, val rated: Boolean, val color: String) {
-    init {
-        require(days in DAYS_PER_MOVE) { "days per move must be one of $DAYS_PER_MOVE" }
-        require(color in setOf("white", "black", "random")) { "color must be white, black or random" }
-    }
-}
-
 /** The two requests that check a token before it is stored. They block. */
 interface TokenApi {
     /** The token owner's username. */
@@ -60,20 +50,16 @@ interface LichessApi {
      * players' ratings. One request for all. */
     fun exportInfo(gameIds: List<String>): Map<String, ExportInfo>
 
-    fun challenges(): ChallengeLists
-
-    /** Every correspondence seek in the lobby. Undocumented endpoint: it may
-     * change or fail without notice. */
+    /** The correspondence seeks in the lobby, everyone's, newest first and
+     * limited in number. Undocumented endpoint: it may change or fail
+     * without notice. */
     fun lobbySeeks(): List<Seek>
 
     /** Posts a correspondence seek; returns its ID. */
-    fun postSeek(request: GameRequest): String
+    fun postSeek(request: SeekRequest): String
 
-    fun acceptChallenge(id: String)
-
-    fun declineChallenge(id: String)
-
-    fun cancelChallenge(id: String)
+    /** The token owner's correspondence rating. */
+    fun myRating(): MyRating
 
     fun move(gameId: String, uci: String)
 

@@ -43,7 +43,7 @@ fun GameSummary.toLine(followed: List<Account> = listOf(account)): GameLine {
         black = black,
         blackElo = blackRating,
         result = result,
-        where = "${account.site.title} · ${speed.title}",
+        where = "${account.site.title} · ${speed.title(account.site)}",
         mine = when {
             whiteIsYou && blackIsYou -> null
             whiteIsYou -> outcomeFor(result, white = true)

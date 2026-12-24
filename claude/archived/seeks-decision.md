@@ -1,5 +1,7 @@
 # Seeks -- dropped (2026-12-23)
 
+Superseded (2026-12-24), see seeks-plan.md: Aio64 posts and lists seeks.
+
 Decision: Aio64 does not offer Lichess seeks. Challenges were already out of scope.
 
 ## Correction (2026-12-23, later the same day)

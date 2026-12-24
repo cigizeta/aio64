@@ -145,17 +145,60 @@ class CorrespondenceTest {
     fun onlyMySeeksAndNoneWhenTheyCannotBeRead() = runBlocking {
         val api = FakeLichessApi()
         val service = service(api, MemoryStore())
-        api.seeks = listOf(
-            Seek("s1", "alice", 1700, 3, rated = true, color = null),
-            Seek("s2", "Bob", 1500, 7, rated = false, color = "white"),
-        )
-        service.readAll()
+        api.seeks = listOf(Seek("s1", "alice", 3, rated = true), Seek("s2", "Bob", 7, rated = false))
+        service.readSeeks()
         assertEquals(listOf("s1"), service.seeks!!.map { it.id })
+        assertNull(service.seeksProblem)
 
         api.seeksFail = true
-        service.readAll()
-        assertNull(service.seeks)
-        assertNull(service.problem, "an unreadable seek list is not a problem to report")
+        service.readSeeks()
+        assertNull(service.seeks, "unreadable is not none")
+        assertNotNull(service.seeksProblem)
+        assertNull(service.problem, "not the Ongoing tab's business")
+    }
+
+    @Test
+    fun readingTheGamesAsksForNoSeeks() = runBlocking {
+        val api = FakeLichessApi()
+        service(api, MemoryStore()).readAll()
+        assertEquals(listOf("ongoing"), api.calls.toList())
+    }
+
+    @Test
+    fun aPostedSeekIsFollowedByAReadARefusedOneIsNot() = runBlocking {
+        val api = FakeLichessApi()
+        val service = service(api, MemoryStore())
+        api.seeks = listOf(Seek("s1", "Alice", 3, rated = true))
+        assertNull(service.postSeek(SeekRequest(3, rated = true, ratings = null)))
+        assertEquals(listOf("postSeek 3", "seeks"), api.calls.toList())
+        assertEquals(listOf("s1"), service.seeks!!.map { it.id })
+
+        api.calls.clear()
+        api.postRefused = "refused"
+        assertEquals("refused", service.postSeek(SeekRequest(5, rated = true, ratings = null)))
+        assertEquals(listOf("postSeek 5"), api.calls.toList())
+    }
+
+    @Test
+    fun anotherAccountsSeeksAndRatingAreForgotten() = runBlocking {
+        val api = FakeLichessApi()
+        var owner = me
+        val service = Correspondence(
+            api = api, store = MemoryStore(), owner = { owner },
+            scope = CoroutineScope(Dispatchers.Unconfined), io = Dispatchers.Unconfined,
+        )
+        api.rating = MyRating(1900, provisional = false)
+        service.readMyRating()
+        assertEquals(1900, service.myRating?.rating)
+
+        owner = Account(Site.Lichess, "Carol")
+        service.readSeeks()
+        assertNull(service.myRating)
+
+        api.rating = null
+        service.readMyRating()
+        assertNull(service.myRating)
+        assertTrue(service.myRatingProblem != null)
     }
 
     @Test

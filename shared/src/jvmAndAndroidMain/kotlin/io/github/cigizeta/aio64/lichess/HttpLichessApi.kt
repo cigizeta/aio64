@@ -107,13 +107,6 @@ class HttpLichessApi(
             form = form.entries.joinToString("&") { (k, v) -> "${enc(k)}=${enc(v)}" },
         )
 
-    private fun form(request: GameRequest): Map<String, String> = mapOf(
-        "days" to request.days.toString(),
-        "rated" to request.rated.toString(),
-        "color" to request.color,
-        "variant" to "standard",
-    )
-
     override fun ongoing(): List<OngoingGame> = LichessPlay.ongoing(get("/api/account/playing?nb=50"))
 
     // The playing list's own secondsLeft is not the clock (your full time on
@@ -133,25 +126,16 @@ class HttpLichessApi(
         }.associate { it.key to it.value }
     }
 
-    override fun challenges(): ChallengeLists = LichessPlay.challenges(get("/api/challenge"))
-
     // The Accept header the official mobile app sends for this endpoint.
-    override fun lobbySeeks(): List<Seek> = LichessPlay.seeks(get("/lobby/seeks", accept = "application/vnd.lichess.v5+json"))
+    override fun lobbySeeks(): List<Seek> =
+        LichessPlay.seeks(get("/lobby/seeks", accept = "application/vnd.lichess.v5+json"))
+            ?: throw LichessException("Lichess's list of seeks could not be understood.")
 
-    override fun postSeek(request: GameRequest): String =
-        LichessPlay.seekId(post("/api/board/seek", form(request))) ?: throw LichessException("Lichess did not confirm the seek.")
+    override fun postSeek(request: SeekRequest): String =
+        LichessPlay.seekId(post("/api/board/seek", request.form())) ?: throw LichessException("Lichess did not confirm the seek.")
 
-    override fun acceptChallenge(id: String) {
-        post("/api/challenge/${enc(id)}/accept")
-    }
-
-    override fun declineChallenge(id: String) {
-        post("/api/challenge/${enc(id)}/decline")
-    }
-
-    override fun cancelChallenge(id: String) {
-        post("/api/challenge/${enc(id)}/cancel")
-    }
+    override fun myRating(): MyRating =
+        LichessPlay.myRating(get("/api/account")) ?: throw LichessException("Lichess did not give your correspondence rating.")
 
     override fun move(gameId: String, uci: String) {
         post("/api/board/game/${enc(gameId)}/move/${enc(uci)}")

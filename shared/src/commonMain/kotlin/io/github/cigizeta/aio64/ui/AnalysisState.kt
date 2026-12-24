@@ -22,7 +22,7 @@ import io.github.cigizeta.aio64.chess.LiveGame
 import io.github.cigizeta.aio64.chess.Position
 import io.github.cigizeta.aio64.chess.START_FEN
 import io.github.cigizeta.aio64.lichess.Correspondence
-import io.github.cigizeta.aio64.lichess.GameRequest
+import io.github.cigizeta.aio64.lichess.SeekChoices
 import io.github.cigizeta.aio64.lichess.GameState
 import io.github.cigizeta.aio64.lichess.GameUpdate
 import io.github.cigizeta.aio64.lichess.OngoingGame
@@ -103,6 +103,15 @@ class AnalysisState(val trees: Trees = Trees()) {
             analyzeCurrent()
         }
     private var aboutShown by mutableStateOf(false)
+
+    /** The Lichess seeks are shown in place of the app, as About. */
+    var seeksOpen: Boolean
+        get() = seeksShown
+        set(open) {
+            seeksShown = open
+            analyzeCurrent()
+        }
+    private var seeksShown by mutableStateOf(false)
 
     /** Portrait: the bottom tab shown, or under the board. */
     var homeTab by mutableStateOf(HomeTab.Finished)
@@ -261,8 +270,17 @@ class AnalysisState(val trees: Trees = Trees()) {
     /** The Lichess token's account, or null without a token; set by the app. */
     var lichessOwner: () -> String? = { null }
 
-    /** The seek dialog's last choices, for its next opening. */
-    var lastRequest: GameRequest = GameRequest(days = 3, rated = true, color = "random")
+    /** The seek form's last choices, for its next opening; set by the app at
+     * startup, from the settings. */
+    var seekChoices: SeekChoices = SeekChoices()
+
+    /** Saves the choices of a seek just posted; set by the app at startup. */
+    var onSeekChoices: (SeekChoices) -> Unit = {}
+
+    fun rememberSeek(choices: SeekChoices) {
+        seekChoices = choices
+        onSeekChoices(choices)
+    }
 
     /** Reads the Explorer's book of games, null when this build has none; set
      * by the app at startup. Slow the first time: not on the UI's thread. */
@@ -479,12 +497,12 @@ class AnalysisState(val trees: Trees = Trees()) {
     }
 
     /**
-     * The phone shows no board: a list, More, Settings or About is in front.
+     * The phone shows no board: a list, More or one of its pages is in front.
      * Stockfish is stopped then, not frozen: it uses the battery for nothing,
      * and back on the board it starts again on the board's position
      * (developer, 2026-12-22). The desktop always shows its board.
      */
-    private val boardHidden: Boolean get() = oneBoard && (!boardShown || settingsOpen || aboutOpen)
+    private val boardHidden: Boolean get() = oneBoard && (!boardShown || settingsOpen || aboutOpen || seeksOpen)
 
     private fun analyzeCurrent() {
         val engine = engine ?: return
@@ -1507,7 +1525,7 @@ class AnalysisState(val trees: Trees = Trees()) {
     /** As the sites' own PGN exports write them, so a copied PGN carries the
      * game's details. */
     private fun playedHeaders(record: GameRecord): Map<String, String> = buildMap {
-            val speed = speedOf(record.timeControl).title
+            val speed = speedOf(record.timeControl).title(record.site)
             put("Event", "${if (record.rated) "Rated" else "Casual"} $speed game")
             put("Site", gameUrl(record))
             // The start in the standard Date (unknown: "????.??.??", never the

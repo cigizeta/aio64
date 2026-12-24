@@ -1,5 +1,6 @@
 package io.github.cigizeta.aio64.settings
 
+import io.github.cigizeta.aio64.lichess.SeekChoices
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -21,6 +22,7 @@ class SettingsTest {
             engine = EngineOptions(lines = 5, depth = null, threads = 2, hashMb = 512),
             aiApp = "some.app",
             accounts = listOf(Account(Site.Lichess, "alice"), Account(Site.ChessCom, "bob")),
+            seek = SeekChoices(days = 7, rated = false, below = 100, above = 200),
         )
         SettingsStore(dir).save(settings)
         assertEquals(settings, SettingsStore(dir).load())

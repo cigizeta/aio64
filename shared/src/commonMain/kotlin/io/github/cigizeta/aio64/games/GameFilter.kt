@@ -7,10 +7,15 @@ import io.github.cigizeta.aio64.settings.Site
  * your games were against them. */
 data class OpponentSuggestion(val site: Site, val name: String, val games: Int)
 
-enum class Speed(val title: String) {
+enum class Speed(private val title: String) {
     Bullet("Bullet"), Blitz("Blitz"), Rapid("Rapid"), Classical("Classical"), Daily("Daily");
 
+    /** As stored in the database, the same for both sites. */
     val key: String get() = name.lowercase()
+
+    /** In [site]'s own word: games with days per move are "Daily" on
+     * Chess.com, "Correspondence" on Lichess (developer, 2026-12-24). */
+    fun title(site: Site): String = if (this == Daily && site == Site.Lichess) "Correspondence" else title
 }
 
 /**

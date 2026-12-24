@@ -176,6 +176,7 @@ fun main(args: Array<String>) {
     state.finishedPage = saved?.finishedPage ?: 0
     state.analysisTab = PortraitTab.entries.firstOrNull { it.name == saved?.analysisTab } ?: PortraitTab.Moves
     state.aiApp = currentSettings.aiApp
+    state.seekChoices = currentSettings.seek.normalized()
     // An ended game stays on the playing board until its game over dialog
     // is closed, then goes to analysis.
     state.keepEndedOnPlayingBoard = true
@@ -300,6 +301,7 @@ fun main(args: Array<String>) {
         val account = lichessAccount(owner) ?: return
         state.settingsOpen = false
         state.aboutOpen = false
+        state.seeksOpen = false
         appScope.launch {
             if (game.ended) {
                 val record = withContext(Dispatchers.IO) { localGames.game(account, game.gameId) }
@@ -317,6 +319,7 @@ fun main(args: Array<String>) {
             is ClickedReview -> {
                 state.settingsOpen = false
                 state.aboutOpen = false
+                state.seeksOpen = false
                 appScope.launch { state.openReview(clicked.site, clicked.siteId) }
             }
         }
@@ -360,7 +363,7 @@ fun main(args: Array<String>) {
     application {
         val windowState = rememberWindowState(
             placement = if (savedWindow?.maximized == true) WindowPlacement.Maximized else WindowPlacement.Floating,
-            size = savedWindow?.let { DpSize(it.width.dp, it.height.dp) } ?: initialWindowSize(),
+            size = savedWindow?.let { DpSize(it.width.dp, it.height.dp) } ?: minimumWindowSize().let { DpSize(it.width.dp, it.height.dp) },
             position = savedWindow?.let { WindowPosition(it.x.dp, it.y.dp) } ?: WindowPosition(Alignment.Center),
         )
         var settings by remember { mutableStateOf(currentSettings) }
@@ -375,6 +378,7 @@ fun main(args: Array<String>) {
             settingsStore.save(new)
         }
         state.onAiAppChosen = { id -> updateSettings(settings.copy(aiApp = id)) }
+        state.onSeekChoices = { choices -> updateSettings(settings.copy(seek = choices)) }
         /** Deletes the token here at once, then revokes it on Lichess. */
         fun dropToken() {
             val token = lichessToken
@@ -539,7 +543,7 @@ fun main(args: Array<String>) {
         fun key(event: KeyEvent): Boolean {
             if (event.type != KeyEventType.KeyDown) return false
             val notes = state.notes
-            val onBoard = state.boardShown && !state.settingsOpen && !state.aboutOpen && notes?.editing == null
+            val onBoard = state.boardShown && !state.settingsOpen && !state.aboutOpen && !state.seeksOpen && notes?.editing == null
             fun move(step: () -> Unit) = onBoard.also { if (it) step() }
             return when (event.key) {
                 Key.DirectionLeft -> move(state::back)
@@ -549,6 +553,7 @@ fun main(args: Array<String>) {
                 Key.Escape -> when {
                     state.settingsOpen -> true.also { settingsBack() }
                     state.aboutOpen -> true.also { state.aboutOpen = false }
+                    state.seeksOpen -> true.also { state.seeksOpen = false }
                     notes?.editing != null -> true.also { notes.endEditing() }
                     state.boardShown -> state.portraitBack()
                     else -> false
@@ -575,8 +580,7 @@ fun main(args: Array<String>) {
             // Never smaller than the smallest tablet held sideways, unless the
             // screen itself is (developer, 2026-12-22).
             LaunchedEffect(Unit) {
-                val free = GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
-                window.minimumSize = Dimension(minOf(MIN_WIDTH, free.width), minOf(MIN_HEIGHT, free.height))
+                window.minimumSize = minimumWindowSize()
             }
             App(state, settings = {
                 // The arrow goes one step back: section, list, board.
@@ -750,14 +754,13 @@ private fun SavedWindow.isOnScreen(): Boolean {
 }
 
 /**
- * 80% of the screen's usable area (without the taskbar), at most the
- * medium tablet held sideways (1280 x 800 dp), at least the minimum: a
- * laptop as large as that tablet would otherwise be filled (developer,
- * 2026-12-22). AWT reports the area in scaled units, which match Compose's
- * dp, so it fits at any Windows display scaling.
+ * The window's smallest size, and its size at the very first start
+ * (developer, 2026-12-24): the smallest tablet held sideways, or the
+ * screen's usable area (without the taskbar) where that is smaller. AWT
+ * reports the area in scaled units, which match Compose's dp, so it fits
+ * at any Windows display scaling.
  */
-private fun initialWindowSize(): DpSize {
-    val bounds = GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
-    fun side(free: Int, most: Int, least: Int) = (free * 0.8).toInt().coerceAtMost(most).coerceAtLeast(minOf(least, free))
-    return DpSize(side(bounds.width, 1280, MIN_WIDTH).dp, side(bounds.height, 800, MIN_HEIGHT).dp)
+private fun minimumWindowSize(): Dimension {
+    val free = GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
+    return Dimension(minOf(MIN_WIDTH, free.width), minOf(MIN_HEIGHT, free.height))
 }

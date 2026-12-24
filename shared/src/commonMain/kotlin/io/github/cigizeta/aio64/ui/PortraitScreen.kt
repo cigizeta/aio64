@@ -864,7 +864,7 @@ internal fun HomeContent(state: AnalysisState, modifier: Modifier = Modifier, ti
             }
             HomeTab.Ongoing -> {
                 if (titleBar) PortraitTitle(topBar, ongoingText, badge = myTurn, icon = { PostcardIcon() })
-                OngoingTab(state, Modifier.fillMaxWidth().weight(1f), gamesOnly = true, header = ongoingSynced?.let { { ListTime("Last updated at $it") } })
+                OngoingTab(state, Modifier.fillMaxWidth().weight(1f), header = ongoingSynced?.let { { ListTime("Last updated at $it") } })
             }
             HomeTab.More -> {
                 if (titleBar) PortraitTitle(topBar, "More", icon = { MoreIcon() })
@@ -970,8 +970,21 @@ private fun NewAnalysisIcon() {
     }
 }
 
-/** More: what belongs to no list. Analysis board, Sync games, Settings,
- * About; New analysis and Paste are on the Analysis board's ☰. */
+/** The Lichess seeks: a magnifying glass, looking for an opponent, drawn at
+ * the other symbols' size and stroke. */
+@Composable
+private fun SeeksIcon() {
+    val color = LocalContentColor.current
+    Canvas(Modifier.size(24.dp)) {
+        val w = size.width
+        val stroke = w * 0.085f
+        drawCircle(color, w * 0.25f, Offset(w * 0.43f, w * 0.43f), style = Stroke(stroke))
+        drawLine(color, Offset(w * 0.62f, w * 0.62f), Offset(w * 0.82f, w * 0.82f), stroke, StrokeCap.Round)
+    }
+}
+
+/** More: what belongs to no list. Analysis board, Lichess seeks, Sync
+ * games, Settings, About; New analysis and Paste are on the Analysis board's ☰. */
 @Composable
 private fun MoreScreen(state: AnalysisState, modifier: Modifier) {
     var sync by remember { mutableStateOf(false) }
@@ -979,6 +992,7 @@ private fun MoreScreen(state: AnalysisState, modifier: Modifier) {
         // The Analysis board as left; Back returns here (developer,
         // 2026-12-22).
         DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING, text = { Text("Analysis board") }, leadingIcon = { AnalysisIcon() }, onClick = state::showAnalysis)
+        DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING, text = { Text("Lichess seeks") }, leadingIcon = { SeeksIcon() }, onClick = { state.seeksOpen = true })
         DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING, text = { Text("Sync games") }, leadingIcon = { SyncIcon() }, onClick = { sync = true })
         DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING, text = { Text("Settings") }, leadingIcon = { GearIcon() }, onClick = { state.settingsOpen = true })
         DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING, text = { Text("About") }, leadingIcon = { InfoIcon() }, onClick = { state.aboutOpen = true })

@@ -118,6 +118,7 @@ class MainActivity : ComponentActivity() {
             BackHandler(enabled = state.boardShown) { state.portraitBack() }
             // About, as Settings, in place of the app: Back closes it.
             BackHandler(enabled = state.aboutOpen) { state.aboutOpen = false }
+            BackHandler(enabled = state.seeksOpen) { state.seeksOpen = false }
             App(state, settings = {
                 // The open section, or null for the list. The arrow and the
                 // system's Back both go one step back: section, list, board.
@@ -269,11 +270,13 @@ private object AppState {
         it.filterFinished(last?.finishedAccount)
         it.finishedPage = last?.finishedPage ?: 0
         it.aiApp = settings.aiApp
+        it.seekChoices = settings.seek.normalized()
         // An ended game stays on the playing board until its game over
         // dialog is closed, then goes to analysis.
         it.keepEndedOnPlayingBoard = true
         val app = context.applicationContext
         it.onAiAppChosen = { id -> updateSettings(app, settings.copy(aiApp = id)) }
+        it.onSeekChoices = { choices -> updateSettings(app, settings.copy(seek = choices)) }
         it.book = { ResourceBook.book }
         it.openings = ResourceOpenings
         it.wikibook = WikiReader(StoredWikibook(WikiStore(File(context.filesDir, "wikibook"))))
@@ -419,6 +422,7 @@ private object AppState {
         val stored = games ?: return
         state.settingsOpen = false
         state.aboutOpen = false
+        state.seeksOpen = false
         scope.launch {
             if (ended) {
                 val record = stored.game(account, gameId)

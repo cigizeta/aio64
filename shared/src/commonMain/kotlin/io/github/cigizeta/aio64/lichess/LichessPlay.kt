@@ -13,14 +13,11 @@ import kotlinx.serialization.json.longOrNull
 
 /*
  * Playing Lichess correspondence games: what Aio64 reads from the Board API
- * and the challenge API. Only standard chess at correspondence speed is
+ * and the lobby. Only standard chess at correspondence speed is
  * supported (Lichess classifies unlimited games, with no clock and no days
  * per move, as correspondence too); everything else is dropped here, in one
  * place, so the rest of the app never sees a real-time game or a variant.
  */
-
-/** The days per move Lichess accepts for seeks and challenges. */
-val DAYS_PER_MOVE: List<Int> = listOf(1, 2, 3, 5, 7, 10, 14)
 
 data class Player(val name: String, val rating: Int?, val title: String? = null)
 
@@ -45,30 +42,13 @@ data class OngoingGame(
  * players' ratings. */
 data class ExportInfo(val deadline: Long?, val whiteRating: Int?, val blackRating: Int?)
 
-/** A challenge received (incoming) or sent (outgoing). [daysPerTurn] is
- * null for an unlimited challenge, which Aio64 only receives, never sends. */
-data class Challenge(
-    val id: String,
-    val incoming: Boolean,
-    val challenger: Player,
-    val destination: Player,
-    val rated: Boolean,
-    /** The challenger's color choice: "white", "black" or "random". */
-    val color: String,
-    val daysPerTurn: Int?,
-)
-
-data class ChallengeLists(val incoming: List<Challenge>, val outgoing: List<Challenge>)
-
-/** A correspondence seek in the lobby (`/lobby/seeks`, undocumented). */
-data class Seek(val id: String, val username: String, val rating: Int?, val days: Int?, val rated: Boolean, val color: String?)
-
 /** What the event stream reports. Anything not about correspondence
  * standard chess is dropped. */
 sealed interface LichessEvent {
     data class GameStart(val gameId: String) : LichessEvent
     data class GameFinish(val gameId: String) : LichessEvent
-    /** A challenge appeared, was canceled or declined: re-read the lists. */
+    /** A challenge appeared, was canceled or declined: Aio64 shows none, but
+     * the ongoing games are read again. */
     data object ChallengesChanged : LichessEvent
 }
 
@@ -175,56 +155,19 @@ object LichessPlay {
         }
         .toMap()
 
-    private fun challengeUser(o: JsonObject?): Player =
-        Player(name = o?.str("name") ?: o?.str("id") ?: "?", rating = o?.int("rating"), title = o?.str("title"))
-
-    /** One ChallengeJson; null unless standard chess, correspondence or
-     * unlimited. [incoming] is used when the JSON has no direction. */
-    fun challenge(o: JsonObject, incoming: Boolean): Challenge? {
-        if (!isStandard(o)) return null
-        val tc = o.obj("timeControl") ?: return null
-        val days = when (tc.str("type")) {
-            "correspondence" -> tc.int("daysPerTurn") ?: return null
-            "unlimited" -> null
-            else -> return null
-        }
-        return Challenge(
-            id = o.str("id") ?: return null,
-            incoming = when (o.str("direction")) {
-                "in" -> true
-                "out" -> false
-                else -> incoming
-            },
-            challenger = challengeUser(o.obj("challenger")),
-            destination = challengeUser(o.obj("destUser")),
-            rated = o.bool("rated") == true,
-            color = o.str("color") ?: "random",
-            daysPerTurn = days,
-        )
-    }
-
-    /** `GET /api/challenge`. */
-    fun challenges(text: String): ChallengeLists {
-        val o = parseObject(text) ?: return ChallengeLists(emptyList(), emptyList())
-        fun list(key: String, incoming: Boolean) =
-            o.arr(key).orEmpty().mapNotNull { (it as? JsonObject)?.let { c -> challenge(c, incoming) } }
-        return ChallengeLists(list("in", true), list("out", false))
-    }
-
-    /** `/lobby/seeks`: every correspondence seek in the lobby. */
-    fun seeks(text: String): List<Seek> {
-        val list = parse(text) as? JsonArray ?: return emptyList()
+    /** `/lobby/seeks`: every correspondence seek in the lobby; null when it
+     * is not a list (undocumented, it may change), so that it is not taken
+     * for "none". */
+    fun seeks(text: String): List<Seek>? {
+        val list = parse(text) as? JsonArray ?: return null
         return list.mapNotNull { element ->
             val s = element as? JsonObject ?: return@mapNotNull null
             if (!isStandard(s)) return@mapNotNull null
             Seek(
                 id = s.str("id") ?: return@mapNotNull null,
                 username = s.str("username") ?: return@mapNotNull null,
-                rating = s.int("rating"),
                 days = s.int("days"),
                 rated = s.int("mode") == 1,
-                // "white" or "black"; anything else (empty, random) is no choice.
-                color = s.str("color")?.takeIf { it == "white" || it == "black" },
             )
         }
     }
@@ -283,6 +226,12 @@ object LichessPlay {
 
     /** `GET /api/account`: the token owner's username. */
     fun accountName(text: String): String? = parseObject(text)?.str("username")
+
+    /** `GET /api/account`: the token owner's correspondence rating. */
+    fun myRating(text: String): MyRating? {
+        val perf = parseObject(text)?.obj("perfs")?.obj("correspondence") ?: return null
+        return MyRating(perf.int("rating") ?: return null, provisional = perf.bool("prov") == true)
+    }
 
     /** `POST /api/token`: the token just issued. */
     fun accessToken(text: String): String? = parseObject(text)?.str("access_token")

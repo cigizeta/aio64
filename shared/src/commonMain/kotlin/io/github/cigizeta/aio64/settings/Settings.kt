@@ -2,6 +2,7 @@ package io.github.cigizeta.aio64.settings
 
 import io.github.cigizeta.aio64.cpuCores
 import io.github.cigizeta.aio64.defaultEngineOptions
+import io.github.cigizeta.aio64.lichess.SeekChoices
 import io.github.cigizeta.aio64.maxHashMb
 import kotlinx.serialization.Serializable
 
@@ -21,6 +22,8 @@ data class Settings(
     /** When that token expires (epoch milliseconds), or null: no token,
      * never, or not known (tokens set before this was kept). */
     val lichessTokenExpires: Long? = null,
+    /** The last choices of a new Lichess seek. */
+    val seek: SeekChoices = SeekChoices(),
 ) {
     /** The options the engine runs with: the saved ones, or the defaults,
      * within the allowed ranges. */
