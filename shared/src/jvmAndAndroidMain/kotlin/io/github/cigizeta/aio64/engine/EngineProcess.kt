@@ -48,14 +48,17 @@ class EngineProcess private constructor(
      * board's. */
     private var reviewLines: LinkedBlockingQueue<String>? = null
 
-    /** The FEN being searched, until its `bestmove` arrives. */
-    private var searching: String? = null
-    private var stopping = false
-    private var pending: String? = null
+    /** A position to search, to [depth] (null: until stopped). */
+    private data class Search(val fen: String, val depth: Int?)
 
-    /** The FENs whose search reached the depth limit by itself: asking for
+    /** What is being searched, until its `bestmove` arrives. */
+    private var searching: Search? = null
+    private var stopping = false
+    private var pending: Search? = null
+
+    /** The searches that reached their depth limit by themselves: asking for
      * one again does not search it again. */
-    private val finished = mutableSetOf<String>()
+    private val finished = mutableSetOf<Search>()
     private val current = sortedMapOf<Int, InfoLine>()
 
     @Volatile override var name: String = "Stockfish"
@@ -96,7 +99,7 @@ class EngineProcess private constructor(
                     // middle of: an unfinished one. Ignored, so a pause (or a
                     // move) never shows a deeper result than really completed.
                     if (stopping) return
-                    val fen = searching ?: return
+                    val fen = searching?.fen ?: return
                     current[info.multipv] = info
                     fen to current.values.toList()
                 }
@@ -118,17 +121,17 @@ class EngineProcess private constructor(
     /** Called with [lock] held. */
     private fun startPending() {
         if (reviewLines != null) return // after the review's search
-        val fen = pending ?: return
+        val next = pending ?: return
         pending = null
-        searching = fen
+        searching = next
         current.clear()
         // Back to the user's lines after a review's search.
         if (multiPv != lines) {
             send("setoption name MultiPV value $lines")
             multiPv = lines
         }
-        send("position fen $fen")
-        send(Uci.goCommand(depth))
+        send("position fen ${next.fen}")
+        send(Uci.goCommand(next.depth))
     }
 
     /**
@@ -201,19 +204,23 @@ class EngineProcess private constructor(
         override fun close() {}
     }
 
-    override fun analyze(fen: String) {
+    override fun analyze(fen: String) = analyze(Search(fen, depth))
+
+    override fun analyze(fen: String, infiniteDepth: Int) = analyze(Search(fen, depth ?: infiniteDepth))
+
+    private fun analyze(search: Search) {
         synchronized(lock) {
-            if (fen in finished) {
+            if (search in finished) {
                 // Nothing left to search: only the other position's search,
                 // if any, ends.
                 stop()
                 return
             }
-            if (searching == fen && !stopping) {
+            if (searching == search && !stopping) {
                 pending = null
                 return
             }
-            pending = fen
+            pending = search
             when {
                 searching == null -> startPending()
                 !stopping -> {

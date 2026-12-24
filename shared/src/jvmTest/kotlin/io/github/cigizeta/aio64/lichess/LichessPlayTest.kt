@@ -144,6 +144,17 @@ class LichessPlayTest {
     }
 
     @Test
+    fun theTimeControlIsTheWaitingSidesClock() {
+        fun days(white: Long?, black: Long?) = GameState(emptyList(), white, black, "started", null, false, false).daysPerMove
+        assertEquals(3, days(259_200_000, 250_000_000))
+        assertEquals(1, days(5_000, 86_400_000))
+        assertEquals(14, days(1_209_600_000, 1_209_600_000))
+        // Unlimited: no clocks, or a huge number.
+        assertNull(days(null, null))
+        assertNull(days(2_147_483_647, 2_147_483_647))
+    }
+
+    @Test
     fun tokenAndAccount() {
         // A placeholder key, not shaped like a real token.
         val token = "TOKEN"

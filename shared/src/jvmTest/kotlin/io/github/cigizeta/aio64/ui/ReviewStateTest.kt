@@ -12,6 +12,10 @@ import io.github.cigizeta.aio64.games.GameRecord
 import io.github.cigizeta.aio64.games.GameSummary
 import io.github.cigizeta.aio64.games.GamesService
 import io.github.cigizeta.aio64.games.OpponentSuggestion
+import io.github.cigizeta.aio64.lichess.BOT_TITLE
+import io.github.cigizeta.aio64.lichess.BotGame
+import io.github.cigizeta.aio64.lichess.GamePlayers
+import io.github.cigizeta.aio64.lichess.Player
 import io.github.cigizeta.aio64.review.MoveClass
 import io.github.cigizeta.aio64.review.ReviewEngine
 import io.github.cigizeta.aio64.review.StoredReview
@@ -60,6 +64,7 @@ class ReviewStateTest {
     /** Only the review part of the games database, holding [records]. */
     private class FakeGames(vararg records: GameRecord) : GamesService {
         val records = records.toMutableList()
+        override var ownAccounts: List<Account> = emptyList()
         var stored: StoredReview? = null
         val saved = mutableListOf<Pair<String, StoredReview>>()
         val queued = mutableListOf<Pair<Site, String>>()
@@ -102,6 +107,21 @@ class ReviewStateTest {
     }
 
     @Test
+    fun yourAccountIsAtTheBottomWhiteWhenBothAreYours() {
+        fun flipped(vararg accounts: Account): Boolean {
+            val games = FakeGames(record).also { it.ownAccounts = accounts.toList() }
+            return state(games).also { it.openPlayed(record) }.tree.flipped
+        }
+        val me = Account(Site.Lichess, "me")
+        val bob = Account(Site.Lichess, "bob")
+        assertEquals(false, flipped(me))
+        assertEquals(true, flipped(bob))
+        assertEquals(false, flipped(me, bob))
+        // The same name on the other site is someone else.
+        assertEquals(false, flipped(Account(Site.ChessCom, "bob")))
+    }
+
+    @Test
     fun aQueuedGameIsReviewedAndSaved() {
         val games = FakeGames(record)
         val state = state(games)
@@ -133,6 +153,89 @@ class ReviewStateTest {
 
         state.drainQueue(games)
         assertNull(state.reviewBusy())
+    }
+
+    /** A game of the watched bot BotA, against [opponent]. */
+    private fun watched(opponent: Player) =
+        BotGame("w1", "BotA", "3+2", null, GamePlayers(Player("BotA", 2900, BOT_TITLE), opponent))
+
+    @Test
+    fun aGameBetweenBotsHoldsTheQueueUntilItsBoardIsLeft() {
+        val games = FakeGames(record)
+        val board = BoardEngine()
+        val state = state(games, board)
+        state.useOneBoard()
+        state.openWatched(watched(Player("BotB", 2800, BOT_TITLE)), listOf("BotA"))
+        val analyzed = board.analyzed
+        assertTrue(analyzed > 0)
+        runBlocking {
+            state.queueReview(Site.Lichess, "g1")
+            assertNull(state.reviewBusy())
+            val loop = launch { state.runReviewQueue() }
+            delay(100)
+            assertTrue(games.saved.isEmpty())
+            assertNull(state.reviewRun)
+            // Paused by the user, Stockfish is not free for a review either.
+            state.toggleEnginePause()
+            delay(100)
+            assertTrue(games.saved.isEmpty())
+
+            state.portraitBack()
+            withTimeout(10_000) { while (games.saved.isEmpty()) delay(10) }
+            loop.cancel()
+        }
+        assertEquals(listOf("g1"), games.saved.map { it.first })
+    }
+
+    @Test
+    fun aGameAgainstAHumanDoesNotHoldTheQueue() {
+        val games = FakeGames(record)
+        val state = state(games)
+        state.openWatched(watched(Player("Alice", 2000)), listOf("BotA"))
+        runBlocking { state.queueReview(Site.Lichess, "g1") }
+        state.drainQueue(games)
+        assertEquals(listOf("g1"), games.saved.map { it.first })
+    }
+
+    @Test
+    fun aReviewUnderWayStopsForAGameBetweenBotsAndStaysQueued() {
+        /** Every search lasts until it is cancelled. */
+        class SlowBoard : Analyzer {
+            @Volatile var reviewing = false
+            override val name = "Slow"
+            override fun analyze(fen: String) {}
+            override fun stop() {}
+            override fun close() {}
+            override fun reviewEngine() = object : ReviewEngine {
+                @Volatile private var cancelled = false
+                override val name = "Slow"
+                override fun search(fen: String, nodes: Long, searchmoves: List<String>?): InfoLine? {
+                    reviewing = true
+                    while (!cancelled) Thread.sleep(5)
+                    reviewing = false
+                    return null
+                }
+                override fun cancel() { cancelled = true }
+                override fun close() {}
+            }
+        }
+        val games = FakeGames(record)
+        val board = SlowBoard()
+        val state = AnalysisState(Trees(GameTree()))
+        state.games = games
+        state.attachEngine(board)
+        runBlocking {
+            state.queueReview(Site.Lichess, "g1")
+            val loop = launch { state.runReviewQueue() }
+            withTimeout(10_000) { while (!board.reviewing) delay(10) }
+            state.openWatched(watched(Player("BotB", 2800, BOT_TITLE)), listOf("BotA"))
+            withTimeout(10_000) { while (state.reviewRun != null) delay(10) }
+            delay(50)
+            assertNull(state.reviewRun, "not started again")
+            loop.cancel()
+        }
+        assertEquals(listOf(Site.Lichess to "g1"), games.queued)
+        assertTrue(games.saved.isEmpty())
     }
 
     @Test

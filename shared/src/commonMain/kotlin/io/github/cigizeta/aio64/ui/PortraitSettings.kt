@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import io.github.cigizeta.aio64.lichess.BotGames
 import io.github.cigizeta.aio64.settings.Account
 import io.github.cigizeta.aio64.settings.EngineOptions
 
@@ -34,6 +35,7 @@ enum class SettingsSection(val title: String) {
     Engine("Engine"),
     Accounts("Accounts"),
     LichessToken("Lichess Token"),
+    WatchedBots("Watched bots"),
 }
 
 /**
@@ -62,6 +64,8 @@ fun PortraitSettings(
     tokenBusy: Boolean,
     onGetToken: () -> Unit,
     onRemoveToken: () -> Unit,
+    /** Holds the watched bots, and saves them itself. */
+    botGames: BotGames?,
     /** Notifications are not allowed while there is a token: a line at
      * the end of the list tells so, and opens Android's settings. */
     notificationsOff: Boolean = false,
@@ -91,6 +95,11 @@ fun PortraitSettings(
                                 tokenOwner == null -> "No token"
                                 isExpired(tokenExpires) -> "$tokenOwner, expired"
                                 else -> tokenOwner
+                            }
+                            SettingsSection.WatchedBots -> when (val n = botGames?.bots?.size ?: 0) {
+                                0 -> "No bots yet"
+                                1 -> "1 bot"
+                                else -> "$n bots"
                             }
                         }
                         Column(Modifier.fillMaxWidth().clickable { onSection(it) }.padding(horizontal = 16.dp, vertical = 12.dp)) {
@@ -126,6 +135,10 @@ fun PortraitSettings(
 
                 SettingsSection.LichessToken -> ScrollColumn(Modifier.fillMaxSize(), Modifier.padding(16.dp)) {
                     TokenSettings(tokenOwner, tokenExpires, tokenStatus, tokenBusy, onGetToken, onRemoveToken)
+                }
+
+                SettingsSection.WatchedBots -> ScrollColumn(Modifier.fillMaxSize(), Modifier.padding(16.dp)) {
+                    if (botGames != null) WatchedBotSettings(botGames)
                 }
             }
         }

@@ -35,6 +35,14 @@ object Lichess {
         "timeout" to "abandonment",
     )
 
+    /** How a game ended, as stored: from Lichess's [status], whether someone
+     * [won], and the moves [replayed]. */
+    internal fun termination(status: String, won: Boolean, replayed: Replayed): String = when (status) {
+        "draw" -> inferDraw(replayed)
+        "outoftime" -> if (won) "time" else "time-insufficient"
+        else -> TERMINATIONS[status] ?: "other"
+    }
+
     private fun playerName(player: JsonObject?): String {
         player?.obj("user")?.str("name")?.let { return it }
         return player?.int("aiLevel")?.let { "Stockfish level $it" } ?: "Anonymous"
@@ -60,11 +68,7 @@ object Lichess {
             return Parsed.Rejected("$id: ${e.message}")
         }
         val winner = game.str("winner")
-        val termination = when (status) {
-            "draw" -> inferDraw(replayed)
-            "outoftime" -> if (winner != null) "time" else "time-insufficient"
-            else -> TERMINATIONS[status] ?: "other"
-        }
+        val termination = termination(status, won = winner != null, replayed)
         val clock = game.obj("clock")
         val timeControl = when {
             clock != null -> "${clock.int("initial") ?: 0}+${clock.int("increment") ?: 0}"

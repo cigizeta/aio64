@@ -65,7 +65,19 @@ data class GameState(
     val blackOffersDraw: Boolean,
 ) {
     val isOver: Boolean get() = status != "started" && status != "created"
+
+    /** The time control of a correspondence game, in days for each move: the
+     * clock of the side that waits, always the higher of the two, stands at
+     * it. Null for an unlimited game, whose clocks Lichess sends as a huge
+     * number, no whole number of days. */
+    val daysPerMove: Int? get() {
+        val most = maxOf(whiteMillis ?: return null, blackMillis ?: return null)
+        val days = (most + DAY_MILLIS / 2) / DAY_MILLIS
+        return days.toInt().takeIf { it > 0 && most - days * DAY_MILLIS in -60_000L..60_000L }
+    }
 }
+
+private const val DAY_MILLIS = 86_400_000L
 
 /** The first message of a game stream: who plays, and the state. */
 data class GameFull(
@@ -170,6 +182,71 @@ object LichessPlay {
                 rated = s.int("mode") == 1,
             )
         }
+    }
+
+    /** `GET /api/user/{username}`: the player's name and title. */
+    fun user(text: String): LichessUser? {
+        val o = parseObject(text) ?: return null
+        return LichessUser(o.str("username") ?: return null, o.str("title"))
+    }
+
+    /** `/api/users/status` with the games' details: who is playing what,
+     * the others left out; null when it is not a list. */
+    fun nowPlaying(text: String): List<NowPlaying>? {
+        val list = parse(text) as? JsonArray ?: return null
+        return list.mapNotNull { element ->
+            val user = element as? JsonObject ?: return@mapNotNull null
+            val game = user.obj("playing") ?: return@mapNotNull null
+            NowPlaying(
+                username = user.str("name") ?: return@mapNotNull null,
+                gameId = game.str("id") ?: return@mapNotNull null,
+                clock = game.str("clock"),
+                variant = game.str("variant")?.takeIf { it != "standard" },
+            )
+        }
+    }
+
+    /** The games export (NDJSON, one game a line): who plays, by game ID. */
+    fun gamePlayers(text: String): Map<String, GamePlayers> = text.lineSequence()
+        .mapNotNull { line -> parseObject(line.trim()) }
+        .mapNotNull { g ->
+            val id = g.str("id") ?: return@mapNotNull null
+            val players = g.obj("players") ?: return@mapNotNull null
+            id to GamePlayers(exportPlayer(players.obj("white")), exportPlayer(players.obj("black")))
+        }
+        .toMap()
+
+    /** A player in the export: a user, Lichess's own computer, or someone
+     * without an account. */
+    private fun exportPlayer(o: JsonObject?): Player {
+        val user = o?.obj("user")
+        val computer = o?.int("aiLevel")
+        return Player(
+            name = user?.str("name") ?: if (computer != null) "Stockfish level $computer" else "Anonymous",
+            rating = o?.int("rating"),
+            title = user?.str("title"),
+        )
+    }
+
+    /** One line of a watched game's stream; null for anything to ignore
+     * (Lichess also sends an empty object at the end of a game). */
+    fun watchedLine(line: String): WatchedLine? {
+        val o = parseObject(line) ?: return null
+        val players = o.obj("players")
+        if (players != null) {
+            // "status" is an object here, unlike in the export.
+            val status = o.obj("status")?.str("name")
+            return WatchedLine.Game(
+                players = GamePlayers(exportPlayer(players.obj("white")), exportPlayer(players.obj("black"))),
+                event = listOfNotNull(if (o.bool("rated") == true) "Rated" else "Casual", o.str("speed"), "game").joinToString(" "),
+                ending = status?.takeIf { it != "started" && it != "created" }?.let { GameEnding(it, color(o.str("winner"))) },
+            )
+        }
+        return WatchedLine.Step(
+            fen = o.str("fen") ?: return null,
+            lastMove = o.str("lm"),
+            clocks = GameClocks(o.int("wc"), o.int("bc")),
+        )
     }
 
     /** One line of the event stream; null for anything to ignore. */

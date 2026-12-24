@@ -35,6 +35,7 @@ import io.github.cigizeta.aio64.games.MAX_ACCOUNTS
 import io.github.cigizeta.aio64.games.ResourceOpenings
 import io.github.cigizeta.aio64.games.key
 import io.github.cigizeta.aio64.lichess.Correspondence
+import io.github.cigizeta.aio64.lichess.BotGames
 import io.github.cigizeta.aio64.lichess.HttpLichessApi
 import io.github.cigizeta.aio64.lichess.HttpTokenApi
 import io.github.cigizeta.aio64.lichess.LichessException
@@ -230,8 +231,12 @@ fun main(args: Array<String>) {
     val notifier = DesktopNotifier { gameId, ended -> ClickedGame(gameId, ended).link }
     // The live game on the board of a window in sight: seen, not notified.
     fun onBoard(gameId: String) = !windowMinimized && !windowHidden && state.boardShown && state.tree.live?.gameId == gameId
+    // One for both services: ordinary requests to Lichess go one at a time.
+    val lichessApi = HttpLichessApi(token = { lichessToken })
+    val botGames = BotGames(lichessApi, Dispatchers.IO, currentSettings.watchedBots)
+    state.botGames = botGames
     val correspondence = Correspondence(
-        api = HttpLichessApi(token = { lichessToken }),
+        api = lichessApi,
         store = localGames,
         owner = { lichessAccount(currentSettings.lichessTokenOwner) },
         scope = appScope,
@@ -302,6 +307,7 @@ fun main(args: Array<String>) {
         state.settingsOpen = false
         state.aboutOpen = false
         state.seeksOpen = false
+        state.botGamesOpen = false
         appScope.launch {
             if (game.ended) {
                 val record = withContext(Dispatchers.IO) { localGames.game(account, game.gameId) }
@@ -320,6 +326,7 @@ fun main(args: Array<String>) {
                 state.settingsOpen = false
                 state.aboutOpen = false
                 state.seeksOpen = false
+                state.botGamesOpen = false
                 appScope.launch { state.openReview(clicked.site, clicked.siteId) }
             }
         }
@@ -379,6 +386,7 @@ fun main(args: Array<String>) {
         }
         state.onAiAppChosen = { id -> updateSettings(settings.copy(aiApp = id)) }
         state.onSeekChoices = { choices -> updateSettings(settings.copy(seek = choices)) }
+        botGames.onBots = { bots -> updateSettings(settings.copy(watchedBots = bots)) }
         /** Deletes the token here at once, then revokes it on Lichess. */
         fun dropToken() {
             val token = lichessToken
@@ -461,6 +469,7 @@ fun main(args: Array<String>) {
             snapshotFlow { Triple(state.boardShown, state.revision to state.analysisTab, windowState.isMinimized to shown) }
                 .collect { (_, _, window) ->
                     windowMinimized = window.first
+                    state.minimized = window.first
                     windowHidden = !window.second
                     val gameId = state.tree.live?.gameId
                     if (gameId != null && onBoard(gameId)) notifier.cancel(gameId)
@@ -543,7 +552,7 @@ fun main(args: Array<String>) {
         fun key(event: KeyEvent): Boolean {
             if (event.type != KeyEventType.KeyDown) return false
             val notes = state.notes
-            val onBoard = state.boardShown && !state.settingsOpen && !state.aboutOpen && !state.seeksOpen && notes?.editing == null
+            val onBoard = state.boardShown && !state.settingsOpen && !state.aboutOpen && !state.seeksOpen && !state.botGamesOpen && notes?.editing == null
             fun move(step: () -> Unit) = onBoard.also { if (it) step() }
             return when (event.key) {
                 Key.DirectionLeft -> move(state::back)
@@ -554,6 +563,7 @@ fun main(args: Array<String>) {
                     state.settingsOpen -> true.also { settingsBack() }
                     state.aboutOpen -> true.also { state.aboutOpen = false }
                     state.seeksOpen -> true.also { state.seeksOpen = false }
+                    state.botGamesOpen -> true.also { state.botGamesOpen = false }
                     notes?.editing != null -> true.also { notes.endEditing() }
                     state.boardShown -> state.portraitBack()
                     else -> false
@@ -623,6 +633,7 @@ fun main(args: Array<String>) {
                     tokenExpires = settings.lichessTokenExpires,
                     tokenStatus = tokenStatus,
                     tokenBusy = tokenBusy,
+                    botGames = botGames,
                     onGetToken = ::getToken,
                     onRemoveToken = {
                         dropToken()

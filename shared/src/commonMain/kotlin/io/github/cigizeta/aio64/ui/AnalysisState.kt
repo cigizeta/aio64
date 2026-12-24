@@ -21,6 +21,16 @@ import io.github.cigizeta.aio64.chess.GameRef
 import io.github.cigizeta.aio64.chess.LiveGame
 import io.github.cigizeta.aio64.chess.Position
 import io.github.cigizeta.aio64.chess.START_FEN
+import io.github.cigizeta.aio64.lichess.BotGame
+import io.github.cigizeta.aio64.lichess.BotGames
+import io.github.cigizeta.aio64.lichess.GameClocks
+import io.github.cigizeta.aio64.lichess.GameEnding
+import io.github.cigizeta.aio64.lichess.GamePlayers
+import io.github.cigizeta.aio64.lichess.Player
+import io.github.cigizeta.aio64.lichess.WatchedState
+import io.github.cigizeta.aio64.games.Lichess
+import io.github.cigizeta.aio64.games.replaySan
+import io.github.cigizeta.aio64.chess.WatchedGame
 import io.github.cigizeta.aio64.lichess.Correspondence
 import io.github.cigizeta.aio64.lichess.SeekChoices
 import io.github.cigizeta.aio64.lichess.GameState
@@ -43,6 +53,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 import io.github.cigizeta.aio64.chess.GameTree
 import io.github.cigizeta.aio64.chess.Move
 import io.github.cigizeta.aio64.chess.Node
@@ -77,12 +89,37 @@ class AnalysisState(val trees: Trees = Trees()) {
      * played. Then no chip may help: no engine, no question to an AI; no
      * copy or paste, no moves but your own on your turn at the game's last
      * position. Books (the Explorer, the Wikibook) and your own notes stay
-     * on, as they always were fair in correspondence. Every such feature
-     * checks this.
+     * on, as they always were fair in correspondence. What may help is not
+     * asked here but of [engineAllowed], [booksAllowed] and
+     * [analysisAllowed], which also cover the watched bots' games.
      */
     val isLive: Boolean get() {
         revision
         return tree.isLive
+    }
+
+    /** The board's [GameTree.copyAllowed]. */
+    val copyAllowed: Boolean get() {
+        revision
+        return tree.copyAllowed
+    }
+
+    /** The board's [GameTree.engineAllowed]. */
+    val engineAllowed: Boolean get() {
+        revision
+        return tree.engineAllowed
+    }
+
+    /** The board's [GameTree.booksAllowed]. */
+    val booksAllowed: Boolean get() {
+        revision
+        return tree.booksAllowed
+    }
+
+    /** The board's [GameTree.analysisAllowed]. */
+    val analysisAllowed: Boolean get() {
+        revision
+        return tree.analysisAllowed
     }
 
     /** True while the Settings dialog is open. */
@@ -113,6 +150,15 @@ class AnalysisState(val trees: Trees = Trees()) {
         }
     private var seeksShown by mutableStateOf(false)
 
+    /** The Bot games page is shown in place of the app, as About. */
+    var botGamesOpen: Boolean
+        get() = botGamesShown
+        set(open) {
+            botGamesShown = open
+            analyzeCurrent()
+        }
+    private var botGamesShown by mutableStateOf(false)
+
     /** Portrait: the bottom tab shown, or under the board. */
     var homeTab by mutableStateOf(HomeTab.Finished)
         private set
@@ -129,8 +175,9 @@ class AnalysisState(val trees: Trees = Trees()) {
     var ongoingScroll = ListScroll()
         private set
 
-    /** Portrait: where the user is, as the session keeps it. */
-    val place: PortraitPlace get() = PortraitPlace(homeTab, boardShown, finishedScroll, ongoingScroll)
+    /** Portrait: where the user is, as the session keeps it: a watched
+     * game's board, which is not saved, as the tab under it. */
+    val place: PortraitPlace get() = PortraitPlace(homeTab, boardShown && tree.watched == null, finishedScroll, ongoingScroll)
 
     /** Portrait: the Ongoing games list is shown, in place of the board. */
     val ongoingShown: Boolean get() = !boardShown && homeTab == HomeTab.Ongoing
@@ -247,13 +294,17 @@ class AnalysisState(val trees: Trees = Trees()) {
     /**
      * Portrait's Back, the system's and the title row's alike: a move waiting
      * to be sent, then the play card, then the board back to its list (the
-     * playing board to Ongoing). False on a bottom tab: the system then does
+     * playing board to Ongoing, a watched game to the Bots page). False on a bottom tab: the system then does
      * what it does (the app closes).
      */
     fun portraitBack(): Boolean {
         when {
             isLive && pendingMove != null -> cancelMove()
             playCardOpen -> closePlayCard()
+            boardShown && tree.watched != null -> {
+                showTab(HomeTab.More)
+                botGamesOpen = true
+            }
             boardShown -> showTab(if (isLive) HomeTab.Ongoing else homeTab)
             else -> return false
         }
@@ -266,6 +317,9 @@ class AnalysisState(val trees: Trees = Trees()) {
 
     /** Lichess correspondence play (the Ongoing tab); set by the app. */
     var correspondence: Correspondence? = null
+
+    /** The watched bots and their games (the Bot games page); set by the app. */
+    var botGames: BotGames? = null
 
     /** The Lichess token's account, or null without a token; set by the app. */
     var lichessOwner: () -> String? = { null }
@@ -295,8 +349,9 @@ class AnalysisState(val trees: Trees = Trees()) {
     var notes: NotesState? = null
 
     /** The board's game, which a note can be on: null on an analysis (a
-     * paste), which has none (developer, 2026-12-22). */
-    val noteGame: GameRef? get() = tree.ref
+     * paste), which has none (developer, 2026-12-22), and on a watched
+     * bot's game, during it and after (developer, 2026-12-24). */
+    val noteGame: GameRef? get() = if (tree.watched != null) null else tree.ref
 
     /** Whether the board's game has a note to show. In a live game too:
      * your own notes are fair in correspondence (developer, 2026-12-21). */
@@ -360,15 +415,38 @@ class AnalysisState(val trees: Trees = Trees()) {
     /** The latest search's result per FEN; written from the engine's thread. */
     private val results = mutableStateMapOf<String, EngineResult>()
 
-    /** The engine's lines for [fen]; none in a live game, even ones known
-     * from an analysis of the same position. */
-    fun resultFor(fen: String): EngineResult? = if (isLive || reviewQueue.isNotEmpty()) null else results[fen]
+    /** The engine's lines for [fen]; none where the engine is not allowed,
+     * even ones known from an analysis of the same position. */
+    fun resultFor(fen: String): EngineResult? = if (!engineAllowed || reviewOwnsEngine) null else results[fen]
+
+    /** The one Stockfish belongs to a watched game between bots, running
+     * and in sight, before any review (developer, 2026-12-24): also while
+     * the user has paused it, being told to stop. */
+    private val watchedOwnsEngine: Boolean get() = tree.isWatching && tree.engineAllowed && inSight && !boardHidden
+
+    /** Games wait for a review, which owns the one Stockfish then
+     * (developer, 2026-12-23): the board asks nothing of it. */
+    private val reviewOwnsEngine: Boolean get() = reviewQueue.isNotEmpty() && !watchedOwnsEngine
+
+    /** [watchedOwnsEngine] as last told to the review queue, which runs on
+     * other threads. */
+    @kotlin.concurrent.Volatile private var reviewHeld = false
+
+    /** Stops the review under way, or lets the queue go on: from where it
+     * was, each finished search being in the store. */
+    private fun holdReviews() {
+        val hold = watchedOwnsEngine
+        if (hold == reviewHeld) return
+        reviewHeld = hold
+        if (hold) reviewEngine?.cancel() else queueWake.trySend(Unit)
+    }
 
     /** Why the board's engine is off while games wait for a review, with
      * just their count (developer), or null. */
     fun reviewBusy(): String? {
+        revision
         val n = reviewQueue.size
-        if (n == 0) return null
+        if (!reviewOwnsEngine) return null
         return "The engine is reviewing games: $n waiting."
     }
 
@@ -432,7 +510,7 @@ class AnalysisState(val trees: Trees = Trees()) {
     /** Why the question cannot be sent now, for the user; null when it can.
      * The engine is not waited for when the game is over. */
     fun askRefusal(): String? {
-        if (isLive) return "Not during a live game."
+        if (!analysisAllowed) return "Not during a live game."
         val position = tree.current.position
         val depth = results[position.fen]?.depth ?: 0
         return when {
@@ -447,7 +525,7 @@ class AnalysisState(val trees: Trees = Trees()) {
     /** Ask is refused only until the running engine reaches the depth: the
      * question can wait and go by itself. */
     fun askWaitsForDepth(): Boolean =
-        !isLive && engine != null && !enginePaused && askRefusal() != null &&
+        analysisAllowed && engine != null && !enginePaused && askRefusal() != null &&
             tree.current.position.legalMoves.isNotEmpty()
 
     /** The question about the board's position, with the facts; null when it
@@ -468,7 +546,7 @@ class AnalysisState(val trees: Trees = Trees()) {
         private set
 
     fun toggleEnginePause() {
-        if (tree.isLive) return
+        if (!tree.engineAllowed) return
         enginePaused = !enginePaused
         analyzeCurrent()
     }
@@ -476,7 +554,21 @@ class AnalysisState(val trees: Trees = Trees()) {
     /** True while the app is out of sight (Android: in the background): no
      * search, for the battery. Apart from [enginePaused], the user's own
      * pause, which outlasts it. */
-    private var inBackground = false
+    private var inBackground by mutableStateOf(false)
+
+    /** The desktop's window is minimized; set by the app. The board's search
+     * goes on then, but reviews come before a watched game's. */
+    var minimized: Boolean
+        get() = windowMinimized
+        set(value) {
+            windowMinimized = value
+            analyzeCurrent()
+        }
+    private var windowMinimized by mutableStateOf(false)
+
+    /** Whether the user can see the app: what is read only to be seen (the
+     * bots' games) stops otherwise. */
+    val inSight: Boolean get() = !inBackground && !minimized
 
     /** The app left the screen ([hidden]) or came back: stops or resumes
      * the search on the board's position. */
@@ -502,15 +594,18 @@ class AnalysisState(val trees: Trees = Trees()) {
      * and back on the board it starts again on the board's position
      * (developer, 2026-12-22). The desktop always shows its board.
      */
-    private val boardHidden: Boolean get() = oneBoard && (!boardShown || settingsOpen || aboutOpen || seeksOpen)
+    private val boardHidden: Boolean get() = oneBoard && (!boardShown || settingsOpen || aboutOpen || seeksOpen || botGamesOpen)
 
     private fun analyzeCurrent() {
+        holdReviews()
         val engine = engine ?: return
         val position = tree.current.position
-        // While games wait for a review, the review owns the one Stockfish
-        // (developer, 2026-12-23): the board asks nothing of it.
-        if (tree.isLive || enginePaused || inBackground || boardHidden || reviewQueue.isNotEmpty() || position.legalMoves.isEmpty()) {
+        val arriving = watchedArriving && tree.isWatching
+        if (!tree.engineAllowed || enginePaused || inBackground || boardHidden || reviewOwnsEngine || arriving || position.legalMoves.isEmpty()) {
             engine.stop()
+        } else if (tree.watched != null) {
+            // Left on for a whole game: it stops somewhere, for the battery.
+            engine.analyze(position.fen, WATCHED_DEPTH)
         } else {
             engine.analyze(position.fen)
         }
@@ -655,7 +750,7 @@ class AnalysisState(val trees: Trees = Trees()) {
         while (true) {
             val next = reviewQueue.firstOrNull()
             val reviewer = engine?.reviewEngine()
-            if (next == null || reviewer == null) {
+            if (next == null || reviewer == null || reviewHeld) {
                 // Empty while the app is away: frozen again, for the battery.
                 if (next == null && inBackground) engine?.freeze()
                 queueWake.receive()
@@ -689,6 +784,8 @@ class AnalysisState(val trees: Trees = Trees()) {
             val classes = coroutineScope {
                 val work = async(Dispatchers.Default) {
                     reviewEngine = engine
+                    // Held just before there was an engine to cancel.
+                    if (reviewHeld) engine.cancel()
                     try {
                         review(start, moves, engine) { p -> reviewRun = reviewRun?.copy(progress = p) }
                     } finally {
@@ -737,10 +834,12 @@ class AnalysisState(val trees: Trees = Trees()) {
 
     /** Whether a piece may be moved on the board. Always in an analysis; in
      * a live game only your own pieces, on your turn, at the game's last
-     * position (no variations: trying lines on the board is analysis). */
+     * position (no variations: trying lines on the board is analysis); in a
+     * watched game none, whoever plays, nor once it is over (developer,
+     * 2026-12-24). */
     fun canMoveHere(): Boolean {
         revision
-        val live = tree.live ?: return true
+        val live = tree.live ?: return tree.analysisAllowed
         if (pendingMove != null || asking != null || !canPlay()) return false
         val position = tree.current.position
         return tree.current === tree.end && position.sideToMove == live.myColor && position.legalMoves.isNotEmpty()
@@ -796,6 +895,14 @@ class AnalysisState(val trees: Trees = Trees()) {
         // while its failure is still shown.
         if (outgoing != null) return false
         return realPly[live.gameId] == state.moves.size
+    }
+
+    /** Whose turn it is in the board's live game, for Lichess: still yours
+     * while your move waits for Send, or is on its way. Null without one. */
+    fun liveTurn(): Color? {
+        revision
+        val live = tree.live ?: return null
+        return if (pendingMove != null || sendingMove() != null) live.myColor else tree.end.position.sideToMove
     }
 
     /** Sends a move made in a live game to Lichess; set by the app. */
@@ -1307,7 +1414,7 @@ class AnalysisState(val trees: Trees = Trees()) {
     /** True when the paste box may open; with the trees full it says so
      * instead, before anything is typed. */
     fun canPaste(): Boolean {
-        if (tree.isLive) return false
+        if (!tree.analysisAllowed) return false
         // The phone: the Analysis board's alone, which it replaces; never
         // a finished game's (its ☰ acts on that game only, developer
         // 2026-12-22).
@@ -1319,7 +1426,7 @@ class AnalysisState(val trees: Trees = Trees()) {
 
     /** Opens [text], a FEN or a PGN, as a new tree: null when opened, else
      * why not (shown in the paste box, which stays open). */
-    fun paste(text: String): String? = if (tree.isLive) "Not during a live game." else when (val result = Paste.read(text)) {
+    fun paste(text: String): String? = if (!tree.analysisAllowed) "Not during a live game." else when (val result = Paste.read(text)) {
         is Paste.Result.Refused -> result.message
         is Paste.Result.Ok -> {
             open(result.tree)
@@ -1348,10 +1455,15 @@ class AnalysisState(val trees: Trees = Trees()) {
     /**
      * Opens a played game in a new tree, at [ply] (null: its final
      * position); if the game is already open, its tree becomes current
-     * (and moves to [ply] when given).
+     * (and moves to [ply] when given). Your account is at the bottom, White
+     * when both players are yours (developer, 2026-12-24).
      */
     fun openPlayed(record: GameRecord, ply: Int? = null) {
-        openGame(GameTree.fromUci(record.initialFen, record.moves, playedHeaders(record), GameRef(record.site.key, record.siteId)), ply)
+        val opened = GameTree.fromUci(record.initialFen, record.moves, playedHeaders(record), GameRef(record.site.key, record.siteId))
+        val accounts = games?.ownAccounts.orEmpty()
+        fun isYours(name: String) = accounts.any { it.site == record.site && it.username.equals(name, ignoreCase = true) }
+        opened?.flipped = isYours(record.black) && !isYours(record.white)
+        openGame(opened, ply)
     }
 
     /**
@@ -1383,6 +1495,158 @@ class AnalysisState(val trees: Trees = Trees()) {
         // Opens at the listed position (no move known yet).
         realPly[game.gameId] = 0
         open(tree)
+    }
+
+    // --- A watched bot's game ---
+
+    /** What the stream of the watched game last opened has told so far. */
+    private var watchedState by mutableStateOf<WatchedState?>(null)
+
+    /** Both clocks of the board's watched game, at the move shown; null when
+     * not known (yet). */
+    fun watchedClocks(): GameClocks? {
+        revision
+        val watched = tree.watched ?: return null
+        return watchedState?.takeIf { it.gameId == watched.gameId }?.clocks?.getOrNull(tree.current.ply)
+    }
+
+    /** When the watched game's latest move arrived; null once its stream has
+     * dropped, until another move comes. */
+    private var watchedMoveAt by mutableStateOf<TimeMark?>(null)
+
+    /** The watched game's stream dropped: its clocks stand still. */
+    fun watchedDropped() { watchedMoveAt = null }
+
+    /** The side whose clock runs on the watched game's board; null when
+     * neither does: an earlier move shown, the game over, no connection, or
+     * not both have moved yet (Lichess starts the clocks then). */
+    fun watchedRunning(): Color? {
+        revision
+        if (!tree.isWatching || watchedMoveAt == null || tree.current !== tree.end || tree.current.ply < 2) return null
+        return tree.current.position.sideToMove
+    }
+
+    /**
+     * [watchedClocks] with the running one counted down since its move
+     * arrived, as on Lichess's own page (developer, 2026-12-24). An
+     * estimate: 3 moves late, the time to the next move is not that side's
+     * thinking time; the next move brings the true value.
+     */
+    fun watchedClocksNow(): GameClocks? {
+        val clocks = watchedClocks() ?: return null
+        val side = watchedRunning() ?: return clocks
+        return clocks.runDown(side, watchedMoveAt?.elapsedNow()?.inWholeSeconds?.toInt() ?: 0)
+    }
+
+    /**
+     * Opens [game], of one of the watched [bots], on the watched games' own
+     * board, at its latest position; its moves come from its stream. The
+     * watched bot is at the bottom, White when both are watched. Not a
+     * variant's game.
+     */
+    fun openWatched(game: BotGame, bots: List<String>) {
+        if (game.variant != null) return
+        cancelMove()
+        playCardOpen = false
+        asking = null
+        val index = trees.list.indexOfFirst { it.watched?.gameId == game.gameId }
+        if (index >= 0) {
+            trees.select(index)
+            tree.last()
+        } else {
+            val opened = GameTree(headers = watchedHeaders(game.gameId, game.players))
+            opened.watched = WatchedGame(game.gameId, game.betweenBots)
+            fun watches(player: Player?) = player != null && bots.any { it.equals(player.name, ignoreCase = true) }
+            opened.flipped = watches(game.players?.black) && !watches(game.players?.white)
+            watchedState = null
+            trees.openAlone(opened)
+        }
+        botGamesShown = false
+        showBoard()
+        changed()
+    }
+
+    /** A watched game's moves are arriving, a whole game of them when it is
+     * joined: nothing is searched until [watchedSettled]. */
+    private var watchedArriving = false
+
+    /** [applyWatched] while more may follow at once; [watchedSettled] is to
+     * be called when nothing has for a moment. */
+    fun watchedArrived(update: WatchedState) {
+        watchedArriving = true
+        applyWatched(update)
+    }
+
+    /** The moves stopped coming: the position shown is searched. */
+    fun watchedSettled() {
+        watchedArriving = false
+        analyzeCurrent()
+    }
+
+    private fun watchedHeaders(gameId: String, players: GamePlayers?): Map<String, String> = buildMap {
+        put("Site", "https://lichess.org/$gameId")
+        put("Result", "*")
+        if (players == null) return@buildMap
+        for ((side, player) in listOf("White" to players.white, "Black" to players.black)) {
+            put(side, player.name)
+            player.rating?.let { put("${side}Elo", it.toString()) }
+            player.title?.let { put("${side}Title", it) }
+        }
+    }
+
+    /**
+     * News from a watched game's stream. New moves are added; the board goes
+     * along only when it shows the latest one. A stream opened again tells
+     * the game from its start: nothing changes until it is past what is
+     * known. The end only adds the result: no analysis, for simplicity
+     * (developer, 2026-12-24).
+     */
+    fun applyWatched(update: WatchedState) {
+        val index = trees.list.indexOfFirst { it.watched?.gameId == update.gameId }
+        if (index < 0) return
+        val old = trees.list[index]
+        val watched = old.watched?.takeIf { !it.over } ?: return
+        val known = watchedState?.takeIf { it.gameId == update.gameId }
+        // Not on a stream opened again, telling moves already known.
+        if (known == null || update.clocks.size > known.clocks.size) watchedMoveAt = TimeSource.Monotonic.markNow()
+        if (known == null || update.clocks.size >= known.clocks.size) watchedState = update
+
+        val ending = update.ending
+        val grew = update.moves.size > old.end.ply
+        val tree = if (grew || ending != null) withMoves(index, update.moves) else old
+        val headers = tree.headers + watchedHeaders(update.gameId, update.players) +
+            (update.event?.let { mapOf("Event" to it) } ?: emptyMap()) +
+            (ending?.let { endingHeaders(it, tree) } ?: emptyMap())
+        // Nothing said yet of the players is no news: it stays as listed.
+        val betweenBots = if (update.players != null) update.betweenBots else watched.betweenBots
+        val now = watched.copy(betweenBots = betweenBots, over = ending != null)
+        if (!grew && headers == tree.headers && now == watched) return
+        tree.headers = headers
+        tree.watched = now
+        changed()
+    }
+
+    /** Watched tree [index] brought up to [moves]: extended, or rebuilt when
+     * they are not what it has (a move taken back). */
+    private fun withMoves(index: Int, moves: List<String>): GameTree {
+        val old = trees.list[index]
+        if (old.extendMainLine(moves)) return old
+        val rebuilt = GameTree.fromUci(null, moves, old.headers) ?: return old
+        rebuilt.watched = old.watched
+        rebuilt.flipped = old.flipped
+        moveTo(rebuilt, old.current.ply.takeIf { old.current !== old.end })
+        trees.replace(index, rebuilt)
+        return rebuilt
+    }
+
+    private fun endingHeaders(ending: GameEnding, tree: GameTree): Map<String, String> {
+        val result = when (ending.winner) {
+            Color.WHITE -> "1-0"
+            Color.BLACK -> "0-1"
+            null -> if (ending.status in NO_RESULT) "*" else "1/2-1/2"
+        }
+        val replayed = replaySan(null, tree.end.path().mapNotNull { it.san })
+        return mapOf("Result" to result, "Termination" to Lichess.termination(ending.status, ending.winner != null, replayed))
     }
 
     /**
@@ -1584,6 +1848,13 @@ class AnalysisState(val trees: Trees = Trees()) {
         /** A send that found no connection, or was tried without one. */
         const val NO_CONNECTION = "No connection to Lichess."
         const val STARTING_ENGINE = "Starting the engine..."
+
+        /** Where "infinite" analysis stops on a watched game: the desktop's
+         * default depth. */
+        const val WATCHED_DEPTH = 30
+
+        /** Lichess's statuses of games over without a result. */
+        private val NO_RESULT = setOf("aborted", "noStart", "unknownFinish")
 
         /** How long the sending dialog waits for Lichess before saying it did
          * not answer (Chess.com's value is not published; developer,

@@ -35,6 +35,9 @@ data class SiteSync(val site: Site, val hasAccounts: Boolean, val at: String?) {
 
 /** The local game databases, as the UI sees them. */
 interface GamesService {
+    /** The accounts in Settings, as they are now. */
+    val ownAccounts: List<Account> get() = emptyList()
+
     /** Every configured account with its game count. */
     suspend fun summaries(): List<AccountSummary>
 

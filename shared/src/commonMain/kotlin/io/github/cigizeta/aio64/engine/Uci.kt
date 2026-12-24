@@ -49,6 +49,10 @@ interface Analyzer {
     /** Analyzes [fen] until told otherwise, or until the depth limit; the
      * same FEN again (searching or finished) is a no-op. */
     fun analyze(fen: String)
+
+    /** [analyze], but where the user set no depth limit, no deeper than
+     * [infiniteDepth]. */
+    fun analyze(fen: String, infiniteDepth: Int) = analyze(fen)
     fun stop()
     fun close()
 

@@ -7,8 +7,8 @@ import java.net.URI
 import java.net.URLEncoder
 
 /**
- * [LichessApi] over HTTP. Ordinary requests go one at a time, as Lichess
- * asks; the two streams run beside them. The token is read through [token]
+ * [LichessApi] and [BotApi] over HTTP. Ordinary requests go one at a time, as Lichess
+ * asks; the streams run beside them. The token is read through [token]
  * at each request, so setting or removing it takes effect at once. The
  * User-Agent names the app only, never the user. Through HttpURLConnection,
  * which the phone has too (java.net.http it has not).
@@ -16,7 +16,7 @@ import java.net.URLEncoder
 class HttpLichessApi(
     private val token: () -> String?,
     private val base: String = "https://lichess.org",
-) : LichessApi {
+) : LichessApi, BotApi {
     private companion object {
         const val USER_AGENT = "Aio64 (chess analysis app)"
         const val SITE = "Lichess"
@@ -113,18 +113,39 @@ class HttpLichessApi(
     // the opponent's turn, off on yours): the export's last move time is.
     // Nor does that list have your own rating; the export has both players'.
     // No moves, no PGN: only the game's fields. Up to 300 IDs a request.
-    override fun exportInfo(gameIds: List<String>): Map<String, ExportInfo> {
+    override fun exportInfo(gameIds: List<String>): Map<String, ExportInfo> =
+        exportFields(gameIds, auth = true, LichessPlay::exportInfo)
+
+    private fun <T> exportFields(gameIds: List<String>, auth: Boolean, parse: (String) -> Map<String, T>): Map<String, T> {
         if (gameIds.isEmpty()) return emptyMap()
         return gameIds.chunked(300).flatMap { ids ->
-            val conn = open("/api/games/export/_ids?moves=false&pgnInJson=false", auth = true, accept = "application/x-ndjson")
+            val conn = open("/api/games/export/_ids?moves=false&pgnInJson=false", auth, accept = "application/x-ndjson")
             val body = synchronized(lock) {
                 val (status, text) = exchange(conn, ids.joinToString(","), contentType = "text/plain")
                 check(status)
                 text
             }
-            LichessPlay.exportInfo(body).entries
+            parse(body).entries
         }.associate { it.key to it.value }
     }
+
+    // The watched bots: public data, so no token goes with these.
+
+    override fun user(username: String): LichessUser {
+        val conn = open("/api/user/${enc(username)}", auth = false, accept = "application/json")
+        return LichessPlay.user(call(conn, notFound = "No Lichess player \"$username\"."))
+            ?: throw LichessException("Lichess's answer could not be understood.")
+    }
+
+    // Never with withGameIds too: Lichess then leaves the details out.
+    override fun nowPlaying(usernames: List<String>): List<NowPlaying> =
+        LichessPlay.nowPlaying(get("/api/users/status?ids=${usernames.joinToString(",") { enc(it) }}&withGameMetas=true", auth = false))
+            ?: throw LichessException("Lichess's answer could not be understood.")
+
+    override fun gamePlayers(gameIds: List<String>): Map<String, GamePlayers> =
+        exportFields(gameIds, auth = false, LichessPlay::gamePlayers)
+
+    override fun watchStream(gameId: String): LineStream = stream("/api/stream/game/${enc(gameId)}", auth = false)
 
     // The Accept header the official mobile app sends for this endpoint.
     override fun lobbySeeks(): List<Seek> =
@@ -164,8 +185,8 @@ class HttpLichessApi(
      * the body is read with no timeout: silence is the caller's watchdog's
      * business, and closing the stream ends a read in progress.
      */
-    private fun stream(path: String): LineStream {
-        val conn = open(path, auth = true, accept = "application/x-ndjson")
+    private fun stream(path: String, auth: Boolean = true): LineStream {
+        val conn = open(path, auth, accept = "application/x-ndjson")
         conn.readTimeout = STREAM_HEADERS_MILLIS
         val status = try {
             conn.responseCode

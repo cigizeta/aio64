@@ -52,6 +52,14 @@ data class GameRef(val site: String, val id: String)
 data class LiveGame(val gameId: String, val myColor: Color)
 
 /**
+ * A watched bot's real-time game on Lichess, only looked at. Never a
+ * [LiveGame], which is the user's own. [betweenBots]: both players are known
+ * to be bots; otherwise someone may be helped, perhaps the user, playing
+ * the bot elsewhere. Stays on the tree after the end, with [over] set.
+ */
+data class WatchedGame(val gameId: String, val betweenBots: Boolean, val over: Boolean = false)
+
+/**
  * One tree: a game (played, with players and result) or an analysis, plus
  * the developer's variations, the current node and the board's flip.
  */
@@ -70,6 +78,40 @@ class GameTree(
     var live: LiveGame? = live
 
     val isLive: Boolean get() = live != null
+
+    /** Set when the tree is a watched bot's game, running or over. */
+    var watched: WatchedGame? = null
+
+    /** A watched game still being played: the board only follows it. */
+    val isWatching: Boolean get() = watched?.over == false
+
+    /*
+     * What a game's board allows, in one place (developer, 2026-12-24). On
+     * every other board, all of it is.
+     *
+     *                          engine   copying     books   AI, own analysis
+     *   your own game          no       no          yes     no
+     *   watched, two bots      yes      yes         no      no
+     *   watched, a human       no       once over   no      no
+     *
+     * Books are fair in your own correspondence games. In a watched one the
+     * position changes before anything can be read or asked. A watched game's
+     * end changes nothing else, for simplicity: it is only looked at, and can
+     * be copied to the Analysis board.
+     */
+
+    /** Stockfish. */
+    val engineAllowed: Boolean get() = !isLive && watched?.betweenBots != false
+
+    /** Copying the game or the position: while a human plays, one step from
+     * an engine elsewhere. */
+    val copyAllowed: Boolean get() = !isLive && (!isWatching || watched?.betweenBots == true)
+
+    /** The Explorer and the Wikibook. */
+    val booksAllowed: Boolean get() = watched == null
+
+    /** Asking an AI, pasting, trying moves on the board. */
+    val analysisAllowed: Boolean get() = !isLive && watched == null
 
     val root: Node = Node(null, null, null, Position.fromFen(startFen) ?: error("bad FEN: $startFen"))
 

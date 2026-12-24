@@ -39,6 +39,7 @@ import io.github.cigizeta.aio64.games.AccountCheck
 import io.github.cigizeta.aio64.games.LocalGames
 import io.github.cigizeta.aio64.games.MAX_ACCOUNTS
 import io.github.cigizeta.aio64.games.ResourceOpenings
+import io.github.cigizeta.aio64.lichess.BotGames
 import io.github.cigizeta.aio64.lichess.Correspondence
 import io.github.cigizeta.aio64.lichess.HttpLichessApi
 import io.github.cigizeta.aio64.lichess.HttpTokenApi
@@ -119,6 +120,7 @@ class MainActivity : ComponentActivity() {
             // About, as Settings, in place of the app: Back closes it.
             BackHandler(enabled = state.aboutOpen) { state.aboutOpen = false }
             BackHandler(enabled = state.seeksOpen) { state.seeksOpen = false }
+            BackHandler(enabled = state.botGamesOpen) { state.botGamesOpen = false }
             App(state, settings = {
                 // The open section, or null for the list. The arrow and the
                 // system's Back both go one step back: section, list, board.
@@ -152,6 +154,7 @@ class MainActivity : ComponentActivity() {
                     tokenExpires = AppState.settings.lichessTokenExpires,
                     tokenStatus = AppState.tokenStatus,
                     tokenBusy = AppState.tokenBusy,
+                    botGames = state.botGames,
                     onGetToken = { AppState.getToken(this@MainActivity) },
                     onRemoveToken = { AppState.removeToken(this@MainActivity) },
                     notificationsOff = AppState.settings.lichessTokenOwner != null && !AppState.notificationsOn,
@@ -322,8 +325,13 @@ private object AppState {
         val notifier = AndroidNotifier(context)
         // The live game on the board, in front: seen, not notified.
         fun onBoard(gameId: String) = shown && state.boardShown && state.tree.live?.gameId == gameId
+        // One for both services: ordinary requests to Lichess go one at a time.
+        val lichessApi = HttpLichessApi(token = { lichessToken })
+        state.botGames = BotGames(lichessApi, Dispatchers.IO, settings.watchedBots).also {
+            it.onBots = { bots -> updateSettings(context, settings.copy(watchedBots = bots)) }
+        }
         val service = Correspondence(
-            api = HttpLichessApi(token = { lichessToken }),
+            api = lichessApi,
             store = localGames,
             owner = { lichessAccount(settings.lichessTokenOwner) },
             scope = scope,
@@ -423,6 +431,7 @@ private object AppState {
         state.settingsOpen = false
         state.aboutOpen = false
         state.seeksOpen = false
+        state.botGamesOpen = false
         scope.launch {
             if (ended) {
                 val record = stored.game(account, gameId)

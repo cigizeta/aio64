@@ -54,6 +54,22 @@ violations opportunistically, not as a sweep.
 Within `claude/`, docs may reference each other, but only by bare filename,
 because filenames survive moves between the three subdirectories; paths do not.
 
+## Terminology: accounts and watched bots
+
+Use these words in conversation, in documents, in code and in the app:
+
+- **Account:** a Lichess or Chess.com player listed in Settings. Its finished
+  games are synced into the database and can be reviewed. A bot can be an
+  account too.
+- **Watched bot:** a Lichess bot on Settings' separate Watched bots list,
+  so that its games can be watched live on the Bots page: analyzed too
+  when both players are bots, without any help while one of them is human.
+  Being watched stores nothing in the database.
+
+The two lists are independent: a bot can be on either, or on both. Never say
+"follow" or "followed" for either. Older text saying "followed account" means
+an account; fix it opportunistically, not as a sweep.
+
 ## Design first, implement later
 
 Do not rush off implementing. First discuss the design thoroughly, then write

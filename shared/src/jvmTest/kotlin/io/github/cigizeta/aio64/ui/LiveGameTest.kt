@@ -92,6 +92,21 @@ class LiveGameTest {
     }
 
     @Test
+    fun itIsYourTurnUntilLichessHasYourMove() {
+        val state = AnalysisState(Trees(GameTree()))
+        assertNull(state.liveTurn(), "no live game")
+        state.openLive(ongoing(color = Color.WHITE), me = "Me")
+        connect(state)
+        assertEquals(Color.WHITE, state.liveTurn())
+        state.play(move(state, "e2e4"))
+        assertEquals(Color.WHITE, state.liveTurn(), "waiting for Send")
+        state.confirmMove()
+        assertEquals(Color.WHITE, state.liveTurn(), "on its way")
+        state.sendDone(state.sendSerial)
+        assertEquals(Color.BLACK, state.liveTurn())
+    }
+
+    @Test
     fun aMoveWaitingForConfirmationCanBeTakenBack() {
         val state = AnalysisState(Trees(GameTree()))
         val sent = mutableListOf<String>()

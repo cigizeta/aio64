@@ -40,6 +40,8 @@ import io.github.cigizeta.aio64.wikibook.movesTo
 @Composable
 fun WikibookTab(state: AnalysisState, modifier: Modifier) {
     state.revision
+    // A watched game would download a page every few seconds.
+    if (!state.booksAllowed) return
     val area = modifier.padding(horizontal = 12.dp, vertical = 8.dp)
     // On in a live game too: a book is fair in correspondence (developer).
     val reader = state.wikibook ?: return Message("No Wikibook in this build.", area)

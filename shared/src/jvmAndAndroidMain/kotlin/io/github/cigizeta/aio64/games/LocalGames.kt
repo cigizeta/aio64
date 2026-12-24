@@ -35,6 +35,7 @@ class LocalGames(
     private val accounts: () -> List<Account>,
     val file: Path,
 ) : GamesService, OngoingStore {
+    override val ownAccounts: List<Account> get() = accounts()
 
     private fun <T> db(work: (GamesDb) -> T): T = GamesDb(file).use(work)
 

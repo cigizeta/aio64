@@ -24,6 +24,9 @@ data class Settings(
     val lichessTokenExpires: Long? = null,
     /** The last choices of a new Lichess seek. */
     val seek: SeekChoices = SeekChoices(),
+    /** The Lichess bots whose games the Bot games page shows: not [accounts], though a bot
+     * can be in both lists. */
+    val watchedBots: List<String> = emptyList(),
 ) {
     /** The options the engine runs with: the saved ones, or the defaults,
      * within the allowed ranges. */

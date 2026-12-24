@@ -22,6 +22,15 @@ with its plan (to move to `done/` once the developer confirms it):
 
 **Open (2026-12-23):**
 
+- Watched bots, live games of Lichess bots (2026-12-24,
+  watch-bots-plan.md): all written, the Bots page and the board tried on
+  the phone. To try: step 4, Stockfish on a game between bots while reviews
+  wait.
+- Find a way to signal that a game has ended, for ongoing games and
+  watched bots' games alike, with a good user experience (developer,
+  2026-12-24). Design first. Today: an ongoing game shows a dialog
+  (game-end-plan.md); a bots' game's title turns from "Playing" to the
+  result, and the strips beside every board show each side's points.
 - Game review version 1: implemented and tried on the desktop
   (game-review-plan.md, its Progress section); constants to tune by
   dog-fooding.

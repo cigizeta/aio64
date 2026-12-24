@@ -88,7 +88,7 @@ internal fun AskTab(state: AnalysisState, modifier: Modifier) {
 @Composable
 internal fun AskMessage(state: AnalysisState, modifier: Modifier) {
     val text = when {
-        state.isLive -> "Live game on Lichess: no AI help."
+        !state.analysisAllowed -> "Live game on Lichess: no AI help."
         sharesText && rememberAiApps(state).isEmpty() ->
             "No AI app found on this phone. Install one to ask it about this position."
         else -> return
@@ -108,7 +108,7 @@ internal fun AskMessage(state: AnalysisState, modifier: Modifier) {
 internal fun AskField(state: AnalysisState, modifier: Modifier, cursor: Boolean = true) {
     state.revision
     val apps = rememberAiApps(state)
-    if (state.isLive || (sharesText && apps.isEmpty())) return
+    if (!state.analysisAllowed || (sharesText && apps.isEmpty())) return
 
     val colors = MaterialTheme.colorScheme
     val focus = LocalFocusManager.current

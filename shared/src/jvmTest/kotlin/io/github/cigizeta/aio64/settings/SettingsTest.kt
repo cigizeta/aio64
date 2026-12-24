@@ -23,6 +23,7 @@ class SettingsTest {
             aiApp = "some.app",
             accounts = listOf(Account(Site.Lichess, "alice"), Account(Site.ChessCom, "bob")),
             seek = SeekChoices(days = 7, rated = false, below = 100, above = 200),
+            watchedBots = listOf("BotA", "BotB"),
         )
         SettingsStore(dir).save(settings)
         assertEquals(settings, SettingsStore(dir).load())

@@ -45,10 +45,7 @@ class Correspondence(
     /** Called after a game has ended and was stored with the finished games. */
     private val onFinished: (GameRecord) -> Unit = {},
     private val pollMillis: Long = 5 * 60_000L,
-    /** How long a game stream may stay silent before it counts as dead.
-     * Lichess's keep-alive lines come every few seconds; 20 s is several
-     * missed ones. */
-    private val silenceMillis: Long = 20_000L,
+    private val silenceMillis: Long = STREAM_SILENCE_MILLIS,
     /** A monotonic clock in milliseconds. */
     private val now: () -> Long = monotonicMillis(),
     /** The wall clock, in epoch milliseconds: deadlines are given in it. */
@@ -179,10 +176,8 @@ class Correspondence(
     private var watched: String? = null
     private var gameJob: Job? = null
 
+    /** The game stream last opened, perhaps closed since. */
     @kotlin.concurrent.Volatile private var gameStream: LineStream? = null
-
-    /** When the game stream last sent anything, keep-alive lines included. */
-    @kotlin.concurrent.Volatile private var heard = 0L
 
     /** When the watched game's stream will be tried again (on [now]'s
      * clock), while waiting after a drop; null otherwise. */
@@ -200,19 +195,6 @@ class Correspondence(
     }
 
     /**
-     * Follows game [gameId] (null: none): at most one game stream is open,
-     * the live game on the board. A stream starts with the game's full
-     * state, so a game selected again is always current. When the game is
-     * over, a read follows, which moves it to the finished games.
-     *
-     * The game is [LiveSync.Connecting] until the stream's first full state,
-     * then [LiveSync.Live]. A connection can die without an error (sleep, a
-     * network change): Lichess sends a keep-alive line every few seconds,
-     * so a stream silent for [silenceMillis] is taken as dead, closed and
-     * reopened; meanwhile, and after any drop, the game is
-     * [LiveSync.Disconnected] until a new full state arrives.
-     */
-    /**
      * Closes a stream off the caller's thread. A close can wait for the
      * thread blocked reading the stream to let go of it (until Lichess's
      * next keep-alive line, seconds): on the UI thread, opening a game from
@@ -222,83 +204,74 @@ class Correspondence(
         if (stream != null) scope.launch(io) { stream.close() }
     }
 
+    /**
+     * Follows game [gameId] (null: none): at most one game stream is open,
+     * the live game on the board. A stream starts with the game's full
+     * state, so a game selected again is always current. When the game is
+     * over, a read follows, which moves it to the finished games.
+     *
+     * The game is [LiveSync.Connecting] until the stream's first full state,
+     * then [LiveSync.Live]; after a drop (see [followStream]) it is
+     * [LiveSync.Disconnected] until a new full state arrives.
+     */
     fun watch(gameId: String?) {
         if (gameId == watched) return
+        // Canceled, it closes its stream.
         gameJob?.cancel()
-        closeInBackground(gameStream)
         gameStream = null
         watched = gameId
         if (gameId == null || owner() == null) return
         onSync(gameId, LiveSync.Connecting)
         gameJob = scope.launch {
-            var backoff = 5_000L
-            while (watched == gameId) {
-                try {
-                    val stream = withContext(io) { api.gameStream(gameId) }
-                    gameStream = stream
-                    backoff = 5_000L
-                    heard = now()
-                    val opened = heard
-                    var full = false
-                    val watchdog = launch {
-                        while (true) {
-                            delay(silenceMillis / 4)
-                            // Silent, or alive but never sending the game's
-                            // full state (which would leave it Connecting).
-                            if (now() - heard > silenceMillis || (!full && now() - opened > silenceMillis)) {
-                                // Ends the blocked read: next() returns null.
-                                closeInBackground(stream)
-                                break
-                            }
-                        }
+            var full = false
+            var opened = 0L
+            followStream(
+                io = io,
+                now = now,
+                silenceMillis = silenceMillis,
+                open = { api.gameStream(gameId) },
+                onOpen = {
+                    gameStream = it
+                    full = false
+                    opened = now()
+                },
+                // Alive but never sending the game's full state, which would
+                // leave it Connecting.
+                isDead = { !full && now() - opened > silenceMillis },
+                onDrop = { onSync(gameId, LiveSync.Disconnected) },
+                wait = ::waitForRetry,
+            ) { line ->
+                val update = LichessPlay.gameUpdate(line)
+                if (update != null) {
+                    onGameUpdate(gameId, update)
+                    // A move seen here is stored at once by a read, so the
+                    // background job never notifies it later.
+                    if (update is GameUpdate.State) refresh()
+                    if (update is GameUpdate.Full) {
+                        full = true
+                        onSync(gameId, LiveSync.Live)
                     }
-                    try {
-                        while (true) {
-                            val line = withContext(io) { stream.next() } ?: break
-                            heard = now()
-                            // A keep-alive line: proof of life, nothing more.
-                            if (line.isEmpty()) continue
-                            val update = LichessPlay.gameUpdate(line) ?: continue
-                            onGameUpdate(gameId, update)
-                            // A move seen here is stored at once by a read,
-                            // so the background job never notifies it later.
-                            if (update is GameUpdate.State) refresh()
-                            if (update is GameUpdate.Full) {
-                                full = true
-                                onSync(gameId, LiveSync.Live)
-                            }
-                            val state = when (update) {
-                                is GameUpdate.Full -> update.game.state
-                                is GameUpdate.State -> update.state
-                            }
-                            if (state.isOver) {
-                                refresh()
-                                return@launch
-                            }
-                        }
-                    } finally {
-                        watchdog.cancel()
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: LichessException) {
-                    backoff = e.retryAfterMillis ?: backoff
-                } finally {
-                    gameStream?.close()
-                    gameStream = null
                 }
-                if (watched == gameId) onSync(gameId, LiveSync.Disconnected)
-                // Waits before the next try; [tryNow] cuts the wait short.
-                // Nothing shows the wait (developer, 2026-12-23).
-                wake.tryReceive()
-                retryAt = now() + backoff
-                try {
-                    withTimeoutOrNull(backoff) { wake.receive() }
-                } finally {
-                    retryAt = null
+                val over = when (update) {
+                    null -> false
+                    is GameUpdate.Full -> update.game.state.isOver
+                    is GameUpdate.State -> update.state.isOver
                 }
-                backoff = (backoff * 2).coerceAtMost(5 * 60_000L)
+                if (over) refresh()
+                over
             }
+        }
+    }
+
+    /** The wait before the next try of the game stream; [tryNow] cuts it
+     * short. Nothing shows it (developer, 2026-12-23). */
+    private suspend fun waitForRetry(millis: Long) {
+        wake.tryReceive()
+        retryAt = now() + millis
+        try {
+            withTimeoutOrNull(millis) { wake.receive() }
+        } finally {
+            retryAt = null
         }
     }
 
@@ -542,7 +515,7 @@ class Correspondence(
  * while [Live]. */
 enum class LiveSync { Connecting, Live, Disconnected }
 
-private fun monotonicMillis(): () -> Long {
+internal fun monotonicMillis(): () -> Long {
     val start = TimeSource.Monotonic.markNow()
     return { start.elapsedNow().inWholeMilliseconds }
 }

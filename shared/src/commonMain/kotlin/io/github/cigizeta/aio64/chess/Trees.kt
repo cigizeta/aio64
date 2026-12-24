@@ -104,14 +104,16 @@ class Trees(initial: GameTree = GameTree()) {
     val analysisIndex: Int get() = _list.indexOfFirst { kind(it) == Kind.ANALYSIS }
 
     /**
-     * The phone's kinds of board: the live game, a finished game (from its
-     * list), and the Analysis tab's board (new or pasted). Opening one
-     * never touches the others (developer, 2026-12-22).
+     * The phone's kinds of board: the live game, a watched bot's game
+     * (running or over), a finished game (from its list), and the Analysis
+     * tab's board (new or pasted). Opening one never touches the others
+     * (developer, 2026-12-22).
      */
-    enum class Kind { LIVE, GAME, ANALYSIS }
+    enum class Kind { LIVE, WATCHED, GAME, ANALYSIS }
 
     fun kind(tree: GameTree): Kind = when {
         tree.isLive -> Kind.LIVE
+        tree.watched != null -> Kind.WATCHED
         tree.ref != null -> Kind.GAME
         else -> Kind.ANALYSIS
     }
@@ -185,9 +187,9 @@ class Trees(initial: GameTree = GameTree()) {
             // is the ongoing game, and every game is from Lichess.
             return "vs $opponent" + (elo?.let { " ($it)" } ?: "")
         }
-        if (tree.isPlayedGame) return players(tree)
+        if (tree.isPlayedGame || tree.watched != null) return players(tree)
         val prefix = numberedPrefix(tree) ?: return "PGN: ${players(tree)}"
-        val n = _list.take(index + 1).count { !it.isPlayedGame && numberedPrefix(it) == prefix }
+        val n = _list.take(index + 1).count { kind(it) == Kind.ANALYSIS && numberedPrefix(it) == prefix }
         return "$prefix $n"
     }
 

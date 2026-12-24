@@ -49,8 +49,7 @@ internal fun moveLabel(node: Node): String {
 
 /** The tree's moves, the current one highlighted, a click going to it.
  * [players]: the players' line and the game's end too; [copyButton]: the
- * opening's name and a Copy PGN button above; [header] scrolls with the
- * moves. */
+ * opening's name and a Copy PGN button above. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PgnText(
@@ -58,7 +57,6 @@ internal fun PgnText(
     modifier: Modifier,
     players: Boolean = false,
     copyButton: Boolean = true,
-    header: @Composable () -> Unit = {},
 ) {
     state.revision
     val tree = state.tree
@@ -87,17 +85,18 @@ internal fun PgnText(
                     copied = true
                 },
                 // Never in a live game: one click from an outside engine.
-                enabled = !state.isLive,
+                enabled = state.copyAllowed,
                 contentPadding = COMPACT,
             ) { if (copied) CheckIcon() else CopyIcon() }
         }
+        // The text never scrolls by itself (developer, 2026-12-24).
         val result = if (players) gameEnd(tree) else null
         Box(Modifier.fillMaxWidth().weight(1f)) {
-            // [header] (the play screen's status) and the players scroll away
-            // with the moves (fixed, they took the moves' room, developer).
+            // The players scroll away with the moves (fixed, they took the
+            // moves' room, developer).
             Column(Modifier.fillMaxSize().padding(end = SCROLLBAR_GAP).verticalScroll(scroll)) {
-                header()
-                if (players) PlayersLine(state, Modifier.fillMaxWidth().padding(start = PADDING, top = 8.dp, end = PADDING))
+                // A game's players are beside its board; a pasted one has them here.
+                if (players && !tree.hasPlayerStrips) PlayersLine(state, Modifier.fillMaxWidth().padding(start = PADDING, top = 8.dp, end = PADDING))
                 PgnFlow(state, tokens, tree.current, result, Modifier.fillMaxWidth().padding(PADDING))
             }
             VerticalScrollbarFor(scroll, Modifier.align(Alignment.CenterEnd).fillMaxHeight())
@@ -118,7 +117,7 @@ private fun PgnFlow(
     // leaves the tokens equal, and Compose then skipped this function, so the
     // highlight stayed on the previous move.
     Column(modifier) {
-        if (tokens.isEmpty()) {
+        if (tokens.isEmpty() && state.tree.watched == null) {
             Text("Play a move on the board.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
