@@ -86,7 +86,7 @@ internal fun TokenSettings(
 
     if (removing) {
         AlertDialog(
-            onDismissRequest = { removing = false },
+            onDismissRequest = {},
             title = { Text("Revoke the token?") },
             text = { Text("It stops working on Lichess and is deleted from this phone. You can get a new one at any time.") },
             confirmButton = {

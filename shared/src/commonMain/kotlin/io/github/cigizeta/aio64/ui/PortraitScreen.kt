@@ -483,7 +483,11 @@ private fun PortraitTitle(
 
 /** The portrait dialogs' frame: centered, rounded, tinted, [DIALOG_SHARE]
  * of the screen's width up to [DIALOG_MAX_WIDTH] (a desktop window is far
- * wider than a phone), as tall as its content, scrolling when too tall. */
+ * wider than a phone), as tall as its content, scrolling when too tall.
+ *
+ * For menus: a tap outside, Back or Esc calls [onDismiss]. The dialogs that
+ * ask or tell something are modal instead, closed by their buttons alone
+ * (developer, 2026-12-24). */
 @Composable
 internal fun PortraitDialog(onDismiss: () -> Unit, content: @Composable () -> Unit) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -1194,7 +1198,8 @@ private fun PlayMenu(state: AnalysisState, enabled: Boolean) {
  * The play screen's ☰, centered on the screen as the other dialogs (it
  * outgrew the space over the moves, developer): Offer draw and Resign, each
  * confirmed in the dialog before it is sent. Nothing that More has (Sync
- * games, Settings, About; developer, 2026-12-23). A tap outside closes it.
+ * games, Settings, About; developer, 2026-12-23). A tap outside closes the
+ * menu; the question is modal, closed by its Cancel (developer, 2026-12-24).
  */
 @Composable
 private fun PlayCard(state: AnalysisState) {
@@ -1206,7 +1211,7 @@ private fun PlayCard(state: AnalysisState) {
         it == AnalysisState.PlayAction.OFFER_DRAW || it == AnalysisState.PlayAction.RESIGN
     }
     val asking = state.asking?.takeIf { it.gameId == live.gameId }?.action ?: sent
-    PortraitDialog(onDismiss = state::closePlayCard) {
+    PortraitDialog(onDismiss = { if (asking == null) state.closePlayCard() }) {
         val canPlay = state.canPlay()
         if (asking != null) {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {

@@ -37,10 +37,10 @@ with its plan (to move to `done/` once the developer confirms it):
 - Reviews much slower on the phone: settled (developer, 2026-12-23) by
   one Stockfish at a time, the review's with four threads and the same
   node budgets (review-one-engine-plan.md).
-- Every dialog modal (developer, 2026-12-23): clicking outside and Back
-  do nothing, only the dialog's own buttons close it. List every dialog
-  first and add a Close button where one relies on the outside click
-  (the ☰ card, for one). Its own small item, separate from review.
+- Modal dialogs (developer, 2026-12-23): clicking outside and Back do
+  nothing, only the dialog's own buttons close it; the menus still close
+  with a tap outside (modal-dialogs-plan.md). Written 2026-12-24, to build
+  and try.
 - Android notifications pop up: `IMPORTANCE_HIGH`, then no message
   category. The app's settings allow pop-ups. alfiere posts the same way
   (high importance, no category), and under Do Not Disturb it shows in

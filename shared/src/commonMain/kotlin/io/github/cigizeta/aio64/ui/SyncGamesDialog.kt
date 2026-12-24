@@ -28,8 +28,7 @@ import kotlinx.coroutines.launch
  * each site's new games counted one by one as they are stored; then "Sync
  * finished" with the counts and the problems, if any (no time: the dialog
  * is seen as it ends). While it runs, Stop ends it and closes the dialog
- * (the games stored so far stay); a tap outside does nothing, as the sync
- * lives with the dialog.
+ * (the games stored so far stay): the sync lives with the dialog.
  */
 @Composable
 fun SyncGamesDialog(state: AnalysisState, onClose: () -> Unit) {
@@ -47,7 +46,7 @@ fun SyncGamesDialog(state: AnalysisState, onClose: () -> Unit) {
     val small = MaterialTheme.typography.bodySmall
 
     AlertDialog(
-        onDismissRequest = { if (phase != Phase.Running) onClose() },
+        onDismissRequest = {},
         title = {
             when (phase) {
                 Phase.Confirm -> Text("Sync games?")

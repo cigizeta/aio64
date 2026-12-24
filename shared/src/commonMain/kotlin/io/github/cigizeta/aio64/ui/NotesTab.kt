@@ -265,7 +265,7 @@ internal fun NoteDialogs(notes: NotesState) {
     }
     notes.problem?.let {
         AlertDialog(
-            onDismissRequest = { notes.problem = null },
+            onDismissRequest = {},
             confirmButton = { TextButton(onClick = { notes.problem = null }) { Text("OK") } },
             text = { Text(it) },
         )

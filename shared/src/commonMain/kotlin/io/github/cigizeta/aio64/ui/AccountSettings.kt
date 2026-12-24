@@ -91,7 +91,7 @@ internal fun AccountSettings(
     if (adding) AddAccountDialog(accounts, checkAccount, onAdd, onClose = { adding = false })
     toDelete?.let { account ->
         AlertDialog(
-            onDismissRequest = { toDelete = null },
+            onDismissRequest = {},
             title = { Text("Delete ${account.label}?") },
             text = {
                 Text(
@@ -148,7 +148,7 @@ private fun AddAccountDialog(
     }
 
     AlertDialog(
-        onDismissRequest = onClose,
+        onDismissRequest = {},
         title = { Text("Add account") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

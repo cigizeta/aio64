@@ -81,7 +81,7 @@ private fun AddBotDialog(service: BotGames, onClose: () -> Unit) {
         }
     }
     AlertDialog(
-        onDismissRequest = onClose,
+        onDismissRequest = {},
         title = { Text("Add bot") },
         text = {
             OutlinedTextField(

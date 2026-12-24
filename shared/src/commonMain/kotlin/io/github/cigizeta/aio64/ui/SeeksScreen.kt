@@ -135,7 +135,7 @@ private fun SeekForm(state: AnalysisState, service: Correspondence, onClose: () 
         }
     }
     AlertDialog(
-        onDismissRequest = { if (!posting) onClose() },
+        onDismissRequest = {},
         title = { Text("New seek") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -238,7 +238,7 @@ internal fun AskField(state: AnalysisState, modifier: Modifier, cursor: Boolean 
         // The depth reached so far, read as it grows.
         val depth = state.resultFor(state.tree.current.position.fen)?.depth ?: 0
         AlertDialog(
-            onDismissRequest = { waiting = null },
+            onDismissRequest = {},
             confirmButton = { TextButton(onClick = { waiting = null }) { Text("Cancel") } },
             title = { Text("Waiting for depth ${Prompt.MIN_DEPTH}") },
             text = { Text("The engine is at depth $depth. The question goes as soon as it reaches depth ${Prompt.MIN_DEPTH}.") },
@@ -247,7 +247,7 @@ internal fun AskField(state: AnalysisState, modifier: Modifier, cursor: Boolean 
 
     message?.let {
         AlertDialog(
-            onDismissRequest = { message = null },
+            onDismissRequest = {},
             confirmButton = { TextButton(onClick = { message = null }) { Text("OK") } },
             text = { Text(it) },
         )

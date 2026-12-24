@@ -24,7 +24,14 @@ import io.github.cigizeta.aio64.games.GameRecord
 import io.github.cigizeta.aio64.lichess.endedText
 import kotlinx.coroutines.delay
 
-/** The dialogs shown over either screen: promotion, game over, a notice. */
+/**
+ * The dialogs shown over either screen: promotion, game over, a notice.
+ *
+ * Every dialog of the app that asks or tells something is modal (developer,
+ * 2026-12-23): only its buttons close it. A tap outside, Back and Esc are
+ * ignored by an empty onDismissRequest, not turned off in the properties:
+ * the desktop's Esc would then go Back behind the dialog.
+ */
 @Composable
 internal fun ScreenDialogs(state: AnalysisState) {
     if (state.promotionChoices.isNotEmpty()) PromotionDialog(state)
@@ -51,7 +58,7 @@ internal fun ScreenDialogs(state: AnalysisState) {
     LaunchedEffect(state.games) { state.runReviewQueue() }
     state.notice?.let { message ->
         AlertDialog(
-            onDismissRequest = { state.notice = null },
+            onDismissRequest = {},
             confirmButton = { TextButton(onClick = { state.notice = null }) { Text("OK") } },
             text = { Text(message) },
         )
@@ -60,8 +67,8 @@ internal fun ScreenDialogs(state: AnalysisState) {
 
 /**
  * The playing board's game has ended: the result from your side, as the
- * notification says it ("Bob (1900): You won by resignation."). OK, or a
- * tap outside, turns the board to analysis ([AnalysisState.closeEnded]).
+ * notification says it ("Bob (1900): You won by resignation."). OK
+ * turns the board to analysis ([AnalysisState.closeEnded]).
  */
 @Composable
 private fun GameOverDialog(state: AnalysisState, record: GameRecord) {
@@ -71,7 +78,7 @@ private fun GameOverDialog(state: AnalysisState, record: GameRecord) {
     }
     val (opponent, outcome) = endedText(record, me)
     AlertDialog(
-        onDismissRequest = state::closeEnded,
+        onDismissRequest = {},
         confirmButton = { TextButton(onClick = state::closeEnded) { Text("OK") } },
         title = { Text("Game over") },
         text = { Text("$opponent: $outcome") },
@@ -86,7 +93,7 @@ private fun GameOverDialog(state: AnalysisState, record: GameRecord) {
 @Composable
 private fun SendFailedDialog(state: AnalysisState, failure: String) {
     AlertDialog(
-        onDismissRequest = state::closeSending,
+        onDismissRequest = {},
         confirmButton = { TextButton(onClick = state::closeSending) { Text("Close") } },
         text = { Text(failure) },
     )
@@ -95,7 +102,7 @@ private fun SendFailedDialog(state: AnalysisState, failure: String) {
 @Composable
 private fun PromotionDialog(state: AnalysisState) {
     AlertDialog(
-        onDismissRequest = state::cancelPromotion,
+        onDismissRequest = {},
         confirmButton = {},
         dismissButton = { TextButton(onClick = state::cancelPromotion) { Text("Cancel") } },
         title = { Text("Promote to") },
@@ -121,7 +128,7 @@ internal fun PasteDialog(onOpen: (String) -> String?, onClose: () -> Unit) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     AlertDialog(
-        onDismissRequest = onClose,
+        onDismissRequest = {},
         title = { Text("Paste PGN or FEN") },
         text = {
             OutlinedTextField(
