@@ -21,9 +21,10 @@ in engine-lines-brainstorm.md; this plan only orders the work.
   checkmate, stalemate, "Analyzing...", "Engine paused") show in the rows
   above the board, in their place.
 - **Play board (a live game):** nothing above the board, the rows
-  collapse; the Play tab (the triangle) stays as it is, with the clocks
-  and the game's controls; the bottom bar is the play board's own, as
-  today.
+  collapse; the symbols line has the analysis board's six places, the
+  robot's and the bulb's blank (2026-12-24: the Play tab, the triangle,
+  was already gone, but its blank place had stayed after e4); the bottom
+  bar is the play board's own, as today.
 
 ## Code
 
@@ -39,9 +40,9 @@ in engine-lines-brainstorm.md; this plan only orders the work.
    board, nothing on a live one.
 4. **Landscape layout** (desktop and tablets): the same, above the board
    in the board's column.
-5. **Tab row:** `PortraitTab.Engine` is kept for the live board's Play
-   tab only; on an analysis board the slot is skipped. A restored or
-   saved `analysisTab` of Engine falls back to Moves.
+5. **Tab row:** `PortraitTab.Engine` is removed, with its `EngineTab`
+   (2026-12-24): the same six places on both boards. A saved session
+   naming Engine opens Moves, as any unknown tab name does.
 6. **Bottom bar:** `EngineTabIcon` (depth, pause bars) moves into
    `BottomBar` between < and >, as a button calling
    `toggleEnginePause`. On a live board it is only its box, blank, with
@@ -53,7 +54,8 @@ in engine-lines-brainstorm.md; this plan only orders the work.
 ## Tests
 
 - EngineOptions: 4 and 5 read as 3; 1 to 3 kept.
-- AnalysisState: a saved Engine tab on an analysis board opens Moves.
+- By hand: the symbols are at the same places on the Finished and the
+  Ongoing board, no gap after e4.
 - By hand, phone and desktop: the rows above the board on every tab;
   the count follows the setting; the chip pauses and resumes; the play
   board shows no rows and a blank chip; the review queue's message shows

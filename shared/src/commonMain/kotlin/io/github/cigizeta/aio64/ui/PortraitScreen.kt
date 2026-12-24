@@ -138,7 +138,7 @@ private val MIN_CONTENT = 160.dp
  * tapping one had no good default, it was dropped (developer, 2026-12-22). */
 enum class PortraitTab {
     // Review: Game review, moved from ☰ (developer, 2026-12-23).
-    Moves, Engine, Explorer, Wikibook, Notes, AskAi, Review;
+    Moves, Explorer, Wikibook, Notes, AskAi, Review;
 
     /** Kept on the play screen: books and your own notes are fair in
      * correspondence; the engine and AI are not shown there. */
@@ -146,7 +146,6 @@ enum class PortraitTab {
 
     fun title() = when (this) {
         Moves -> "Moves"
-        Engine -> "Engine"
         Explorer -> "Explorer"
         Wikibook -> "Wikibook"
         Notes -> "Notes"
@@ -306,7 +305,6 @@ fun PortraitScreen(
                         header = { if (live) PlayStatus(state, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) },
                     )
                     PortraitTab.Notes -> NotesTab(state, content)
-                    PortraitTab.Engine -> EngineTab(state, content)
                     PortraitTab.Explorer -> ExplorerTab(state, content)
                     PortraitTab.Wikibook -> WikibookTab(state, content)
                     PortraitTab.AskAi -> AskMessage(state, content)
@@ -478,7 +476,7 @@ internal fun PortraitDialog(onDismiss: () -> Unit, content: @Composable () -> Un
     }
 }
 
-/** Symbols, not words: seven text labels do not fit a phone's width (as in
+/** Symbols, not words: six text labels do not fit a phone's width (as in
  * Lichess's app). Drawn by hand like the app's other icons. */
 // PrimaryTabRow was experimental in some Material 3 releases.
 @OptIn(ExperimentalMaterial3Api::class)
@@ -490,15 +488,14 @@ private fun PortraitTabs(
     onSelect: (PortraitTab) -> Unit,
     modifier: Modifier,
 ) {
-    // No Engine tab on an analysis board: its lines are above the board, its
-    // chip in the bottom bar (developer, 2026-12-23). The play screen keeps
-    // its seven places (Engine is its Play tab), the three it lacks blank.
-    val slots = if (live) PortraitTab.entries else PortraitTab.entries - PortraitTab.Engine
-    val selected = slots.indexOf(tab).coerceAtLeast(0)
+    // No Engine tab: its lines are above the board, its chip in the bottom
+    // bar (developer, 2026-12-23). The same six places on both boards, so
+    // each symbol stays where it is; the two the play screen lacks are blank
+    // (developer, 2026-12-24).
     // Material's own indicator did not show on the phone: ours is drawn with
     // the symbol, below it.
-    PrimaryTabRow(selectedTabIndex = selected, modifier = modifier, indicator = {}) {
-        slots.forEach {
+    PrimaryTabRow(selectedTabIndex = tab.ordinal, modifier = modifier, indicator = {}) {
+        PortraitTab.entries.forEach {
             // An analysis has no game to write a note on: its place stays
             // blank too (developer, 2026-12-22).
             if (live && !it.inPlay || it == PortraitTab.Notes && state.noteGame == null) {
@@ -515,7 +512,7 @@ private fun PortraitTabs(
                     Box(if (tab == it) Modifier.drawBehind { underline(color) } else Modifier) {
                         when {
                             it == PortraitTab.Notes -> NotesTabIcon(state)
-                            else -> TabIcon(it, live, lit = it == PortraitTab.Review && state.boardReview() != null)
+                            else -> TabIcon(it, lit = it == PortraitTab.Review && state.boardReview() != null)
                         }
                     }
                 },
@@ -593,7 +590,7 @@ private fun EngineChip(state: AnalysisState, blank: Boolean = false) {
 }
 
 @Composable
-private fun TabIcon(tab: PortraitTab, live: Boolean, lit: Boolean = false) {
+private fun TabIcon(tab: PortraitTab, lit: Boolean = false) {
     val color = LocalContentColor.current
     Canvas(Modifier.size(24.dp)) {
         val w = size.width
@@ -627,18 +624,6 @@ private fun TabIcon(tab: PortraitTab, live: Boolean, lit: Boolean = false) {
                     translate(along * 0.77f, -along * 0.64f) { drawPath(letters, color, style = thin) }
                 }
             }
-            PortraitTab.Engine -> if (live) {
-                // Play: a triangle in a circle.
-                drawCircle(color, w * 0.42f, Offset(w / 2, w / 2), style = line)
-                val play = Path().apply {
-                    moveTo(w * 0.4f, w * 0.3f)
-                    lineTo(w * 0.72f, w * 0.5f)
-                    lineTo(w * 0.4f, w * 0.7f)
-                    close()
-                }
-                drawPath(play, color)
-            }
-            // (Not live: no Engine tab, the chip is in the bottom bar.)
             // An open book, as book moves are marked: two pages from the
             // spine, their outer edges sagging a little, as an opened book's do.
             PortraitTab.Explorer -> {
@@ -796,21 +781,6 @@ private fun pawnPath(ox: Float, oy: Float, s: Float): Path {
         addRoundRect(RoundRect(x(3f), y(12.5f), x(13f), y(15f), CornerRadius(0.6f * s)))
     }
     return listOf(collar, body, base).fold(head) { acc, p -> Path.combine(PathOperation.Union, acc, p) }
-}
-
-/** All the engine's lines, two rows each; on a live game, the game's
- * controls instead. */
-@Composable
-private fun EngineTab(state: AnalysisState, modifier: Modifier) {
-    ScrollColumn(modifier, Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-        // The depth and the pause are on the tab's chip.
-        if (state.isLive) {
-            // Play: the clocks first, seen while deciding the move.
-            LiveClocks(state, Modifier.fillMaxWidth())
-            Spacer(Modifier.height(8.dp))
-        }
-        EngineLines(state, Modifier.fillMaxWidth(), full = true)
-    }
 }
 
 /** Exactly seven buttons: Flip, |<, <, chip, >, >|, ☰, each a seventh of

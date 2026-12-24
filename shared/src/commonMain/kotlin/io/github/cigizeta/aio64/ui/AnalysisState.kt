@@ -189,12 +189,7 @@ class AnalysisState(val trees: Trees = Trees()) {
 
     /** The analysis boards' tab last shown: where a board opens, and kept in
      * the session by the desktop. */
-    var analysisTab: PortraitTab
-        get() = analysisTabShown
-        // No Engine tab on an analysis board (developer, 2026-12-23: its
-        // lines are above the board): one saved before opens Moves.
-        set(value) { analysisTabShown = if (value == PortraitTab.Engine) PortraitTab.Moves else value }
-    private var analysisTabShown by mutableStateOf(PortraitTab.Moves)
+    var analysisTab by mutableStateOf(PortraitTab.Moves)
 
     /** The first game of the Finished games page last read ("site/id"),
      * and [gamesRevision] then: after a sync, the page is the one this
