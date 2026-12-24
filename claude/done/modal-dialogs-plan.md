@@ -27,4 +27,4 @@ asks or tells something is modal, a menu closes with a tap outside.
 
 ## Progress
 
-- Written on 2026-12-24. Not built nor tried yet.
+- Written, pushed and closed by the developer on 2026-12-24.

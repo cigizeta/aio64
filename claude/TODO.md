@@ -26,21 +26,17 @@ with its plan (to move to `done/` once the developer confirms it):
   watch-bots-plan.md): all written, the Bots page and the board tried on
   the phone. To try: step 4, Stockfish on a game between bots while reviews
   wait.
-- Find a way to signal that a game has ended, for ongoing games and
-  watched bots' games alike, with a good user experience (developer,
-  2026-12-24). Design first. Today: an ongoing game shows a dialog
-  (game-end-plan.md); a bots' game's title turns from "Watching" to the
-  result, and the strips beside every board show each side's points.
+- Signalling that a game has ended: settled for version 1 (developer,
+  2026-12-24), the points in the two strips are enough, beside the dialog
+  of an ongoing game (game-end-plan.md) and the title of a bots' game. To
+  see once: a bots' game ending while watched. An idea for later, not
+  decided: a badge on each king's square.
 - Game review version 1: implemented and tried on the desktop
   (game-review-plan.md, its Progress section); constants to tune by
   dog-fooding.
 - Reviews much slower on the phone: settled (developer, 2026-12-23) by
   one Stockfish at a time, the review's with four threads and the same
   node budgets (review-one-engine-plan.md).
-- Modal dialogs (developer, 2026-12-23): clicking outside and Back do
-  nothing, only the dialog's own buttons close it; the menus still close
-  with a tap outside (modal-dialogs-plan.md). Written 2026-12-24, to build
-  and try.
 - Android notifications pop up: `IMPORTANCE_HIGH`, then no message
   category. The app's settings allow pop-ups. alfiere posts the same way
   (high importance, no category), and under Do Not Disturb it shows in
