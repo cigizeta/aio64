@@ -88,6 +88,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.cigizeta.aio64.chess.Pgn
 import io.github.cigizeta.aio64.copyToClipboard
+import io.github.cigizeta.aio64.games.SiteSync
 import io.github.cigizeta.aio64.localDateTime
 import io.github.cigizeta.aio64.softKeyboard
 import io.github.cigizeta.aio64.supportsDrag
@@ -849,21 +850,21 @@ internal fun HomeContent(state: AnalysisState, modifier: Modifier = Modifier, ti
             }
         }
         // When each list last came from the sites, below its title
-        // (developer, 2026-12-23): the last sync of the finished games, the
-        // last update of the ongoing ones (they are not synced). Re-read
-        // after every sync.
-        val finishedSynced by produceState<String?>(null, state.gamesRevision) { value = state.games?.lastSync() }
+        // (developer, 2026-12-23): the last sync of the finished games, a
+        // line per site, always both (developer, 2026-12-24); the last update
+        // of the ongoing ones (they are not synced). Re-read after every sync.
+        val finishedSynced by produceState<List<SiteSync>?>(null, state.gamesRevision) { value = state.games?.lastSyncs() }
         val ongoingSynced = state.correspondence?.lastRead
             ?.takeIf { state.lichessOwner() != null }
             ?.let(::localDateTime)
         when (state.homeTab) {
             HomeTab.Finished -> {
                 if (titleBar) PortraitTitle(topBar, "Finished games", icon = { DatabaseIcon() })
-                FinishedGames(state, Modifier.fillMaxWidth().weight(1f), header = finishedSynced?.let { { LastSynced(it, "synced") } })
+                FinishedGames(state, Modifier.fillMaxWidth().weight(1f), header = finishedSynced?.let { sites -> { Column { sites.forEach { ListTime(it.line) } } } })
             }
             HomeTab.Ongoing -> {
                 if (titleBar) PortraitTitle(topBar, ongoingText, badge = myTurn, icon = { PostcardIcon() })
-                OngoingTab(state, Modifier.fillMaxWidth().weight(1f), gamesOnly = true, header = ongoingSynced?.let { { LastSynced(it, "updated") } })
+                OngoingTab(state, Modifier.fillMaxWidth().weight(1f), gamesOnly = true, header = ongoingSynced?.let { { ListTime("Last updated at $it") } })
             }
             HomeTab.More -> {
                 if (titleBar) PortraitTitle(topBar, "More", icon = { MoreIcon() })
@@ -873,14 +874,14 @@ internal fun HomeContent(state: AnalysisState, modifier: Modifier = Modifier, ti
     }
 }
 
-/** "Last synced at 2026-12-23 15:42:07" (local time, no zone), small and
- * muted, the first item of a list, scrolling with it. Finished games are
- * synced; ongoing ones are updated (developer), so [verb] is "synced" or
- * "updated". The lists already have their side margins. */
+/** "Lichess last synced at 2026-12-23 15:42:07" (local time, no zone), small
+ * and muted, in the first item of a list, scrolling with it. Finished games
+ * are synced; ongoing ones are "updated" (developer). The lists already have
+ * their side margins. */
 @Composable
-private fun LastSynced(time: String, verb: String) {
+private fun ListTime(text: String) {
     Text(
-        "Last $verb at $time",
+        text,
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(bottom = 4.dp),

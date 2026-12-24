@@ -65,7 +65,7 @@ class ReviewStateTest {
         val queued = mutableListOf<Pair<Site, String>>()
         override suspend fun summaries(): List<AccountSummary> = emptyList()
         override suspend fun syncAll(added: (Account) -> Unit, progress: (String) -> Unit) = ""
-        override suspend fun lastSync(): String? = null
+        override suspend fun lastSyncs(): List<io.github.cigizeta.aio64.games.SiteSync> = emptyList()
         override suspend fun games(filter: GameFilter, offset: Int, limit: Int): List<GameSummary> = emptyList()
         override suspend fun game(account: Account, siteId: String): GameRecord? = null
         override suspend fun opponents(text: String, limit: Int): List<OpponentSuggestion> = emptyList()

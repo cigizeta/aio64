@@ -17,6 +17,22 @@ const val MAX_GAMES_PER_ACCOUNT = 5_000
 /** One configured account and how many games it holds locally. */
 data class AccountSummary(val account: Account, val games: Int)
 
+/**
+ * How far [site] is synced. [at]: every game its accounts had finished by
+ * then has been read, in local time ("2026-11-24 15:42:07"); with several
+ * accounts, the oldest of their times; null while one of them has never been
+ * synced to the end. Newer games may be stored too: a Lichess correspondence
+ * game comes by itself when it ends.
+ */
+data class SiteSync(val site: Site, val hasAccounts: Boolean, val at: String?) {
+    /** The line above the finished games. */
+    val line: String get() = when {
+        !hasAccounts -> "${site.title}: no account"
+        at == null -> "${site.title}: not fully synced yet"
+        else -> "${site.title} last synced at $at"
+    }
+}
+
 /** The local game databases, as the UI sees them. */
 interface GamesService {
     /** Every configured account with its game count. */
@@ -28,9 +44,9 @@ interface GamesService {
      * stored. */
     suspend fun syncAll(added: (Account) -> Unit = {}, progress: (String) -> Unit): String
 
-    /** When the last sync ended, in local time ("2026-11-24 15:42:07"), or
-     * null if never. */
-    suspend fun lastSync(): String?
+    /** How far each site is synced: every site, in alphabetical order, also
+     * one without accounts. */
+    suspend fun lastSyncs(): List<SiteSync>
 
     /** Games matching [filter] across accounts, newest first: [limit] of
      * them after skipping [offset]. */

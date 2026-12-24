@@ -63,6 +63,7 @@ import io.github.cigizeta.aio64.toast.unregisterAll
 import io.github.cigizeta.aio64.wikibook.StoredWikibook
 import io.github.cigizeta.aio64.wikibook.WikiReader
 import io.github.cigizeta.aio64.wikibook.WikiStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -244,6 +245,26 @@ fun main(args: Array<String>) {
         onBoard = ::onBoard,
     )
     correspondence.restart()
+
+    // The daily sync of the finished games, as the phone's (developer,
+    // 2026-12-24), while Aio64 runs, in the tray too. Looked at every hour
+    // rather than at a fixed time, so that a day missed (asleep, not running)
+    // is caught up, and a failure tried again. A minute in, to leave the
+    // start alone.
+    appScope.launch {
+        delay(60_000)
+        while (true) {
+            try {
+                if (localGames.syncDue()) state.gamesChanged()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // The database busy or unreadable: the next hour tries again.
+                e.printStackTrace()
+            }
+            delay(60 * 60_000L)
+        }
+    }
 
     // Playing: the board's confirmed moves, resign and draws go to Lichess;
     // a refused move leaves the board. The game stream's updates reach the

@@ -10,10 +10,20 @@ import io.github.cigizeta.aio64.settings.Account
 import io.github.cigizeta.aio64.settings.Site
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.nio.file.Path
+import kotlin.coroutines.CoroutineContext
 
-private const val LAST_SYNC = "last_sync"
+private const val OLD_LAST_SYNC = "last_sync"
+
+private const val DAY_MILLIS = 24 * 60 * 60_000L
+
+/** Whether an account last synced to the end at [syncedAt] (null: never) is
+ * due for the daily sync. A time ahead of [now] (the clock was set back) is
+ * due too, or it could wait for ever. */
+internal fun isSyncDue(syncedAt: Long?, now: Long): Boolean = syncedAt == null || now - syncedAt !in 0 until DAY_MILLIS
 
 /**
  * The games database [file] (the data folder's on the desktop, the app's
@@ -32,23 +42,60 @@ class LocalGames(
         db { db -> accounts().inOrder().map { AccountSummary(it, db.countGames(it)) } }
     }
 
+    /** One sync at a time, the daily one or ☰'s: the second waits. Deleting
+     * an account waits too, or the sync would go on writing its games. */
+    private val syncing = Mutex()
+
     override suspend fun syncAll(added: (Account) -> Unit, progress: (String) -> Unit): String = withContext(Dispatchers.IO) {
-        val list = accounts()
-        if (list.isEmpty()) return@withContext "No accounts: add them in Settings."
-        // Only what needs attention is returned: the totals and the time are
-        // shown elsewhere, from summaries() and lastSync().
+        syncing.withLock {
+            val list = accounts()
+            if (list.isEmpty()) "No accounts: add them in Settings." else sync(list, coroutineContext, added, progress)
+        }
+    }
+
+    /**
+     * The desktop's daily sync: the accounts whose last complete sync is a
+     * day old or more (or that never had one). Returns whether there were
+     * any, so that the lists are read again. An account that fails stays
+     * due: its site's line keeps the older time.
+     */
+    suspend fun syncDue(): Boolean = withContext(Dispatchers.IO) {
+        syncing.withLock {
+            val now = System.currentTimeMillis()
+            val due = db { db -> accounts().filter { isSyncDue(db.syncedAt(it), now) } }
+            if (due.isNotEmpty()) sync(due, coroutineContext, {}, {})
+            due.isNotEmpty()
+        }
+    }
+
+    /** Syncs [list] in turn; blocks, until done or [context] is cancelled. */
+    private fun sync(
+        list: List<Account>,
+        context: CoroutineContext,
+        added: (Account) -> Unit,
+        progress: (String) -> Unit,
+    ): String {
+        // Only what needs attention is returned: the totals and the times are
+        // shown elsewhere, from summaries() and lastSyncs().
         val problems = mutableListOf<String>()
         // Cancelling (the dialog's Stop) stops at the next game: its batch
         // is rolled back with the cursor or month it would have advanced, so
         // the next sync goes on from the last batch stored.
-        val context = coroutineContext
         val step: (String) -> Unit = { context.ensureActive(); progress(it) }
         db { db ->
+            // One time for all accounts, which moved on failures too: replaced
+            // by each account's own.
+            db.deleteMeta(OLD_LAST_SYNC)
             for (account in list) {
                 context.ensureActive()
                 val stored: () -> Unit = { context.ensureActive(); added(account) }
                 try {
+                    // The start: a game finished meanwhile may be missed.
+                    val start = System.currentTimeMillis()
                     val counts = Sync.sync(db.of(account), step, stored)
+                    // Reached only when it ran to the end. Unreadable games do
+                    // not hold it back: syncing again does not mend them.
+                    db.setSyncedAt(account, start)
                     if (counts.rejected > 0) {
                         problems += "${account.label}: ${counts.rejected} games unreadable"
                         // Which, and why: one line each.
@@ -61,13 +108,18 @@ class LocalGames(
                 db.transaction { db.keepMostRecent(account, MAX_GAMES_PER_ACCOUNT) }
             }
         }
-        // Remembered across restarts.
-        db { it.setMeta(LAST_SYNC, System.currentTimeMillis().toString()) }
-        problems.joinToString("\n")
+        return problems.joinToString("\n")
     }
 
-    override suspend fun lastSync(): String? = withContext(Dispatchers.IO) {
-        db { it.meta(LAST_SYNC) }?.toLongOrNull()?.let(::localDateTime)
+    override suspend fun lastSyncs(): List<SiteSync> = withContext(Dispatchers.IO) {
+        val list = accounts()
+        db { db ->
+            Site.entries.sortedBy { it.title.lowercase() }.map { site ->
+                val times = list.filter { it.site == site }.map(db::syncedAt)
+                val oldest = if (null in times) null else times.filterNotNull().minOrNull()
+                SiteSync(site, hasAccounts = times.isNotEmpty(), at = oldest?.let(::localDateTime))
+            }
+        }
     }
 
     override suspend fun games(filter: GameFilter, offset: Int, limit: Int): List<GameSummary> = withContext(Dispatchers.IO) {
@@ -119,7 +171,9 @@ class LocalGames(
     /** Deletes an account's games and sync state (Settings, after its
      * confirmation). Off the UI thread: the file is compacted afterwards,
      * which can take seconds. */
-    suspend fun delete(account: Account) = withContext(Dispatchers.IO) { db { it.deleteAccount(account) } }
+    suspend fun delete(account: Account) = withContext(Dispatchers.IO) {
+        syncing.withLock { db { it.deleteAccount(account) } }
+    }
 
     // --- Ongoing Lichess correspondence games (OngoingStore) ---
 

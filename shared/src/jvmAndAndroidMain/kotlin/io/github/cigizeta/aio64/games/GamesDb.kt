@@ -107,6 +107,13 @@ class GamesDb(val file: Path) : AutoCloseable {
         update("DELETE FROM meta WHERE key = ?", key)
     }
 
+    /** When [account]'s last sync that ran to the end started, in epoch
+     * milliseconds: every game finished by then has been read. Null if none
+     * ever did. */
+    fun syncedAt(account: Account): Long? = meta(syncedKey(account))?.toLongOrNull()
+
+    fun setSyncedAt(account: Account, time: Long) = setMeta(syncedKey(account), time.toString())
+
     /** The account's id, its row created if missing. */
     fun accountId(account: Account): Long {
         update("INSERT OR IGNORE INTO accounts (site, username) VALUES (?, ?)", account.site.key, account.username)
@@ -129,6 +136,7 @@ class GamesDb(val file: Path) : AutoCloseable {
         // Keyed by name in meta, so not cascaded: an account added again
         // starts with no notifications on its first read.
         deleteMeta(listedKey(account))
+        deleteMeta(syncedKey(account))
         closeStatements()
         conn.execSQL("VACUUM")
     }
@@ -577,6 +585,8 @@ class GamesDb(val file: Path) : AutoCloseable {
         /** The meta key set once [account]'s ongoing list has been saved.
          * Lowercase, as usernames are compared without case. */
         internal fun listedKey(account: Account) = "ongoing-listed:${account.site.key}:${account.username.lowercase()}"
+
+        private fun syncedKey(account: Account) = "synced:${account.site.key}:${account.username.lowercase()}"
 
         private const val SUMMARY = "a.site, a.username, g.site_id, g.white, g.black, g.white_rating, " +
             "g.black_rating, g.result, g.termination, g.speed, g.rated, g.ended_at, g.initial_fen, r.classes"
