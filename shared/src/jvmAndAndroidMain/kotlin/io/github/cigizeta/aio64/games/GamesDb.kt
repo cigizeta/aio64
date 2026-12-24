@@ -66,6 +66,10 @@ class GamesDb(val file: Path) : AutoCloseable {
                 val leveled = conn.prepare("SELECT 1 FROM pragma_table_info('reviews') WHERE name = 'level'").use { it.step() }
                 if (leveled) conn.execSQL("DROP TABLE reviews")
                 TABLES.forEach { conn.execSQL(it) }
+                // Your rating came later (2026-12-24): added, not the table
+                // dropped, whose rows tell which games ended meanwhile.
+                val myRating = conn.prepare("SELECT 1 FROM pragma_table_info('ongoing') WHERE name = 'my_rating'").use { it.step() }
+                if (!myRating) conn.execSQL("ALTER TABLE ongoing ADD COLUMN my_rating INTEGER")
             }
             prepared += key
         }
@@ -450,12 +454,12 @@ class GamesDb(val file: Path) : AutoCloseable {
         update(
             """
             INSERT OR REPLACE INTO ongoing (account_id, site_id, my_color, opponent, opponent_rating, rated,
-              is_my_turn, seconds_left, fen, last_move)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              is_my_turn, seconds_left, fen, last_move, my_rating)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """.trimIndent(),
             accountId, game.gameId, if (game.myColor == Color.WHITE) "white" else "black", game.opponent.name,
             game.opponent.rating, if (game.rated) 1 else 0, if (game.isMyTurn) 1 else 0, game.secondsLeft, game.fen,
-            game.lastMove,
+            game.lastMove, game.myRating,
         )
     }
 
@@ -464,7 +468,7 @@ class GamesDb(val file: Path) : AutoCloseable {
     internal fun ongoing(accountId: Long): List<OngoingGame> =
         query(
             """
-            SELECT site_id, my_color, opponent, opponent_rating, rated, is_my_turn, seconds_left, fen, last_move
+            SELECT site_id, my_color, opponent, opponent_rating, rated, is_my_turn, seconds_left, fen, last_move, my_rating
             FROM ongoing WHERE account_id = ?
             ORDER BY is_my_turn DESC, seconds_left IS NULL, seconds_left, site_id
             """.trimIndent(),
@@ -482,6 +486,7 @@ class GamesDb(val file: Path) : AutoCloseable {
                             secondsLeft = st.longOrNull(6),
                             fen = st.getText(7),
                             lastMove = st.textOrNull(8),
+                            myRating = st.intOrNull(9),
                         ),
                     )
                 }
@@ -655,6 +660,7 @@ class GamesDb(val file: Path) : AutoCloseable {
               seconds_left INTEGER,
               fen TEXT NOT NULL,
               last_move TEXT,
+              my_rating INTEGER,
               PRIMARY KEY (account_id, site_id)
             ) WITHOUT ROWID
             """.trimIndent(),

@@ -292,9 +292,9 @@ private fun OngoingGame.toLine(me: String, secondsLeft: Long?): GameLine {
         // The side to move's time: yours, or the opponent's.
         date = if (secondsLeft == null) turn else "$turn · ${leftText(secondsLeft)}",
         white = if (iAmWhite) me else opponent.name,
-        whiteElo = if (iAmWhite) null else opponent.rating,
+        whiteElo = if (iAmWhite) myRating else opponent.rating,
         black = if (iAmWhite) opponent.name else me,
-        blackElo = if (iAmWhite) opponent.rating else null,
+        blackElo = if (iAmWhite) opponent.rating else myRating,
         result = "*",
         // Neither the site (always Lichess) nor rated: an uncluttered row
         // (developer).

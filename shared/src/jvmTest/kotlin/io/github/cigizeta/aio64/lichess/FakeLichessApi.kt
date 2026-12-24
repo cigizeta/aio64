@@ -16,9 +16,10 @@ open class FakeLichessApi : LichessApi, TokenApi {
     override fun accountName(): String = account
     override fun tokenInfo(token: String): TokenInfo? = scopes[token]?.let { TokenInfo(it, expires = null) }
     override fun ongoing(): List<OngoingGame> = ongoingGames.also { calls += "ongoing" }
-    /** Deadlines by game ID; not recorded in [calls]. */
-    var gameDeadlines: Map<String, Long> = emptyMap()
-    override fun deadlines(gameIds: List<String>): Map<String, Long> = gameDeadlines.filterKeys { it in gameIds }
+    /** Deadlines and ratings by game ID, null to fail; not recorded in [calls]. */
+    var infos: Map<String, ExportInfo>? = emptyMap()
+    override fun exportInfo(gameIds: List<String>): Map<String, ExportInfo> =
+        infos?.filterKeys { it in gameIds } ?: throw LichessException("export unavailable")
     override fun challenges(): ChallengeLists = challengeLists.also { calls += "challenges" }
     override fun lobbySeeks(): List<Seek> {
         calls += "seeks"

@@ -66,6 +66,21 @@ class CorrespondenceTest {
     }
 
     @Test
+    fun myRatingComesFromTheExportAndIsKeptWhenItFails() = runBlocking {
+        val api = FakeLichessApi()
+        val service = service(api, MemoryStore())
+        api.ongoingGames = listOf(game("w"), game("b").copy(myColor = Color.BLACK))
+        api.infos = mapOf("w" to ExportInfo(null, 2200, 1900), "b" to ExportInfo(null, 1900, 2210))
+        service.readAll()
+        val ratings = mapOf<String, Int?>("w" to 2200, "b" to 2210)
+        assertEquals(ratings, service.games.associate { it.gameId to it.myRating })
+
+        api.infos = null
+        service.readAll()
+        assertEquals(ratings, service.games.associate { it.gameId to it.myRating })
+    }
+
+    @Test
     fun aGameNoLongerListedHasEndedAndMovesToTheFinishedGames() = runBlocking {
         val api = FakeLichessApi()
         val store = MemoryStore()

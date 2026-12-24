@@ -118,8 +118,9 @@ class HttpLichessApi(
 
     // The playing list's own secondsLeft is not the clock (your full time on
     // the opponent's turn, off on yours): the export's last move time is.
+    // Nor does that list have your own rating; the export has both players'.
     // No moves, no PGN: only the game's fields. Up to 300 IDs a request.
-    override fun deadlines(gameIds: List<String>): Map<String, Long> {
+    override fun exportInfo(gameIds: List<String>): Map<String, ExportInfo> {
         if (gameIds.isEmpty()) return emptyMap()
         return gameIds.chunked(300).flatMap { ids ->
             val conn = open("/api/games/export/_ids?moves=false&pgnInJson=false", auth = true, accept = "application/x-ndjson")
@@ -128,7 +129,7 @@ class HttpLichessApi(
                 check(status)
                 text
             }
-            LichessPlay.deadlines(body).entries
+            LichessPlay.exportInfo(body).entries
         }.associate { it.key to it.value }
     }
 

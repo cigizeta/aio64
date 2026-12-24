@@ -54,11 +54,11 @@ interface TokenApi {
 interface LichessApi {
     fun ongoing(): List<OngoingGame>
 
-    /** When the side to move runs out of time in each of [gameIds], in
-     * epoch milliseconds: the last move's time plus the days per move (in
-     * correspondence, each move gives back the whole time). One request for
-     * all; games without a clock are left out. */
-    fun deadlines(gameIds: List<String>): Map<String, Long>
+    /** What [ongoing] lacks, for each of [gameIds]: when the side to move
+     * runs out of time (the last move's time plus the days per move: in
+     * correspondence, each move gives back the whole time) and both
+     * players' ratings. One request for all. */
+    fun exportInfo(gameIds: List<String>): Map<String, ExportInfo>
 
     fun challenges(): ChallengeLists
 

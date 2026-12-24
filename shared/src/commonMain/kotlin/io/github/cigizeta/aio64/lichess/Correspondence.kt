@@ -3,6 +3,7 @@ package io.github.cigizeta.aio64.lichess
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import io.github.cigizeta.aio64.chess.Color
 import io.github.cigizeta.aio64.games.GameRecord
 import io.github.cigizeta.aio64.games.Lichess
 import io.github.cigizeta.aio64.games.Parsed
@@ -355,23 +356,30 @@ class Correspondence(
     suspend fun readAll() {
         val me = owner() ?: return
         val read = withContext(io) { api.ongoing() }
-        // The side to move's real time left, from each game's deadline; a
-        // failed read keeps Lichess's own figure (the list still shows).
-        val deadlines = try {
-            withContext(io) { api.deadlines(read.map { it.gameId }) }
+        // The side to move's real time left, from each game's deadline, and
+        // your rating; a failed read keeps Lichess's own figure and the
+        // rating last stored (the list still shows).
+        val infos = try {
+            withContext(io) { api.exportInfo(read.map { it.gameId }) }
         } catch (e: LichessException) {
             emptyMap()
         }
         val wall = wallNow()
+        val stored = store.ongoing(me)
+        val storedRatings = stored.associate { it.gameId to it.myRating }
         val listed = read.map { g ->
-            deadlines[g.gameId]?.let { g.copy(secondsLeft = ((it - wall) / 1000).coerceAtLeast(0)) } ?: g
+            val info = infos[g.gameId]
+            val rating = if (g.myColor == Color.WHITE) info?.whiteRating else info?.blackRating
+            g.copy(
+                secondsLeft = info?.deadline?.let { ((it - wall) / 1000).coerceAtLeast(0) } ?: g.secondsLeft,
+                myRating = rating ?: storedRatings[g.gameId],
+            )
         }
         val listedIds = listed.map { it.gameId }.toSet()
 
         // Games stored as ongoing but no longer listed have ended. One that
         // cannot be downloaded now stays stored, and is tried at the next read.
         var failed: String? = null
-        val stored = store.ongoing(me)
         for (gone in stored.filter { it.gameId !in listedIds }) {
             try {
                 val record = end(me, gone.gameId) ?: continue
@@ -404,7 +412,7 @@ class Correspondence(
         }
         readAt = now()
         lastRead = wall
-        fromDeadline = deadlines.keys
+        fromDeadline = infos.filterValues { it.deadline != null }.keys
         games = sorted(listed)
         listRead = true
 

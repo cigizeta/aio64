@@ -35,7 +35,15 @@ data class OngoingGame(
     val fen: String,
     val lastMove: String?,
     val rated: Boolean,
+    /** Your rating in this game. Not in the ongoing list: it comes from the
+     * game's export ([ExportInfo]); null when unknown. */
+    val myRating: Int? = null,
 )
+
+/** What the ongoing list lacks, from a game's export: when the side to move
+ * runs out of time, in epoch milliseconds (null without a clock), and both
+ * players' ratings. */
+data class ExportInfo(val deadline: Long?, val whiteRating: Int?, val blackRating: Int?)
 
 /** A challenge received (incoming) or sent (outgoing). [daysPerTurn] is
  * null for an unlimited challenge, which Aio64 only receives, never sends. */
@@ -150,15 +158,20 @@ object LichessPlay {
         }
     }
 
-    /** The games export (NDJSON, one game a line): each game's deadline,
-     * its last move's time plus its days per move, in epoch milliseconds. */
-    fun deadlines(text: String): Map<String, Long> = text.lineSequence()
+    /** The games export (NDJSON, one game a line), by game ID. A deadline is
+     * the last move's time plus the days per move. */
+    fun exportInfo(text: String): Map<String, ExportInfo> = text.lineSequence()
         .mapNotNull { line -> parseObject(line.trim()) }
         .mapNotNull { g ->
             val id = g.str("id") ?: return@mapNotNull null
-            val days = g.int("daysPerTurn") ?: return@mapNotNull null
-            val last = g.long("lastMoveAt") ?: g.long("createdAt") ?: return@mapNotNull null
-            id to last + days * 86_400_000L
+            val days = g.int("daysPerTurn")
+            val last = g.long("lastMoveAt") ?: g.long("createdAt")
+            val players = g.obj("players")
+            id to ExportInfo(
+                deadline = if (days != null && last != null) last + days * 86_400_000L else null,
+                whiteRating = players?.obj("white")?.int("rating"),
+                blackRating = players?.obj("black")?.int("rating"),
+            )
         }
         .toMap()
 

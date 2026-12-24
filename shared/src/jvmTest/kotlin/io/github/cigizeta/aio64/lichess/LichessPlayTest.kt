@@ -12,16 +12,25 @@ import kotlin.test.assertTrue
 class LichessPlayTest {
 
     @Test
-    fun deadlinesAreTheLastMovePlusTheDaysPerMove() {
+    fun theExportGivesDeadlinesAndRatings() {
         val day = 86_400_000L
         val text = """
-            {"id":"a","daysPerTurn":3,"lastMoveAt":1000,"createdAt":1}
+            {"id":"a","daysPerTurn":3,"lastMoveAt":1000,"createdAt":1,"players":{"white":{"rating":2200},"black":{"rating":2100}}}
             {"id":"b","daysPerTurn":1,"createdAt":500}
             {"id":"c","lastMoveAt":1000}
             not json
         """.trimIndent()
-        assertEquals(mapOf("a" to 1000 + 3 * day, "b" to 500 + day), LichessPlay.deadlines(text))
+        assertEquals(
+            mapOf(
+                "a" to ExportInfo(1000 + 3 * day, 2200, 2100),
+                "b" to ExportInfo(500 + day, null, null),
+                // No days per move: no clock.
+                "c" to ExportInfo(null, null, null),
+            ),
+            LichessPlay.exportInfo(text),
+        )
     }
+
     private fun oneLine(s: String) = s.trimIndent().replace("\n", "")
 
     @Test
