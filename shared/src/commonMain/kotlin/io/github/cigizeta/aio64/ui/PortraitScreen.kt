@@ -252,7 +252,8 @@ fun PortraitScreen(
             state.noteGame != null -> "Post Analysis"
             // A watched game: how it stands, "0-1 · Checkmate" once over
             // (developer, 2026-12-24).
-            tree.isWatching -> "Playing"
+            // Not "Playing": that is only for your own games.
+            tree.isWatching -> "Watching"
             watched -> gameEnd(tree) ?: "Game over"
             else -> "Analysis"
         }

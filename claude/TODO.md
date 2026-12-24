@@ -29,7 +29,7 @@ with its plan (to move to `done/` once the developer confirms it):
 - Find a way to signal that a game has ended, for ongoing games and
   watched bots' games alike, with a good user experience (developer,
   2026-12-24). Design first. Today: an ongoing game shows a dialog
-  (game-end-plan.md); a bots' game's title turns from "Playing" to the
+  (game-end-plan.md); a bots' game's title turns from "Watching" to the
   result, and the strips beside every board show each side's points.
 - Game review version 1: implemented and tried on the desktop
   (game-review-plan.md, its Progress section); constants to tune by

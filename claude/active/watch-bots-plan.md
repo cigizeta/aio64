@@ -140,7 +140,7 @@ hand, and the server's source):
 - The top bars no longer repeat the names in the strips, but say how the
   game stands (developer, 2026-12-24). An ongoing game: "Your turn" or
   "Waiting for your opponent", in place of the line above its moves. A
-  watched one: "Playing", then the result ("0-1 · Checkmate"). A finished
+  watched one: "Watching", then the result ("0-1 · Checkmate"). A finished
   one: "Post Analysis", always.
 - One line above the moves, not scrolling, only when needed: "Connecting to
   Lichess...", or the Live button when an earlier move is shown. No note
