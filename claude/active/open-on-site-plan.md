@@ -1,6 +1,6 @@
 # Open on Lichess or Chess.com, and no greyed items in ☰ -- Plan
 
-Status: approved and written (2026-12-25); not built or tried yet.
+Status: approved and written (2026-12-25); the tests pass, being dog-fooded.
 
 ## Rule (developer, 2026-12-25)
 

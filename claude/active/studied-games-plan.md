@@ -1,6 +1,6 @@
 # Games marked as studied -- Plan
 
-Status: approved (developer, 2026-12-25); written, not yet built or tested. The design was discussed with the
+Status: approved (developer, 2026-12-25); written; the tests pass, being dog-fooded. The design was discussed with the
 developer the same day; the checkmark's two places and the menu are the
 developer's.
 

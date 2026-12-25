@@ -44,7 +44,7 @@ with its plan (to move to `done/` once the developer confirms it):
   (review-service-plan.md, "To check").
 - Reviews are interrupted, they never fail: any trouble with Stockfish means
   a fresh one, and the review resumes. Approved and written (2026-12-25,
-  review-interruptions-plan.md), not yet built or tried.
+  review-interruptions-plan.md); the tests pass, being dog-fooded.
 - Review again, when the rules have changed since a game's review, and no
   review without a move by each side: written, first tried by the developer
   (2026-12-25); the plan's checks are still open (review-again-plan.md).
@@ -53,24 +53,26 @@ with its plan (to move to `done/` once the developer confirms it):
   settled: one button, "Review deeper", going one level up, offered only for
   a review made with today's rules.
 - Finished games marked as studied, a checkmark in the list and in the
-  board's title: approved and written (2026-12-25), not yet built or tried
-  (studied-games-plan.md).
+  board's title: approved and written (2026-12-25); the tests pass, being
+  dog-fooded (studied-games-plan.md).
 - TV in place of Bots: any Lichess account can be watched, Stockfish only
   between bots; "monitored" and "watched" accounts. Approved and written
   (2026-12-25, tv-plan.md); the tests pass, being tried on the phone.
 - Open on Lichess or Chess.com in ☰, and no greyed items there: approved and
-  written (2026-12-25, open-on-site-plan.md), not yet built or tried. Open:
-  the engine's chip, an empty box on TV with a person playing.
+  written (2026-12-25, open-on-site-plan.md); the tests pass, being
+  dog-fooded. The engine's chip on TV with a person playing: settled, the
+  greyed empty box, as wherever the engine is off (hide-eval-bar-plan.md).
 - Move sounds, turned on and off in every board's ☰: approved and written
-  (2026-12-25, move-sounds-plan.md), not yet built or tried. The sounds
+  (2026-12-25, move-sounds-plan.md); the tests pass, being dog-fooded. The sounds
   were chosen by ear on a trial page; to be heard on the phone.
 - No evaluation bar while the engine is off, paused or reviewing, and its
-  chip greyed out and empty whenever it is off: approved and written (2026-12-25, hide-eval-bar-plan.md), not yet built or tried.
+  chip greyed out and empty whenever it is off: approved and written
+  (2026-12-25, hide-eval-bar-plan.md); the tests pass, being dog-fooded.
 - Ask AI borrows the engine from the reviews, and has a paused one analyze
   the position: approved and written (2026-12-25,
-  ask-borrows-engine-plan.md), not yet built or tried.
+  ask-borrows-engine-plan.md); the tests pass, being dog-fooded.
 - Aborted games noticed on TV and on the playing board, and notified: approved
-  and written (2026-12-25, aborted-games-plan.md), not yet built. To be seen
+  and written (2026-12-25, aborted-games-plan.md); the tests pass. To be seen
   when one happens, which cannot be arranged (developer): it holds up nothing.
 - When Stockfish is updated (its version, its network, or an option that
   changes how it plays or scores): a second version number, the engine's,

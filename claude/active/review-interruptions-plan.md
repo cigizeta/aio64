@@ -1,6 +1,6 @@
 # Reviews are interrupted, they never fail -- Plan
 
-Status: approved (developer, 2026-12-25) and written, not yet built or tried.
+Status: approved (developer, 2026-12-25) and written; the tests pass, being dog-fooded.
 Replaces, in review-service-plan.md, the rule that a
 search without a result makes the game leave the queue.
 

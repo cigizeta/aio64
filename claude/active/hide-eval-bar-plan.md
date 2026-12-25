@@ -1,6 +1,6 @@
 # No evaluation bar while the engine is off or paused
 
-Approved by the developer, 2026-12-25. Written, not yet built or tried.
+Approved by the developer, 2026-12-25. Written; the tests pass, being dog-fooded.
 
 ## Why
 

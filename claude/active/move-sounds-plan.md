@@ -1,6 +1,6 @@
 # Move sounds, turned on and off in ☰ -- Plan
 
-Status: approved and written (2026-12-25); not built or tried yet.
+Status: approved and written (2026-12-25); the tests pass, being dog-fooded.
 
 ## What it does (developer, 2026-12-25)
 

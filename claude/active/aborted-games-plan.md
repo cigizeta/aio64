@@ -1,6 +1,6 @@
 # Aborted games
 
-Approved and written 2026-12-25; not yet built or tried. The causes were
+Approved and written 2026-12-25; the tests pass, not yet seen happen. The causes were
 found by reading Aio64's code and Lichess's published source, not reproduced.
 
 ## What was wrong
