@@ -34,9 +34,29 @@ with its plan (to move to `done/` once the developer confirms it):
 - Game review version 1: implemented and tried on the desktop
   (game-review-plan.md, its Progress section); constants to tune by
   dog-fooding.
-- Reviews much slower on the phone: settled (developer, 2026-12-23) by
-  one Stockfish at a time, the review's with four threads and the same
-  node budgets (review-one-engine-plan.md).
+- Reviews do not end on the phone when the app is out of sight: Android
+  stops the app to free memory. Written and in use on the phone
+  (2026-12-25), some checks still open: a foreground service while games are queued, a dead
+  Stockfish started again, the hash fixed at 64 MiB, reviews always on two
+  threads (one was too slow) and in two passes, depth 16 then 20, the
+  second only where a symbol is at stake, WDL gone (the bar and the reviews on Elo's
+  formula), no notification for a completed review
+  (review-service-plan.md, "To check").
+- Review again, when the rules have changed since a game's review, and no
+  review without a move by each side: written, first tried by the developer
+  (2026-12-25); the plan's checks are still open (review-again-plan.md).
+- To do after it (developer, 2026-12-25): review levels, by depth alone.
+  Pass 1 / pass 2: 16/20 (today's only level), 18/22, 20/24. Proposed, not
+  settled: one button, "Review deeper", going one level up, offered only for
+  a review made with today's rules.
+- When Stockfish is updated (its version, its network, or an option that
+  changes how it plays or scores): a second version number, the engine's,
+  beside the rules' (developer, 2026-12-25). Stored with each evaluation and
+  each review, 1 for all those made so far. A review is outdated when either
+  number is older than today's; "Review again" reuses only evaluations of
+  today's engine, so it is just slower after an update. Nothing is cleared:
+  a new evaluation replaces the old one of its position. Not for depth
+  (stored with each result), threads or hash. Not written yet.
 - Android notifications pop up: `IMPORTANCE_HIGH`, then no message
   category. The app's settings allow pop-ups. alfiere posts the same way
   (high importance, no category), and under Do Not Disturb it shows in

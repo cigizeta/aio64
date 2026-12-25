@@ -1,6 +1,7 @@
 package io.github.cigizeta.aio64.games
 
-import io.github.cigizeta.aio64.engine.Wdl
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import androidx.sqlite.execSQL
 import io.github.cigizeta.aio64.review.Eval
 import io.github.cigizeta.aio64.review.StoredReview
 import io.github.cigizeta.aio64.settings.Account
@@ -127,15 +128,59 @@ class ReviewStoreTest {
     fun aDeeperEvalAnswersAShallowerRequest() {
         db().use { db ->
             val key = "8/8/8/8/8/8/8/K6k w - - 0"
-            val eval = Eval(Wdl(100, 800, 100), listOf("a1a2", "h1h2"))
-            db.saveEval(key, 4_000_000, "", eval)
-            assertEquals(eval, db.eval(key, 2_000_000, ""))
-            assertEquals(eval, db.eval(key, 4_000_000, ""))
-            assertNull(db.eval(key, 8_000_000, ""))
+            val eval = Eval(cp = -35, mate = null, pv = listOf("a1a2", "h1h2"))
+            db.saveEval(key, 20, "", eval)
+            assertEquals(eval, db.eval(key, 16, ""))
+            assertEquals(eval, db.eval(key, 20, ""))
+            assertNull(db.eval(key, 24, ""))
             // The restricted moves are part of the key.
-            assertNull(db.eval(key, 2_000_000, "a1a2"))
-            db.saveEval(key, 4_000_000, "a1b1 a1b2", eval)
-            assertEquals(eval, db.eval(key, 4_000_000, "a1b1 a1b2"))
+            assertNull(db.eval(key, 16, "a1a2"))
+            val mate = Eval(cp = null, mate = 3, pv = listOf("a1b1"))
+            db.saveEval(key, 20, "a1b1 a1b2", mate)
+            assertEquals(mate, db.eval(key, 20, "a1b1 a1b2"))
+        }
+    }
+
+    /** Results kept by node budget have no known depth: dropped, their table
+     * made again. The saved reviews stay. */
+    @Test
+    fun oldEvalsAreDroppedAndReviewsKept() {
+        val file = Files.createTempDirectory("aio64-review-test").resolve(GamesDb.FILE_NAME)
+        val key = "8/8/8/8/8/8/8/K6k w - - 0"
+        val conn = BundledSQLiteDriver().open(file.toString())
+        conn.execSQL(
+            "CREATE TABLE evals (fen TEXT NOT NULL, moves TEXT NOT NULL, nodes INTEGER NOT NULL, cp INTEGER, " +
+                "mate INTEGER, pv TEXT NOT NULL, PRIMARY KEY (fen, moves, nodes)) WITHOUT ROWID",
+        )
+        conn.execSQL("INSERT INTO evals VALUES ('$key', '', 4000000, 35, NULL, 'a1a2')")
+        conn.execSQL("CREATE TABLE reviews (game_id INTEGER PRIMARY KEY, reviewed_at INTEGER NOT NULL, classes TEXT NOT NULL)")
+        conn.execSQL("INSERT INTO reviews VALUES (1, 10, 'bgi')")
+        conn.close()
+        GamesDb(file).use { db ->
+            assertNull(db.eval(key, 16, ""))
+            val eval = Eval(cp = 0, mate = null, pv = listOf("a1a2"))
+            db.saveEval(key, 16, "", eval)
+            assertEquals(eval, db.eval(key, 16, ""))
+            // The first game stored gets ID 1: the old review is its own.
+            db.of(me).storeGame(game("g1"))
+            // Saved before the rules had versions.
+            assertEquals(StoredReview(10, "bgi", rules = 0), db.review(Site.Lichess, "g1"))
+            val again = StoredReview(20, "bbb", rules = 7)
+            db.saveReview(Site.Lichess, "g1", again)
+            assertEquals(again, db.review(Site.Lichess, "g1"))
+        }
+    }
+
+    @Test
+    fun aGameNeedsAMoveByEachSide() {
+        db().use { db ->
+            db.of(me).storeGame(game("none", endedAt = 3).copy(moves = emptyList()))
+            db.of(me).storeGame(game("one", endedAt = 2).copy(moves = listOf("e2e4")))
+            db.of(me).storeGame(game("two", endedAt = 1).copy(moves = listOf("e2e4", "e7e5")))
+            assertFalse(db.enqueue(Site.Lichess, "none", 1))
+            assertFalse(db.enqueue(Site.Lichess, "one", 2))
+            assertTrue(db.enqueue(Site.Lichess, "two", 3))
+            assertEquals(listOf(false, false, true), db.games(GameFilter(), listOf(me), 0, 10).map { it.reviewable })
         }
     }
 }

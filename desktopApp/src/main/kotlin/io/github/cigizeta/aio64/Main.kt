@@ -33,7 +33,6 @@ import io.github.cigizeta.aio64.games.GamesDb
 import io.github.cigizeta.aio64.games.LocalGames
 import io.github.cigizeta.aio64.games.MAX_ACCOUNTS
 import io.github.cigizeta.aio64.games.ResourceOpenings
-import io.github.cigizeta.aio64.games.key
 import io.github.cigizeta.aio64.lichess.Correspondence
 import io.github.cigizeta.aio64.lichess.BotGames
 import io.github.cigizeta.aio64.lichess.HttpLichessApi
@@ -43,9 +42,6 @@ import io.github.cigizeta.aio64.lichess.LichessOAuth
 import io.github.cigizeta.aio64.lichess.LichessToken
 import io.github.cigizeta.aio64.lichess.lichessAccount
 import io.github.cigizeta.aio64.notes.NoteStore
-import io.github.cigizeta.aio64.review.reviewReadyText
-import io.github.cigizeta.aio64.review.reviewTag
-import io.github.cigizeta.aio64.settings.Site
 import io.github.cigizeta.aio64.toast.registerStartup
 import io.github.cigizeta.aio64.settings.CredentialStore
 import io.github.cigizeta.aio64.settings.DataDir
@@ -188,7 +184,7 @@ fun main(args: Array<String>) {
         java.io.File(System.getProperty("compose.application.resources.dir").orEmpty(), "stockfish.exe")
     }
     // One Stockfish: game reviews borrow it (see AnalysisState).
-    val launcher = EngineProcess.launcher(stockfish)
+    val launcher = EngineProcess.launcher(stockfish, onDied = { dead -> EventQueue.invokeLater { state.engineDied(dead) } })
     // One thread starts engines in order, so quick option changes cannot
     // race: the last options win.
     val engineStarter = Executors.newSingleThreadExecutor { Thread(it, "engine-start").apply { isDaemon = true } }
@@ -217,6 +213,7 @@ fun main(args: Array<String>) {
     state.notes = NotesState(NoteStore(DataDir.path.resolve("game-notes").toFile()))
 
     // The engine starts in the background so the window opens at once.
+    state.restartEngine = { startEngine(currentSettings.engineOptions()) }
     startEngine(currentSettings.engineOptions())
     // Lichess correspondence games: alive as long as the app, restarted when
     // the token changes. Its state is Compose state, so it runs on the UI
@@ -225,6 +222,8 @@ fun main(args: Array<String>) {
     // Dispatchers.Main would need kotlinx-coroutines-swing, which the app
     // does not include.
     val appScope = CoroutineScope(SupervisorJob() + UiDispatcher)
+    // Game reviews, with the window open or hidden in the tray.
+    appScope.launch { state.runReviewQueue() }
     // Toasts for the opponent's moves and endings, as the phone's
     // notifications; a click opens the game in Aio64, through the link the
     // packaged exe registered (developer, 2026-12-22).
@@ -319,29 +318,7 @@ fun main(args: Array<String>) {
             }
         }
     }
-    fun openClicked(clicked: Clicked) {
-        when (clicked) {
-            is ClickedGame -> openGame(clicked)
-            is ClickedReview -> {
-                state.settingsOpen = false
-                state.aboutOpen = false
-                state.seeksOpen = false
-                state.botGamesOpen = false
-                appScope.launch { state.openReview(clicked.site, clicked.siteId) }
-            }
-        }
-    }
-    clicked?.let(::openClicked)
-
-    // "Review ready", unless that game's Review tab is in sight (developer,
-    // 2026-12-23: as the ChatGPT web app, no toast for what is seen).
-    state.onReviewDone = { record ->
-        val seen = !windowHidden && !windowMinimized && state.reviewSeen(record.site, record.siteId)
-        if (!seen) {
-            val (title, text) = reviewReadyText(record, currentSettings.accounts)
-            notifier.show(reviewTag(record.site, record.siteId), title, text, ClickedReview(record.site, record.siteId).link)
-        }
-    }
+    clicked?.let(::openGame)
 
     // The window: hidden in the tray (closed, or started at sign-in) or
     // shown. Another Aio64 started, or the tray's click: shown, in front,
@@ -359,9 +336,9 @@ fun main(args: Array<String>) {
                 // The background check found Aio64 running: it does the
                 // work itself, so nothing to do.
                 message == Instance.UPDATE -> Unit
-                else -> Clicked.fromMessage(message)?.let {
+                else -> ClickedGame.fromMessage(message)?.let {
                     raise()
-                    openClicked(it)
+                    openGame(it)
                 }
             }
         }
@@ -463,20 +440,15 @@ fun main(args: Array<String>) {
                 .collect { correspondence.watch(it) }
         }
 
-        // A game seen on the board: its toast goes, as on the phone; a
-        // review seen on its Review tab: its "Review ready" goes.
+        // A game seen on the board: its toast goes, as on the phone.
         LaunchedEffect(Unit) {
-            snapshotFlow { Triple(state.boardShown, state.revision to state.analysisTab, windowState.isMinimized to shown) }
+            snapshotFlow { Triple(state.boardShown, state.revision, windowState.isMinimized to shown) }
                 .collect { (_, _, window) ->
                     windowMinimized = window.first
                     state.minimized = window.first
                     windowHidden = !window.second
                     val gameId = state.tree.live?.gameId
                     if (gameId != null && onBoard(gameId)) notifier.cancel(gameId)
-                    val review = state.reviewKey()
-                    if (review != null && !windowHidden && !windowMinimized && state.reviewSeen(review.first, review.second)) {
-                        notifier.cancel(reviewTag(review.first, review.second))
-                    }
                 }
         }
 
@@ -652,49 +624,29 @@ fun main(args: Array<String>) {
  */
 private val exe: String? = System.getProperty("jpackage.app-path")?.takeIf { java.io.File(it).isFile }
 
-/** What a toast's link opens, handed to an open window as its [message]. */
-sealed interface Clicked {
-    val message: String
+/** A correspondence toast's game: its link opens it, `<scheme>:game/<id>`
+ * or `<scheme>:ended/<id>`. Handed to an open window as its [message]. */
+data class ClickedGame(val gameId: String, val ended: Boolean) {
+    val link: String get() = "$SCHEME:${if (ended) "ended" else "game"}/$gameId"
+    val message: String get() = "open $gameId $ended"
 
     companion object {
-        fun fromMessage(message: String): Clicked? {
+        fun fromMessage(message: String): ClickedGame? {
             val parts = message.split(' ')
-            return when {
-                parts.size == 3 && parts[0] == "open" -> ClickedGame(parts[1], parts[2] == "true")
-                parts.size == 3 && parts[0] == "review" ->
-                    Site.entries.firstOrNull { it.key == parts[1] }?.let { ClickedReview(it, parts[2]) }
-                else -> null
-            }
+            return if (parts.size == 3 && parts[0] == "open") ClickedGame(parts[1], parts[2] == "true") else null
         }
     }
 }
 
-/** A correspondence toast's game: its link opens it, `<scheme>:game/<id>`
- * or `<scheme>:ended/<id>`. */
-data class ClickedGame(val gameId: String, val ended: Boolean) : Clicked {
-    val link: String get() = "$SCHEME:${if (ended) "ended" else "game"}/$gameId"
-    override val message: String get() = "open $gameId $ended"
-}
-
-/** A "Review ready" toast's game, opened on its Review tab:
- * `<scheme>:review/<site>/<id>`. */
-data class ClickedReview(val site: Site, val siteId: String) : Clicked {
-    val link: String get() = "$SCHEME:review/${site.key}/$siteId"
-    override val message: String get() = "review ${site.key} $siteId"
-}
-
-/** What a toast's link opens, or null for any other argument. */
-private fun clickedLink(arg: String): Clicked? {
+/** The game a toast's link opens, or null for any other argument (a review's
+ * toast from an earlier version among them, which then only shows Aio64). */
+private fun clickedLink(arg: String): ClickedGame? {
     val path = arg.removePrefix("$SCHEME:").takeIf { it != arg }?.trimEnd('/') ?: return null
     val parts = path.split('/')
     fun safe(id: String) = id.takeIf { it.isNotEmpty() && it.all(Char::isLetterOrDigit) }
     return when {
         parts.size == 2 && parts[0] == "game" -> safe(parts[1])?.let { ClickedGame(it, ended = false) }
         parts.size == 2 && parts[0] == "ended" -> safe(parts[1])?.let { ClickedGame(it, ended = true) }
-        parts.size == 3 && parts[0] == "review" -> {
-            val site = Site.entries.firstOrNull { it.key == parts[1] } ?: return null
-            safe(parts[2])?.let { ClickedReview(site, it) }
-        }
         else -> null
     }
 }

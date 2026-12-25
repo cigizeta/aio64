@@ -19,7 +19,7 @@ class SettingsTest {
     fun roundTrip() {
         val dir = tempDir()
         val settings = Settings(
-            engine = EngineOptions(lines = 5, depth = null, threads = 2, hashMb = 512),
+            engine = EngineOptions(lines = 5, depth = null, threads = 2),
             aiApp = "some.app",
             accounts = listOf(Account(Site.Lichess, "alice"), Account(Site.ChessCom, "bob")),
             seek = SeekChoices(days = 7, rated = false, below = 100, above = 200),
@@ -57,26 +57,32 @@ class SettingsTest {
         assertEquals(EngineOptions.desktopDefaults(Runtime.getRuntime().availableProcessors()), settings.engineOptions())
     }
 
+    /** The hash was an option until 2026-12-25: a saved one is ignored, the
+     * other options kept. */
+    @Test
+    fun oldHashIsIgnored() {
+        val dir = tempDir()
+        Files.writeString(dir.resolve("settings.json"), """{"engine": {"lines": 2, "depth": 24, "threads": 2, "hashMb": 512}}""")
+        assertEquals(EngineOptions(lines = 2, depth = 24, threads = 2), SettingsStore(dir).load().engine)
+    }
+
     @Test
     fun engineOptionsAreBroughtIntoRange() {
-        val wild = EngineOptions(lines = 9, depth = 99, threads = 64, hashMb = 300)
-        assertEquals(EngineOptions(lines = 3, depth = 40, threads = 8, hashMb = 256), wild.normalized(cores = 8))
+        val wild = EngineOptions(lines = 9, depth = 99, threads = 64)
+        assertEquals(EngineOptions(lines = 3, depth = 40, threads = 8), wild.normalized(cores = 8))
         // At most three lines now: a saved 4 or 5 reads as 3.
-        assertEquals(3, EngineOptions(5, 24, 1, 64).normalized(cores = 8).lines)
-        assertEquals(3, EngineOptions(4, 24, 1, 64).normalized(cores = 8).lines)
-        assertEquals(2, EngineOptions(2, 24, 1, 64).normalized(cores = 8).lines)
-        val low = EngineOptions(lines = 0, depth = 5, threads = 0, hashMb = 1)
-        assertEquals(EngineOptions(lines = 1, depth = 20, threads = 1, hashMb = 16), low.normalized(cores = 8))
-        // The phone's lower memory limit.
-        assertEquals(256, EngineOptions(3, 24, 2, 1024).normalized(cores = 8, maxHashMb = 256).hashMb)
-        assertEquals(64, EngineOptions(3, 24, 2, 64).normalized(cores = 8, maxHashMb = 256).hashMb)
+        assertEquals(3, EngineOptions(5, 24, 1).normalized(cores = 8).lines)
+        assertEquals(3, EngineOptions(4, 24, 1).normalized(cores = 8).lines)
+        assertEquals(2, EngineOptions(2, 24, 1).normalized(cores = 8).lines)
+        val low = EngineOptions(lines = 0, depth = 5, threads = 0)
+        assertEquals(EngineOptions(lines = 1, depth = 20, threads = 1), low.normalized(cores = 8))
         // Infinite stays infinite.
-        assertNull(EngineOptions(3, null, 2, 64).normalized(cores = 8).depth)
+        assertNull(EngineOptions(3, null, 2).normalized(cores = 8).depth)
     }
 
     @Test
     fun infiniteOffReturnsToThePreviousDepth() {
-        val before = EngineOptions(lines = 3, depth = 30, threads = 1, hashMb = 64)
+        val before = EngineOptions(lines = 3, depth = 30, threads = 1)
         val infinite = before.toggleInfinite(default = 24)
         assertNull(infinite.depth)
         // The previous depth survives the file and the range check.
@@ -85,12 +91,12 @@ class SettingsTest {
         val loaded = SettingsStore(dir).load().engine!!.normalized(cores = 8)
         assertEquals(before, loaded.toggleInfinite(default = 24))
         // Unknown (a file from before it was remembered): the default.
-        assertEquals(24, EngineOptions(3, null, 1, 64).toggleInfinite(default = 24).depth)
+        assertEquals(24, EngineOptions(3, null, 1).toggleInfinite(default = 24).depth)
     }
 
     @Test
     fun desktopDefaults() {
-        assertEquals(EngineOptions(lines = 3, depth = 30, threads = 4, hashMb = 256), EngineOptions.desktopDefaults(8))
+        assertEquals(EngineOptions(lines = 3, depth = 30, threads = 4), EngineOptions.desktopDefaults(8))
         assertEquals(1, EngineOptions.desktopDefaults(1).threads)
     }
 

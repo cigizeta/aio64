@@ -2,6 +2,9 @@
 
 Status: discussion (developer, 2026-12-23), no plan yet. Follows
 review-one-engine-plan.md (implemented, pushed), which it will replace.
+Superseded in part by review-service-plan.md (2026-12-25): a foreground
+service on Android, one thread and a fixed hash for reviews, two passes, no
+WDL.
 
 ## Decided
 

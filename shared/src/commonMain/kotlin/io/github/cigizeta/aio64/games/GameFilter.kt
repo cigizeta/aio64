@@ -101,4 +101,6 @@ data class GameSummary(
     val whiteMovesFirst: Boolean = true,
     /** The game's review, one class code per ply, or null. */
     val reviewClasses: String? = null,
+    /** Whether each side made a move: a shorter game is not reviewed. */
+    val reviewable: Boolean = true,
 )

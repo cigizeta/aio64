@@ -4,7 +4,6 @@ import io.github.cigizeta.aio64.chess.GameTree
 import io.github.cigizeta.aio64.chess.Trees
 import io.github.cigizeta.aio64.engine.Analyzer
 import io.github.cigizeta.aio64.engine.InfoLine
-import io.github.cigizeta.aio64.engine.Wdl
 import io.github.cigizeta.aio64.games.AccountSummary
 import io.github.cigizeta.aio64.games.GameAt
 import io.github.cigizeta.aio64.games.GameFilter
@@ -44,8 +43,8 @@ class ReviewStateTest {
      * one played: every move comes out excellent. */
     private class FakeEngine : ReviewEngine {
         override val name = "Fake"
-        override fun search(fen: String, nodes: Long, searchmoves: List<String>?): InfoLine? =
-            InfoLine(1, 20, 0, null, listOf("a2a3"), Wdl(100, 800, 100))
+        override fun search(fen: String, depth: Int, searchmoves: List<String>?): InfoLine? =
+            InfoLine(1, 20, 0, null, listOf("a2a3"))
         override fun cancel() {}
         override fun close() {}
     }
@@ -209,7 +208,7 @@ class ReviewStateTest {
             override fun reviewEngine() = object : ReviewEngine {
                 @Volatile private var cancelled = false
                 override val name = "Slow"
-                override fun search(fen: String, nodes: Long, searchmoves: List<String>?): InfoLine? {
+                override fun search(fen: String, depth: Int, searchmoves: List<String>?): InfoLine? {
                     reviewing = true
                     while (!cancelled) Thread.sleep(5)
                     reviewing = false
@@ -236,6 +235,81 @@ class ReviewStateTest {
         }
         assertEquals(listOf(Site.Lichess to "g1"), games.queued)
         assertTrue(games.saved.isEmpty())
+    }
+
+    /** An engine whose process has ended: every search gives nothing. */
+    private class DeadBoard : Analyzer {
+        @Volatile var searches = 0
+        override val name = "Dead"
+        override val alive = false
+        override fun analyze(fen: String) {}
+        override fun stop() {}
+        override fun close() {}
+        override fun reviewEngine() = object : ReviewEngine {
+            override val name = "Dead"
+            override fun search(fen: String, depth: Int, searchmoves: List<String>?): InfoLine? {
+                searches++
+                return null
+            }
+            override fun cancel() {}
+            override fun close() {}
+        }
+    }
+
+    @Test
+    fun aDeadEngineIsReplacedAndTheReviewGoesOn() {
+        val games = FakeGames(record)
+        val state = AnalysisState(Trees(GameTree()))
+        state.games = games
+        var restarts = 0
+        state.restartEngine = {
+            restarts++
+            state.attachEngine(BoardEngine())
+        }
+        val first = BoardEngine()
+        state.attachEngine(first)
+        runBlocking { state.queueReview(Site.Lichess, "g1") }
+        state.engineDied(first)
+        assertEquals(1, restarts)
+        // Told again of the old one: already replaced.
+        state.engineDied(first)
+        assertEquals(1, restarts)
+        assertTrue(state.reviewsPending)
+        state.drainQueue(games)
+        assertEquals(listOf("g1"), games.saved.map { it.first })
+        assertEquals(false, state.reviewsPending)
+    }
+
+    @Test
+    fun anEngineThatKeepsDyingIsGivenUpUntilTheAppIsOpenedAgain() {
+        val games = FakeGames(record)
+        val state = AnalysisState(Trees(GameTree()))
+        state.games = games
+        val dead = DeadBoard()
+        var works = false
+        var restarts = 0
+        // Dead at once: attaching it tells so.
+        state.restartEngine = {
+            restarts++
+            state.attachEngine(if (works) BoardEngine() else dead)
+        }
+        runBlocking { state.queueReview(Site.Lichess, "g1") }
+        state.attachEngine(dead)
+        assertEquals(AnalysisState.MAX_ENGINE_DEATHS - 1, restarts)
+        assertEquals("Stockfish keeps stopping.", state.engineStatus)
+        assertEquals(false, state.reviewsPending)
+        assertEquals(listOf(Site.Lichess to "g1"), games.queued)
+        runBlocking {
+            val loop = launch { state.runReviewQueue() }
+            delay(100)
+            assertEquals(0, dead.searches, "a dead engine was asked")
+            works = true
+            state.appHidden(true)
+            state.appHidden(false)
+            withTimeout(10_000) { while (games.saved.isEmpty()) delay(10) }
+            loop.cancel()
+        }
+        assertEquals(AnalysisState.MAX_ENGINE_DEATHS, restarts)
     }
 
     @Test
@@ -275,6 +349,43 @@ class ReviewStateTest {
         runBlocking { state.loadReview() }
         assertEquals("bxm", state.boardReview()?.classes)
         assertEquals(MoveClass.BLUNDER, state.classOf(state.tree.root.children.first().children.first()))
+    }
+
+    @Test
+    fun anOutdatedReviewStaysUntilTheNewOne() {
+        val games = FakeGames(record)
+        games.stored = StoredReview(1, "bxm", rules = 0)
+        val state = state(games)
+        state.openPlayed(record)
+        runBlocking { state.loadReview() }
+        assertEquals(AnalysisState.ReviewState.Done, state.reviewState())
+        assertEquals(true, state.boardReview()?.outdated)
+
+        runBlocking { state.queueReview() }
+        assertEquals(AnalysisState.ReviewState.Queued, state.reviewState())
+        assertEquals("bxm", state.boardReview()?.classes)
+        // Cancelled: as before.
+        runBlocking { state.cancelReview() }
+        assertEquals(AnalysisState.ReviewState.Done, state.reviewState())
+        assertEquals("bxm", state.boardReview()?.classes)
+
+        runBlocking { state.queueReview() }
+        state.drainQueue(games)
+        assertEquals("eee", state.boardReview()?.classes)
+        assertEquals(false, state.boardReview()?.outdated)
+    }
+
+    @Test
+    fun aGameWithoutAMoveByEachSideIsNotReviewed() {
+        val short = record.copy(moves = listOf("e2e4"))
+        val games = FakeGames(short)
+        val state = state(games)
+        state.openPlayed(short)
+        assertEquals(AnalysisState.ReviewState.TooShort, state.reviewState())
+        // Queued before such games were refused: it leaves the queue.
+        runBlocking { state.queueReview() }
+        state.drainQueue(games)
+        assertTrue(games.saved.isEmpty())
     }
 
     @Test

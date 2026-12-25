@@ -9,8 +9,8 @@ import io.github.cigizeta.aio64.chess.Position
 import io.github.cigizeta.aio64.chess.START_FEN
 import io.github.cigizeta.aio64.lichess.OngoingGame
 import io.github.cigizeta.aio64.lichess.Player
-import io.github.cigizeta.aio64.engine.Wdl
 import io.github.cigizeta.aio64.review.Eval
+import io.github.cigizeta.aio64.review.ReviewRules
 import io.github.cigizeta.aio64.review.StoredReview
 import io.github.cigizeta.aio64.settings.Account
 import io.github.cigizeta.aio64.settings.Site
@@ -65,7 +65,17 @@ class GamesDb(val file: Path) : AutoCloseable {
                 // dropped (developer, 2026-12-23): only a few test reviews existed.
                 val leveled = conn.prepare("SELECT 1 FROM pragma_table_info('reviews') WHERE name = 'level'").use { it.step() }
                 if (leveled) conn.execSQL("DROP TABLE reviews")
+                // The engine's results once were kept by node budget (a `nodes`
+                // column), the first ones without a score: their depth is not
+                // known (2026-12-25), so they are searched again. The saved
+                // reviews stay.
+                val byNodes = conn.prepare("SELECT 1 FROM pragma_table_info('evals') WHERE name = 'nodes'").use { it.step() }
+                if (byNodes) conn.execSQL("DROP TABLE evals")
                 TABLES.forEach { conn.execSQL(it) }
+                // The rules' version came later (2026-12-25): added, the
+                // reviews kept, as made with older rules.
+                val rules = conn.prepare("SELECT 1 FROM pragma_table_info('reviews') WHERE name = 'rules'").use { it.step() }
+                if (!rules) conn.execSQL("ALTER TABLE reviews ADD COLUMN rules INTEGER NOT NULL DEFAULT 0")
                 // Your rating came later (2026-12-24): added, not the table
                 // dropped, whose rows tell which games ended meanwhile.
                 val myRating = conn.prepare("SELECT 1 FROM pragma_table_info('ongoing') WHERE name = 'my_rating'").use { it.step() }
@@ -315,27 +325,28 @@ class GamesDb(val file: Path) : AutoCloseable {
      * same review (see [saveReview]). */
     fun review(site: Site, siteId: String): StoredReview? = query(
         """
-        SELECT r.reviewed_at, r.classes FROM reviews r JOIN games g ON g.id = r.game_id
+        SELECT r.reviewed_at, r.classes, r.rules FROM reviews r JOIN games g ON g.id = r.game_id
         WHERE g.site = ? AND g.site_id = ? ORDER BY r.reviewed_at DESC LIMIT 1
         """.trimIndent(),
         site.key, siteId,
-    ) { st -> if (st.step()) StoredReview(st.getLong(0), st.getText(1)) else null }
+    ) { st -> if (st.step()) StoredReview(st.getLong(0), st.getText(1), st.getLong(2).toInt()) else null }
 
     /** Saves [review] for every stored copy of the game [siteId] on
      * [site]; false when the game is not stored. */
     fun saveReview(site: Site, siteId: String, review: StoredReview): Boolean = update(
         """
-        INSERT OR REPLACE INTO reviews (game_id, reviewed_at, classes)
-        SELECT id, ?, ? FROM games WHERE site = ? AND site_id = ?
+        INSERT OR REPLACE INTO reviews (game_id, reviewed_at, classes, rules)
+        SELECT id, ?, ?, ? FROM games WHERE site = ? AND site_id = ?
         """.trimIndent(),
-        review.reviewedAt, review.classes, site.key, siteId,
+        review.reviewedAt, review.classes, review.rules, site.key, siteId,
     ) > 0
 
     // --- The review queue: games by site and ID, first in, first out. ---
 
     /** Queues the game; false when it is not stored or already queued. */
     fun enqueue(site: Site, siteId: String, at: Long): Boolean {
-        if (game(site, siteId) == null) return false
+        val game = game(site, siteId) ?: return false
+        if (game.moves.size < ReviewRules.MIN_PLIES) return false
         return update("INSERT OR IGNORE INTO review_queue (site, site_id, queued_at) VALUES (?, ?, ?)", site.key, siteId, at) > 0
     }
 
@@ -355,18 +366,18 @@ class GamesDb(val file: Path) : AutoCloseable {
 
     // --- The engine's results per position, shared by every review. ---
 
-    fun eval(key: String, nodes: Long, moves: String): Eval? = query(
-        "SELECT w, d, l, pv FROM evals WHERE fen = ? AND moves = ? AND nodes >= ? ORDER BY nodes DESC LIMIT 1",
-        key, moves, nodes,
+    fun eval(key: String, depth: Int, moves: String): Eval? = query(
+        "SELECT cp, mate, pv FROM evals WHERE fen = ? AND moves = ? AND depth >= ? ORDER BY depth DESC LIMIT 1",
+        key, moves, depth,
     ) { st ->
         if (!st.step()) return@query null
-        Eval(Wdl(st.getLong(0).toInt(), st.getLong(1).toInt(), st.getLong(2).toInt()), st.getText(3).split(' ').filter { it.isNotEmpty() })
+        Eval(st.intOrNull(0), st.intOrNull(1), st.getText(2).split(' ').filter { it.isNotEmpty() })
     }
 
-    fun saveEval(key: String, nodes: Long, moves: String, eval: Eval) {
+    fun saveEval(key: String, depth: Int, moves: String, eval: Eval) {
         update(
-            "INSERT OR REPLACE INTO evals (fen, moves, nodes, w, d, l, pv) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            key, moves, nodes, eval.wdl.w, eval.wdl.d, eval.wdl.l, eval.pv.joinToString(" "),
+            "INSERT OR REPLACE INTO evals (fen, moves, depth, cp, mate, pv) VALUES (?, ?, ?, ?, ?, ?)",
+            key, moves, depth, eval.cp, eval.mate, eval.pv.joinToString(" "),
         )
     }
 
@@ -573,6 +584,7 @@ class GamesDb(val file: Path) : AutoCloseable {
         thematic = !isNull(12),
         whiteMovesFirst = textOrNull(12)?.split(' ')?.getOrNull(1) != "b",
         reviewClasses = textOrNull(13),
+        reviewable = getLong(14) != 0L,
     )
 
     companion object {
@@ -588,9 +600,12 @@ class GamesDb(val file: Path) : AutoCloseable {
 
         private fun syncedKey(account: Account) = "synced:${account.site.key}:${account.username.lowercase()}"
 
+        // The last column: two moves or more (ReviewRules.MIN_PLIES), that is
+        // a space between them.
         private const val SUMMARY = "a.site, a.username, g.site_id, g.white, g.black, g.white_rating, " +
-            "g.black_rating, g.result, g.termination, g.speed, g.rated, g.ended_at, g.initial_fen, r.classes"
-        private const val SUMMARY_COLUMNS = 14
+            "g.black_rating, g.result, g.termination, g.speed, g.rated, g.ended_at, g.initial_fen, r.classes, " +
+            "instr(g.moves, ' ') > 0"
+        private const val SUMMARY_COLUMNS = 15
 
         /** Joined wherever [SUMMARY] is read: the game's review, if any.
          * Every copy of a game carries the same review, so the copy that
@@ -675,13 +690,15 @@ class GamesDb(val file: Path) : AutoCloseable {
             ) WITHOUT ROWID
             """.trimIndent(),
             // Game review: one row per reviewed game, one class code per ply of
-            // its main line in `classes`. Kept apart from `games`, which is
-            // never rewritten; removed with its game.
+            // its main line in `classes`, and the version of the rules it was
+            // made with (0: before there were versions). Kept apart from
+            // `games`, which is never rewritten; removed with its game.
             """
             CREATE TABLE IF NOT EXISTS reviews (
               game_id INTEGER PRIMARY KEY REFERENCES games (id) ON DELETE CASCADE,
               reviewed_at INTEGER NOT NULL,
-              classes TEXT NOT NULL
+              classes TEXT NOT NULL,
+              rules INTEGER NOT NULL DEFAULT 0
             )
             """.trimIndent(),
             // The games waiting for a review, by site and ID: a game between
@@ -697,17 +714,17 @@ class GamesDb(val file: Path) : AutoCloseable {
             """.trimIndent(),
             // The engine's result per searched position, shared by every review:
             // keyed by the FEN without its move number, the moves the search was
-            // restricted to (empty: all), and the node budget.
+            // restricted to (empty: all), and the depth. The score is
+            // the side to move's: `cp` or `mate`, the other null.
             """
             CREATE TABLE IF NOT EXISTS evals (
               fen TEXT NOT NULL,
               moves TEXT NOT NULL,
-              nodes INTEGER NOT NULL,
-              w INTEGER NOT NULL,
-              d INTEGER NOT NULL,
-              l INTEGER NOT NULL,
+              depth INTEGER NOT NULL,
+              cp INTEGER,
+              mate INTEGER,
               pv TEXT NOT NULL,
-              PRIMARY KEY (fen, moves, nodes)
+              PRIMARY KEY (fen, moves, depth)
             ) WITHOUT ROWID
             """.trimIndent(),
             // Chess.com: monthly archives; a complete month is never fetched again.

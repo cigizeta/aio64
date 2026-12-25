@@ -1,22 +1,22 @@
 package io.github.cigizeta.aio64.review
 
 import io.github.cigizeta.aio64.chess.Position
-import io.github.cigizeta.aio64.engine.Wdl
+import io.github.cigizeta.aio64.engine.InfoLine
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class ClassificationTest {
-    private val even = Wdl(100, 800, 100) // expected 50, balanced
+    private val even = Worth.EVEN
 
     /** One game's numbers: positions from each side to move's view; per-ply
      * lists default to "not best, not forced, no second, no sacrifice". */
     private fun input(
-        vararg positions: Wdl,
+        vararg positions: Worth,
         best: Set<Int> = emptySet(),
         forced: Set<Int> = emptySet(),
-        second: Map<Int, Wdl> = emptyMap(),
+        second: Map<Int, Worth> = emptyMap(),
         sacrifice: Set<Int> = emptySet(),
     ): ReviewInput {
         val plies = positions.size - 1
@@ -30,46 +30,77 @@ class ClassificationTest {
     }
 
     @Test
-    fun wdlFlipsScoresAndBands() {
-        val w = Wdl(600, 300, 100)
-        assertEquals(Wdl(100, 300, 600), w.flip())
-        assertEquals(75.0, w.expected)
+    fun worthFlipsScoresAndBands() {
+        val w = Worth(400)
+        assertEquals(Worth(-400), w.flip())
+        // Elo's 400 points: odds of 10 to 1.
+        assertEquals(1000.0 / 11.0, w.expected, 1e-9)
+        assertEquals(50.0, even.expected, 1e-9)
         assertEquals(Band.WINNING, w.band)
         assertEquals(Band.LOSING, w.flip().band)
         assertEquals(Band.BALANCED, even.band)
-        // D is no part of the band: a likely draw is balanced.
-        assertEquals(Band.BALANCED, Wdl(450, 550, 0).band)
+        // The band begins at a whole pawn.
+        assertEquals(Band.WINNING, Worth(100).band)
+        assertEquals(Band.BALANCED, Worth(99).band)
+        assertEquals(Band.LOSING, Worth(-100).band)
+    }
+
+    @Test
+    fun aMateIsWorthMoreThanAnyScore() {
+        fun mate(n: Int) = Worth.of(InfoLine(1, 20, null, n, listOf("e2e4")))
+        assertEquals(Worth.WON, mate(3))
+        assertEquals(Worth.LOST, mate(-3))
+        assertEquals(Worth.LOST, mate(0))
+        assertEquals(Worth.LOST, mate(3).flip())
+        assertEquals(100.0, mate(3).expected)
+        assertEquals(0.0, mate(-3).expected)
+        assertEquals(Worth(-35), Worth.of(InfoLine(1, 20, -35, null, listOf("e2e4"))))
+    }
+
+    @Test
+    fun aPositionIsDecisiveFromAboutEightPawns() {
+        assertFalse(ReviewRules.isDecisive(Worth(750)))
+        assertTrue(ReviewRules.isDecisive(Worth(850)))
+        assertTrue(ReviewRules.isDecisive(Worth(-850)))
+        assertTrue(ReviewRules.isDecisive(Worth.LOST))
     }
 
     @Test
     fun lossClassesFollowTheCutoffs() {
         // After ply 0 the opponent (to move) has the second position; the
         // mover's expected score is 100 minus the opponent's.
-        fun one(opponent: Wdl) = classify(input(even, opponent))
-        assertEquals("e", one(Wdl(110, 800, 90))) // loss 1
-        assertEquals("g", one(Wdl(130, 800, 70))) // loss 3
-        assertEquals("i", one(Wdl(170, 800, 30))) // loss 7
-        assertEquals("m", one(Wdl(240, 760, 0))) // loss 12
-        assertEquals("x", one(Wdl(400, 600, 0))) // loss 20
+        fun one(opponent: Int) = classify(input(even, Worth(opponent)))
+        assertEquals("e", one(5)) // loss 0.7
+        assertEquals("g", one(20)) // loss 2.9
+        assertEquals("i", one(50)) // loss 7.1
+        assertEquals("m", one(90)) // loss 12.7
+        assertEquals("x", one(150)) // loss 20.3
+    }
+
+    @Test
+    fun anErrorCountsLessTheMoreIsWon() {
+        // Three pawns given away: from +6 a mistake, from +12 nothing.
+        assertEquals("m", classify(input(Worth(600), Worth(-300))))
+        assertEquals("e", classify(input(Worth(1200), Worth(-900))))
     }
 
     @Test
     fun bestIsTheEnginesChoiceWhateverTheNumbers() {
-        assertEquals("b", classify(input(even, Wdl(130, 800, 70), best = setOf(0))))
+        assertEquals("b", classify(input(even, Worth(20), best = setOf(0))))
     }
 
     @Test
     fun aForcedMoveHasNoClass() {
-        assertEquals("-", classify(input(even, Wdl(400, 600, 0), forced = setOf(0))))
+        assertEquals("-", classify(input(even, Worth(150), forced = setOf(0))))
     }
 
     @Test
     fun theOnlyPunishmentOfABlunderIsGreat() {
-        // Ply 0 blunders (50 down to 10); ply 1 finds the only winning reply.
+        // Ply 0 blunders (50 down to 15); ply 1 finds the only winning reply.
         val game = input(
             even,
-            Wdl(800, 200, 0),
-            Wdl(0, 200, 800),
+            Worth(300),
+            Worth(-300),
             best = setOf(1),
             second = mapOf(1 to even),
         )
@@ -80,10 +111,10 @@ class ClassificationTest {
     fun aPunishmentWithAlternativesIsOnlyBest() {
         val game = input(
             even,
-            Wdl(800, 200, 0),
-            Wdl(0, 200, 800),
+            Worth(300),
+            Worth(-300),
             best = setOf(1),
-            second = mapOf(1 to Wdl(700, 300, 0)),
+            second = mapOf(1 to Worth(200)),
         )
         assertEquals("xb", classify(game))
     }
@@ -91,15 +122,15 @@ class ClassificationTest {
     @Test
     fun anEvenRecaptureIsNotGreat() {
         // The band never changed across the two plies.
-        val game = input(even, even, even, best = setOf(0, 1), second = mapOf(1 to Wdl(0, 200, 800)))
+        val game = input(even, even, even, best = setOf(0, 1), second = mapOf(1 to Worth(-300)))
         assertEquals("bb", classify(game))
     }
 
     @Test
     fun lettingTheBlunderGoIsAMissOverTheLossClass() {
-        // The reply could win (90) but leaves the game balanced (50): a loss
-        // of 40, shown as a miss.
-        val game = input(even, Wdl(800, 200, 0), even)
+        // The reply could win (85) but leaves the game balanced (50): a loss
+        // of 35, shown as a miss.
+        val game = input(even, Worth(300), even)
         assertEquals("xs", classify(game))
     }
 
@@ -111,13 +142,13 @@ class ClassificationTest {
 
     @Test
     fun noBrilliantWhenWinningAnywayOrLosingAfter() {
-        val anyway = input(even, even, best = setOf(0), second = mapOf(0 to Wdl(700, 300, 0)), sacrifice = setOf(0))
+        val anyway = input(even, even, best = setOf(0), second = mapOf(0 to Worth(200)), sacrifice = setOf(0))
         assertEquals("b", classify(anyway))
         val losing = input(
-            Wdl(100, 300, 600),
-            Wdl(600, 300, 100),
+            Worth(-200),
+            Worth(200),
             best = setOf(0),
-            second = mapOf(0 to Wdl(0, 300, 700)),
+            second = mapOf(0 to Worth(-300)),
             sacrifice = setOf(0),
         )
         assertEquals("b", classify(losing))
@@ -127,13 +158,27 @@ class ClassificationTest {
     fun brilliantWinsOverGreat() {
         val game = input(
             even,
-            Wdl(800, 200, 0),
-            Wdl(0, 200, 800),
+            Worth(300),
+            Worth(-300),
             best = setOf(1),
             second = mapOf(1 to even),
             sacrifice = setOf(1),
         )
         assertEquals("xB", classify(game))
+    }
+
+    /** Fails when a rule changes: raise [ReviewRules.VERSION], so that the
+     * reviews made before can be made again, then write the new values here.
+     * A change in the logic alone is not seen. */
+    @Test
+    fun theRulesOfThisVersion() {
+        assertEquals(1, ReviewRules.VERSION)
+        assertEquals(
+            listOf(2.0, 5.0, 10.0, 15.0, 1.0, 99.0, 1.0),
+            with(ReviewRules) { listOf(EXCELLENT, GOOD, INACCURACY, MISTAKE, MARGIN, DECISIVE_HIGH, DECISIVE_LOW) },
+        )
+        assertEquals(listOf(100, 6, 3), with(ReviewRules) { listOf(BAND_CP, SACRIFICE_PLIES, SACRIFICE_PAWNS) })
+        assertEquals(listOf(16, 20), listOf(ReviewDepths.PASS1, ReviewDepths.PASS2))
     }
 
     @Test
@@ -145,7 +190,12 @@ class ClassificationTest {
     @Test
     fun nearCutoffUsesTheMargin() {
         assertTrue(ReviewRules.nearCutoff(4.0))
-        assertTrue(ReviewRules.nearCutoff(0.5))
+        assertTrue(ReviewRules.nearCutoff(15.5))
+        assertFalse(ReviewRules.nearCutoff(3.5))
+        assertFalse(ReviewRules.nearCutoff(16.5))
+        // Between excellent and good, no symbol is at stake.
+        assertFalse(ReviewRules.nearCutoff(0.0))
+        assertFalse(ReviewRules.nearCutoff(2.5))
         assertFalse(ReviewRules.nearCutoff(7.5))
         assertFalse(ReviewRules.nearCutoff(12.5))
         assertFalse(ReviewRules.nearCutoff(40.0))

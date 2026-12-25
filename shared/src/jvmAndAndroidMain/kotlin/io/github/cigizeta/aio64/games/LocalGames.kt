@@ -157,8 +157,8 @@ class LocalGames(
 
     // Blocking, like the review that calls it (off the UI thread).
     override val evals: EvalStore = object : EvalStore {
-        override fun eval(key: String, nodes: Long, moves: String): Eval? = db { it.eval(key, nodes, moves) }
-        override fun saveEval(key: String, nodes: Long, moves: String, eval: Eval) = db { it.saveEval(key, nodes, moves, eval) }
+        override fun eval(key: String, depth: Int, moves: String): Eval? = db { it.eval(key, depth, moves) }
+        override fun saveEval(key: String, depth: Int, moves: String, eval: Eval) = db { it.saveEval(key, depth, moves, eval) }
     }
 
     override suspend fun opponents(text: String, limit: Int): List<OpponentSuggestion> = withContext(Dispatchers.IO) {

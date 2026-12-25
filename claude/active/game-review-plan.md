@@ -3,6 +3,8 @@
 Status: plan (2026-12-23), not implemented. The design and its reasons
 are in game-review-brainstorm.md, "Decided (2026-12-23)"; this plan only
 orders the work. Every constant is a working value (see Constants).
+Superseded in part by review-service-plan.md (2026-12-25): the measure is
+Elo's formula, not WDL, and there are two passes.
 
 ## What version 1 does
 

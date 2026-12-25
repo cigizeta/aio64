@@ -24,8 +24,6 @@ actual val softKeyboard: Boolean = true
 
 actual val cpuCores: Int = Runtime.getRuntime().availableProcessors()
 
-actual val maxHashMb: Int = 256
-
 actual fun defaultEngineOptions(): io.github.cigizeta.aio64.settings.EngineOptions =
     io.github.cigizeta.aio64.settings.EngineOptions.phoneDefaults()
 

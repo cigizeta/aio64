@@ -1,39 +1,45 @@
 package io.github.cigizeta.aio64.review
 
 import io.github.cigizeta.aio64.chess.Position
-import io.github.cigizeta.aio64.engine.EngineException
-import io.github.cigizeta.aio64.engine.Wdl
 
 /**
  * How hard a review looks, one level only (developer, 2026-12-23: reviews
- * run in the background, so they can afford it): nodes per position in
- * pass 1 (every position) and in passes 2 and 3 (the moves whose class is
- * at stake, and the second bests).
+ * run in the background, so they can afford it): pass 1 on every position,
+ * pass 2 on the few moves whose symbol is at stake. A depth alone ends a
+ * search, no node budget (developer, 2026-12-25): every position gets the
+ * same, and no search is cut in the middle of a depth, its work lost. Pass
+ * 2's depth is above pass 1's: at the same depth, searching again would add
+ * nothing.
  */
-object ReviewNodes {
-    const val PASS1 = 2_000_000L
-    const val PASS2 = 4_000_000L
+object ReviewDepths {
+    const val PASS1 = 16
+    const val PASS2 = 20
 }
 
-/** A finished game's saved review: when, and one class code per ply (see
- * [classify]). */
-data class StoredReview(val reviewedAt: Long, val classes: String)
+/** A finished game's saved review: when, one class code per ply (see
+ * [classify]), and the [ReviewRules.VERSION] it was made with. */
+data class StoredReview(val reviewedAt: Long, val classes: String, val rules: Int = ReviewRules.VERSION)
 
-/** Searches done so far in [pass], of those it plans: pass 1 every position,
- * pass 2 the deeper ones, pass 3 the second bests. A pass with nothing to
- * search is skipped. */
-data class ReviewProgress(val pass: Int, val done: Int, val planned: Int)
+/** Positions done so far in [pass], of those it plans: pass 1 all of them,
+ * pass 2 the ones at stake. A pass with nothing to search is skipped. */
+data class ReviewProgress(val pass: Int, val done: Int, val planned: Int) {
+    /** How much of the game's review is done, 0 to 100: half for each pass
+     * (developer, 2026-12-25), since only pass 1's end tells how long pass 2
+     * is. It never goes back. */
+    val percent: Int get() = (pass - 1) * 50 + if (planned == 0) 0 else 50 * done / planned
+}
 
 /**
  * Reviews one main line: [start] and its [moves] (UCI). Returns one class
- * code per ply (see [classify]), or null when cancelled through [engine].
- * Blocking: call off the UI thread. Fails with an EngineException when the
- * engine stops answering or sends no WDL.
+ * code per ply (see [classify]), or null when cancelled through [engine] or
+ * when the engine's process ended. Blocking: call off the UI thread. Fails
+ * with an EngineException when the engine gives no result.
  *
- * Pass 1 searches every position at [ReviewNodes.PASS1]; pass 2 searches
- * again, at [ReviewNodes.PASS2], the positions around each move whose class
- * is at stake; then, where the played move is the best, a search without it
- * gives the second best.
+ * Pass 1 searches every position; pass 2 searches again, deeper, the
+ * positions around each move whose symbol is at stake and, where a best move
+ * may be great or brilliant, searches its position once more without it, for
+ * the second best. Whether a move is best, excellent or good, none of which
+ * shows a symbol, is left to pass 1.
  */
 fun review(
     start: Position,
@@ -54,33 +60,23 @@ fun review(
     val plies = played.size
     val last = plies // index of the final position
 
-    val wdl = arrayOfNulls<Wdl>(plies + 1)
+    val worth = arrayOfNulls<Worth>(plies + 1)
     val pv = Array(plies + 1) { emptyList<String>() }
+    val second = arrayOfNulls<Worth>(plies)
     val forced = BooleanArray(plies) { positions[it].legalMoves.size == 1 }
-    var pass = 0
-    var done = 0
-    var planned = 0
-
-    fun startPass(size: Int) {
-        pass++
-        done = 0
-        planned = size
-        if (size > 0) onProgress(ReviewProgress(pass, 0, planned))
-    }
 
     /** A position that needs no search: the game is over there. */
-    fun terminal(k: Int): Wdl? {
+    fun terminal(k: Int): Worth? {
         val p = positions[k]
         if (p.legalMoves.isNotEmpty()) return null
-        return if (p.inCheck) Wdl.LOST else Wdl.DRAWN
+        return if (p.inCheck) Worth.LOST else Worth.EVEN
     }
 
     /** Searches position [k]; false when cancelled. */
-    fun search(k: Int, nodes: Long): Boolean {
-        val line = engine.search(positions[k].fen, nodes) ?: return false
-        wdl[k] = line.wdl ?: throw EngineException("Stockfish sent no win/draw/loss figures.")
+    fun search(k: Int, depth: Int): Boolean {
+        val line = engine.search(positions[k].fen, depth) ?: return false
+        worth[k] = Worth.of(line)
         pv[k] = line.pv
-        onProgress(ReviewProgress(pass, ++done, planned))
         return true
     }
 
@@ -89,66 +85,79 @@ fun review(
     fun fillForced() {
         for (k in plies - 1 downTo 0) {
             if (forced[k]) {
-                wdl[k] = wdl[k + 1]?.flip()
+                worth[k] = worth[k + 1]?.flip()
                 pv[k] = listOf(positions[k].legalMoves.single().uci) + pv[k + 1]
             }
         }
     }
 
-    // Pass 1.
-    val toSearch = (0..last).filter { k -> terminal(k) == null && !(k < plies && forced[k]) }
-    for (k in 0..last) terminal(k)?.let { wdl[k] = it }
-    startPass(toSearch.size)
-    for (k in toSearch) if (!search(k, ReviewNodes.PASS1)) return null
-    fillForced()
-
     fun playedBest(i: Int) = pv[i].firstOrNull() == played[i]
-    fun sacrifice(i: Int) = isSacrifice(positions[i], played[i], pv[i + 1])
-    fun provisional() = ReviewInput(
-        positions = wdl.map { it ?: Wdl.DRAWN },
+
+    /** Whether the opponent's last move, before ply [i], let the outcome
+     * shift the mover's way: only then can ply [i] be great, or a miss. */
+    fun chance(i: Int): Boolean = i >= 1 && worth[i]!!.band > worth[i - 1]!!.flip().band
+
+    /** The second best at position [k], where the played move is the best:
+     * the same position searched without that move. False when cancelled. */
+    fun searchSecond(k: Int): Boolean {
+        val others = positions[k].legalMoves.map { it.uci }.filter { it != played[k] }
+        val line = engine.search(positions[k].fen, ReviewDepths.PASS2, others) ?: return false
+        second[k] = Worth.of(line)
+        return true
+    }
+
+    /** Runs [step] on each of [targets], as pass [number]; false when
+     * cancelled. */
+    fun pass(number: Int, targets: List<Int>, step: (Int) -> Boolean): Boolean {
+        if (targets.isEmpty()) return true
+        onProgress(ReviewProgress(number, 0, targets.size))
+        targets.forEachIndexed { index, k ->
+            if (!step(k)) return false
+            onProgress(ReviewProgress(number, index + 1, targets.size))
+        }
+        return true
+    }
+
+    fun input() = ReviewInput(
+        positions = worth.map { it ?: Worth.EVEN },
         playedBest = List(plies) { playedBest(it) },
         forced = forced.toList(),
-        second = List(plies) { null },
-        sacrifice = List(plies) { sacrifice(it) },
+        second = second.toList(),
+        sacrifice = List(plies) { isSacrifice(positions[it], played[it], pv[it + 1]) },
     )
 
-    // Pass 2: the moves whose class is at stake. A clear mistake far past
-    // its cutoff stays as it is; a decisive position is settled.
-    val first = provisional()
-    val flagged = (0 until plies).filter { i ->
-        if (forced[i]) return@filter false
-        val previous = if (i >= 1) classOf(first, i - 1) else null
-        ReviewRules.nearCutoff(first.loss(i)) || first.playedBest[i] || first.sacrifice[i] ||
-            previous == MoveClass.MISTAKE || previous == MoveClass.BLUNDER
-    }
-    val again = flagged.flatMap { listOf(it, it + 1) }.distinct().sorted().filter { k ->
-        k in toSearch && !ReviewRules.isDecisive(wdl[k]!!)
-    }
-    startPass(again.size)
-    for (k in again) if (!search(k, ReviewNodes.PASS2)) return null
+    val toSearch = (0..last).filter { k -> terminal(k) == null && !(k < plies && forced[k]) }
+    for (k in 0..last) terminal(k)?.let { worth[k] = it }
+    if (!pass(1, toSearch) { k -> search(k, ReviewDepths.PASS1) }) return null
     fillForced()
 
-    // The second best, where the played move is the best: the same
-    // position searched without that move.
-    val second = arrayOfNulls<Wdl>(plies)
-    val needSecond = (0 until plies).filter { i ->
-        !forced[i] && playedBest(i) && positions[i].legalMoves.size > 1 && !ReviewRules.isDecisive(wdl[i]!!)
+    // Pass 2: the moves whose symbol is at stake, a few in most games. An
+    // error far past its cutoff stays as it is; a decisive position is
+    // settled.
+    val first = input()
+    val flagged = (0 until plies).filter { i ->
+        val loss = first.loss(i)
+        !forced[i] && (
+            // ?!, ? or ??, or none.
+            ReviewRules.nearCutoff(loss) ||
+                // Brilliant: a sacrifice that is best, or nearly.
+                (first.sacrifice[i] && loss < ReviewRules.EXCELLENT + ReviewRules.MARGIN) ||
+                // Great, or a miss. Not after every error: one that leaves
+                // the outcome as it was makes neither possible.
+                chance(i)
+            )
     }
-    startPass(needSecond.size)
-    for (i in needSecond) {
-        val others = positions[i].legalMoves.map { it.uci }.filter { it != played[i] }
-        val line = engine.search(positions[i].fen, ReviewNodes.PASS2, others) ?: return null
-        second[i] = line.wdl ?: throw EngineException("Stockfish sent no win/draw/loss figures.")
-        onProgress(ReviewProgress(pass, ++done, planned))
+    val again = flagged.flatMap { listOf(it, it + 1) }.distinct().sorted().filter { k ->
+        k in toSearch && !ReviewRules.isDecisive(worth[k]!!)
     }
+    // The second best tells only a great or a brilliant move from a best one.
+    fun needsSecond(k: Int) = k < last && playedBest(k) && !ReviewRules.isDecisive(worth[k]!!) &&
+        (chance(k) || isSacrifice(positions[k], played[k], pv[k + 1]))
+    val finished = pass(2, again) { k ->
+        search(k, ReviewDepths.PASS2) && (!needsSecond(k) || searchSecond(k))
+    }
+    if (!finished) return null
+    fillForced()
 
-    return classify(
-        ReviewInput(
-            positions = wdl.map { it ?: Wdl.DRAWN },
-            playedBest = List(plies) { playedBest(it) },
-            forced = forced.toList(),
-            second = second.toList(),
-            sacrifice = List(plies) { sacrifice(it) },
-        ),
-    )
+    return classify(input())
 }

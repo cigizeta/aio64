@@ -5,7 +5,9 @@ import kotlinx.serialization.Serializable
 /**
  * The engine options in Settings > Engine. The stop rule is depth, as on
  * Chessable's analysis board, plus "infinite" (null); never below 20, the
- * depth Ask AI waits for (Prompt.MIN_DEPTH), so a question always goes.
+ * depth Ask AI waits for (Prompt.MIN_DEPTH), so a question always goes. The
+ * hash is not among them: it is fixed (developer, 2026-12-25), and a saved
+ * one is ignored. A game review uses none of them.
  */
 @Serializable
 data class EngineOptions(
@@ -14,7 +16,6 @@ data class EngineOptions(
     /** The depth where analysis stops, or null for infinite. */
     val depth: Int?,
     val threads: Int,
-    val hashMb: Int,
     /** While [depth] is infinite, the depth it had before, to return to;
      * null when unknown, and always while [depth] is a number. */
     val previousDepth: Int? = null,
@@ -25,13 +26,11 @@ data class EngineOptions(
         if (depth != null) copy(depth = null, previousDepth = depth)
         else copy(depth = previousDepth ?: default, previousDepth = null)
 
-    /** The same options brought into the allowed ranges, for [cores] cores
-     * and a hash of at most [maxHashMb]. */
-    fun normalized(cores: Int, maxHashMb: Int = HASH_MB.last()): EngineOptions = EngineOptions(
+    /** The same options brought into the allowed ranges, for [cores] cores. */
+    fun normalized(cores: Int): EngineOptions = EngineOptions(
         lines = lines.coerceIn(LINES),
         depth = depth?.coerceIn(DEPTHS),
         threads = threads.coerceIn(1, cores.coerceAtLeast(1)),
-        hashMb = HASH_MB.filter { it <= maxHashMb }.minBy { kotlin.math.abs(it - hashMb) },
         previousDepth = if (depth == null) previousDepth?.coerceIn(DEPTHS) else null,
     )
 
@@ -41,14 +40,12 @@ data class EngineOptions(
          * reads as 3 through [normalized]. */
         val LINES = 1..3
         val DEPTHS = 20..40
-        val HASH_MB = listOf(16, 32, 64, 128, 256, 512, 1024)
 
         /** Windows defaults; the phone's are below. */
         fun desktopDefaults(cores: Int) = EngineOptions(
             lines = 3,
             depth = 30,
             threads = (cores / 2).coerceAtLeast(1),
-            hashMb = 256,
         )
 
         /** Lighter than the desktop's (developer): a phone heats up and
@@ -58,7 +55,6 @@ data class EngineOptions(
             lines = 3,
             depth = 24,
             threads = 1,
-            hashMb = 64,
         )
     }
 }

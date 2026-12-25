@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The icon of the notification shown while games are reviewed: the light bulb that means a review
+  in the app (BulbIcon in the shared code: a ring for the glass, two bars for the base), so the
+  status bar tells it from the 64 of the moves and results. One solid colour, which Android tints.
+
+  Same proportions as BulbIcon, enlarged by 1.168 to fill 22 of the 24 dp in height (1 dp above and
+  below, as the status bar guidelines ask), and centred.
+
+  Copyright (C) 2026-2027 Calogero Zarba. AGPL-3.0-only, with an additional term under its section
+  7(e): not to be used for a modified version of Aio64. See the README's License section.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2.38"
+        android:pathData="M12,2.19 a6.17,6.17 0 1,1 0,12.34 a6.17,6.17 0 1,1 0,-12.34 z" />
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2.38"
+        android:strokeLineCap="round"
+        android:pathData="M8.64,17.89 H15.36 M9.76,21.81 H14.24" />
+</vector>

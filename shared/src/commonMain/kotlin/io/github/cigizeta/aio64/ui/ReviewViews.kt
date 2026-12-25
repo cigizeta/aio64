@@ -82,9 +82,10 @@ private fun MoveClass.title(): String = when (this) {
 
 /**
  * The Review tab (developer, 2026-12-23: reviews run in the background, on
- * a queue): the title "Game review", with Review or Cancel on its right,
- * then why there is no review, the game's place in the queue, or the
- * counts per class and side. Blank on live boards.
+ * a queue): the title "Game review", with Review, Review again (one made
+ * with older rules) or Cancel on its right, then why there is no review or
+ * the game's place in the queue, then the counts per class and side, an
+ * older review's until the new one is done. Blank on live boards.
  */
 @Composable
 internal fun ReviewTab(state: AnalysisState, modifier: Modifier) {
@@ -92,6 +93,8 @@ internal fun ReviewTab(state: AnalysisState, modifier: Modifier) {
     val tree = state.tree
     val scope = rememberCoroutineScope()
     val reviewState = state.reviewState()
+    val review = state.boardReview()
+    val again = reviewState == AnalysisState.ReviewState.Done && review?.outdated == true && state.canReview()
     Column(modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (reviewState == AnalysisState.ReviewState.Live) return@Column
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -101,12 +104,12 @@ internal fun ReviewTab(state: AnalysisState, modifier: Modifier) {
                     Button(onClick = { scope.launch { state.queueReview() } }) { Text("Review") }
                 AnalysisState.ReviewState.Queued, AnalysisState.ReviewState.Reviewing ->
                     OutlinedButton(onClick = { scope.launch { state.cancelReview() } }) { Text("Cancel") }
-                else -> {}
+                else -> if (again) Button(onClick = { scope.launch { state.queueReview() } }) { Text("Review again") }
             }
         }
         val note: String? = when (reviewState) {
             AnalysisState.ReviewState.Anonymous -> "Reviews are for saved finished games."
-            AnalysisState.ReviewState.NoMoves -> "No moves to review."
+            AnalysisState.ReviewState.TooShort -> "Too few moves to review."
             AnalysisState.ReviewState.NoEngine -> "No engine on this device."
             AnalysisState.ReviewState.NotReviewed -> "No review yet for this game."
             // No progress shown: nothing to wait for, the review appears
@@ -118,13 +121,16 @@ internal fun ReviewTab(state: AnalysisState, modifier: Modifier) {
                     "You can keep using Aio64: the review will appear here when it is done."
             }
             AnalysisState.ReviewState.Reviewing -> "Being reviewed now. It will appear here when it is done."
-            else -> null
+            else -> if (again) {
+                "This review was made by an older version of Aio64. Review again for a more accurate one."
+            } else {
+                null
+            }
         }
         if (note != null) {
             Text(note, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            return@Column
         }
-        val review = state.boardReview() ?: return@Column
+        if (review == null || reviewState == AnalysisState.ReviewState.TooShort) return@Column
         // Who moved at each ply: the side to move at the start, then turns.
         val whiteFirst = tree.root.position.sideToMove == Color.WHITE
         val counts = MoveClass.entries.associateWith { IntArray(2) }

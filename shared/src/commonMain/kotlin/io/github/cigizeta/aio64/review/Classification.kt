@@ -3,15 +3,43 @@ package io.github.cigizeta.aio64.review
 import io.github.cigizeta.aio64.chess.Color
 import io.github.cigizeta.aio64.chess.PieceType
 import io.github.cigizeta.aio64.chess.Position
-import io.github.cigizeta.aio64.engine.Wdl
+import io.github.cigizeta.aio64.engine.InfoLine
+import io.github.cigizeta.aio64.engine.Uci
 
-/** The outcome, from W and L alone (D is left out on purpose): an even
- * chance or more to win, or to lose, or neither. 50% to win is what
- * Stockfish calls +1.00. */
-val Wdl.band: Band get() = when {
-    w >= ReviewRules.BAND_PER_MILLE -> Band.WINNING
-    l >= ReviewRules.BAND_PER_MILLE -> Band.LOSING
-    else -> Band.BALANCED
+/** What a position is worth to one side, in centipawns; a mate is worth
+ * more than any other position ([WON], or [LOST]). */
+data class Worth(val cp: Int) {
+    /** The same position from the other side's point of view. */
+    fun flip(): Worth = Worth(-cp)
+
+    /** The expected score, 0 to 100, by Elo's formula, as the evaluation
+     * bar shows it; a mate is 100 or 0. */
+    val expected: Double get() = when (this) {
+        WON -> 100.0
+        LOST -> 0.0
+        else -> 100.0 * Uci.expectedScore(cp)
+    }
+
+    /** The outcome: winning, losing, or neither. */
+    val band: Band get() = when {
+        cp >= ReviewRules.BAND_CP -> Band.WINNING
+        cp <= -ReviewRules.BAND_CP -> Band.LOSING
+        else -> Band.BALANCED
+    }
+
+    companion object {
+        private const val MATE = 1_000_000
+        val WON = Worth(MATE)
+        val LOST = Worth(-MATE)
+        val EVEN = Worth(0)
+
+        /** The engine's [line], for its side to move. A mate in 0 is
+         * that side mated. */
+        fun of(line: InfoLine): Worth {
+            val mate = line.mate ?: return Worth(line.cp ?: 0)
+            return if (mate > 0) WON else LOST
+        }
+    }
 }
 
 /** Worse to better, so bands compare with < and >. */
@@ -49,9 +77,23 @@ enum class MoveClass(val code: Char, val symbol: String?) {
  * Every constant of game review in one place. All are working values, to
  * be adjusted by dog-fooding: the cutoffs start from Lichess's (0.1, 0.2
  * and 0.3 of its winning chances on -1..1, that is 5, 10 and 15 points),
- * applied here to Stockfish's own WDL.
+ * applied here to Elo's expected score. From an equal position, 10 points
+ * are about 0.70 pawns and 15 about 1.10.
  */
 object ReviewRules {
+    /** The version of the rules, saved with each review: one made with older
+     * rules can be made again. Raise it at every change that can give a move
+     * another class: a constant here, the logic of [classOf], [isSacrifice]
+     * or [review], the [ReviewDepths]. Not for a new engine, which needs a
+     * version of its own, stored with the evaluations too: they do not say
+     * yet which engine made them. Reviews saved before there were versions
+     * count as 0. */
+    const val VERSION = 1
+
+    /** The moves a game needs to be reviewed: one by each side at least
+     * (developer, 2026-12-25). */
+    const val MIN_PLIES = 2
+
     // Loss cutoffs, in expected-score points (0 to 100).
     const val EXCELLENT = 2.0
     const val GOOD = 5.0
@@ -59,17 +101,23 @@ object ReviewRules {
     const val MISTAKE = 15.0
     // From here on a blunder: anything at or above MISTAKE.
 
-    private val CUTOFFS = listOf(EXCELLENT, GOOD, INACCURACY, MISTAKE)
+    /** The cutoffs that change a move's symbol: ?!, ? and ??. Not
+     * [EXCELLENT]: neither side of it shows one, and most moves of a game
+     * are near it. */
+    private val SYMBOL_CUTOFFS = listOf(GOOD, INACCURACY, MISTAKE)
 
-    /** A move whose provisional loss is this close to a cutoff is searched
-     * again in pass 2. */
-    const val MARGIN = 2.0
+    /** A move whose provisional loss is this close to one of
+     * [SYMBOL_CUTOFFS] is searched again in pass 2. At 2 points, nearly
+     * every loss from 3 up was (developer, 2026-12-25). */
+    const val MARGIN = 1.0
 
-    /** W (or L) at least this, per mille, is a winning (or losing) band. */
-    const val BAND_PER_MILLE = 500
+    /** From this many centipawns ahead (or behind), a position is winning
+     * (or losing): Stockfish scales its scores so that +1.00 is an even
+     * chance to win. */
+    const val BAND_CP = 100
 
-    /** An expected score beyond these settles a position: more nodes would
-     * not change its class. */
+    /** An expected score beyond these, about 8 pawns, settles a position:
+     * a deeper search would not change its class. */
     const val DECISIVE_HIGH = 99.0
     const val DECISIVE_LOW = 1.0
 
@@ -79,9 +127,9 @@ object ReviewRules {
     const val SACRIFICE_PLIES = 6
     const val SACRIFICE_PAWNS = 3
 
-    fun nearCutoff(loss: Double): Boolean = CUTOFFS.any { kotlin.math.abs(loss - it) <= MARGIN }
+    fun nearCutoff(loss: Double): Boolean = SYMBOL_CUTOFFS.any { kotlin.math.abs(loss - it) <= MARGIN }
 
-    fun isDecisive(wdl: Wdl): Boolean = wdl.expected > DECISIVE_HIGH || wdl.expected < DECISIVE_LOW
+    fun isDecisive(worth: Worth): Boolean = worth.expected > DECISIVE_HIGH || worth.expected < DECISIVE_LOW
 }
 
 /**
@@ -91,14 +139,14 @@ object ReviewRules {
  */
 class ReviewInput(
     /** Every position's best play, from its own side to move's point of view. */
-    val positions: List<Wdl>,
+    val positions: List<Worth>,
     /** Per ply: whether the played move is the engine's first choice. */
     val playedBest: List<Boolean>,
     /** Per ply: whether the position had one legal move. */
     val forced: List<Boolean>,
     /** Per ply: the second best (the best move excluded), from the mover's
      * point of view, where it was searched. */
-    val second: List<Wdl?>,
+    val second: List<Worth?>,
     /** Per ply: whether the played move is a sacrifice (see [isSacrifice]). */
     val sacrifice: List<Boolean>,
 ) {
@@ -109,8 +157,8 @@ class ReviewInput(
         require(listOf(playedBest, forced, second, sacrifice).all { it.size == plies })
     }
 
-    /** The mover's chances after ply [i], from the mover's point of view. */
-    fun after(i: Int): Wdl = positions[i + 1].flip()
+    /** The position after ply [i], from the mover's point of view. */
+    fun after(i: Int): Worth = positions[i + 1].flip()
 
     /** How much ply [i] gave away against the best move, in expected-score
      * points, never below zero; zero for the best move itself. */

@@ -16,10 +16,6 @@ expect val softKeyboard: Boolean
 /** The CPU cores available, the upper bound of the engine's threads. */
 expect val cpuCores: Int
 
-/** The most memory the engine's hash may take, in MB: lower on the phone,
- * where Android kills apps that use too much. */
-expect val maxHashMb: Int
-
 /** The engine options used until the user changes them: per platform,
  * lower on the phone for heat and battery. */
 expect fun defaultEngineOptions(): io.github.cigizeta.aio64.settings.EngineOptions

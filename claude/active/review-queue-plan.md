@@ -4,6 +4,8 @@ Status: plan (2026-12-23), waiting for approval. The design and its reasons
 are in review-queue-brainstorm.md ("Decided"). When done, it replaces
 review-one-engine-plan.md (the review's own process, closing and restarting
 the board's engine) and version 1's dialog and levels (game-review-plan.md).
+Superseded in part by review-service-plan.md (2026-12-25): the engine's
+options during a review, the search limits, the passes, WDL.
 
 ## The review has the engine while the queue is consumed
 

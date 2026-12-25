@@ -20,11 +20,13 @@ interface Signals {
 
 /**
  * The bundled Stockfish run as a child process from its executable, with
- * the user's [EngineOptions]: lines, threads, hash, and `go depth N` or
- * `go infinite`. Changing position sends `stop` and waits for `bestmove`
- * before the next `go`, so every `info` line is reported under the FEN it
- * belongs to. Plain JVM code: Android runs it too. With [signals] and the
- * process's [pid], it can be frozen and thawed.
+ * the user's [EngineOptions]: lines, threads, and `go depth N` or
+ * `go infinite`; the hash is fixed ([HASH_MB]). Changing position sends
+ * `stop` and waits for `bestmove` before the next `go`, so every `info`
+ * line is reported under the FEN it belongs to. Plain JVM code: Android
+ * runs it too. With [signals] and the process's [pid], it can be frozen and
+ * thawed. [onDied] is called, from the reader's thread, if the process ends
+ * without [close] (Android may kill it).
  */
 class EngineProcess private constructor(
     private val process: Process,
@@ -33,6 +35,8 @@ class EngineProcess private constructor(
     private val signals: Signals?,
     private val depth: Int?,
     private val lines: Int,
+    private val threads: Int,
+    private val onDied: (Analyzer) -> Unit,
     private val onLines: (fen: String, lines: List<InfoLine>) -> Unit,
 ) : Analyzer {
     private val writer: BufferedWriter = process.outputStream.bufferedWriter()
@@ -40,9 +44,18 @@ class EngineProcess private constructor(
     private val readyOk = CountDownLatch(1)
     private val lock = Any()
 
-    /** The MultiPV the engine is set to: the user's lines, or 1 after a
-     * review's search. */
+    /** The MultiPV and Threads the engine is set to: the user's, or 1 and
+     * [REVIEW_THREADS] after a review's search. */
     private var multiPv = lines
+    private var threadsSet = threads
+
+    /** Set by [close]: the end of the output is then no surprise. */
+    @Volatile private var closing = false
+
+    /** The output has ended: nothing will answer any more. */
+    @Volatile private var ended = false
+
+    override val alive: Boolean get() = !ended && process.isAlive
 
     /** While a review's search runs: where its output goes, instead of the
      * board's. */
@@ -71,7 +84,27 @@ class EngineProcess private constructor(
             } catch (_: IOException) {
                 // Process ended.
             }
-            synchronized(lock) { reviewLines?.put(END) }
+            // Under the lock, so that a review's search either sees the end
+            // before it starts, or is told of it here.
+            synchronized(lock) {
+                ended = true
+                reviewLines?.put(END)
+            }
+            if (!closing) onDied(this)
+        }
+    }
+
+    /** Sets MultiPV and Threads where they differ. Called with [lock] held,
+     * between searches. */
+    private fun setOptions(multiPv: Int, threads: Int) {
+        if (this.multiPv != multiPv) {
+            send("setoption name MultiPV value $multiPv")
+            this.multiPv = multiPv
+        }
+        // It clears the hash, so only when it changes.
+        if (threadsSet != threads) {
+            send("setoption name Threads value $threads")
+            threadsSet = threads
         }
     }
 
@@ -125,11 +158,8 @@ class EngineProcess private constructor(
         pending = null
         searching = next
         current.clear()
-        // Back to the user's lines after a review's search.
-        if (multiPv != lines) {
-            send("setoption name MultiPV value $lines")
-            multiPv = lines
-        }
+        // Back to the user's options after a review's search.
+        setOptions(lines, threads)
         send("position fen ${next.fen}")
         send(Uci.goCommand(next.depth))
     }
@@ -137,26 +167,24 @@ class EngineProcess private constructor(
     /**
      * One search for a game review, on this same process (one Stockfish at a
      * time, developer 2026-12-23): ends the board's search if one runs, sets
-     * MultiPV 1 (more lines would spread the node budget), searches [fen]
-     * for [nodes], and returns the last main line, or null when [cancelled]
-     * or the engine ended. Blocking. The board asks nothing while a review
-     * runs; a board position asked meanwhile is searched afterwards.
+     * MultiPV 1 (more lines would take longer) and [REVIEW_THREADS],
+     * searches [fen] to [depth], and returns the last main line, or null
+     * when [cancelled] or the engine ended. Blocking. The board asks nothing
+     * while a review runs; a board position asked meanwhile is searched
+     * afterwards.
      */
-    private fun reviewSearch(fen: String, nodes: Long, searchmoves: List<String>?, cancelled: () -> Boolean): InfoLine? {
+    private fun reviewSearch(fen: String, depth: Int,searchmoves: List<String>?, cancelled: () -> Boolean): InfoLine? {
         val queue = LinkedBlockingQueue<String>()
         // Options change only between searches: the board's ends first.
         while (true) {
-            if (cancelled() || !process.isAlive) return null
+            if (cancelled()) return null
             val started = synchronized(lock) {
+                if (!alive) return null
                 if (searching == null) {
-                    if (multiPv != 1) {
-                        send("setoption name MultiPV value 1")
-                        multiPv = 1
-                    }
+                    setOptions(multiPv = 1, threads = REVIEW_THREADS)
                     reviewLines = queue
                     send("position fen $fen")
-                    val restrict = if (searchmoves.isNullOrEmpty()) "" else " searchmoves ${searchmoves.joinToString(" ")}"
-                    send("go nodes $nodes$restrict")
+                    send(Uci.goCommand(depth, searchmoves))
                     true
                 } else {
                     // The board's search ends, and nothing follows it.
@@ -186,7 +214,9 @@ class EngineProcess private constructor(
             }
         }
         // After a stop, the last line may be a depth left half done.
-        return if (cancelled()) null else last
+        if (cancelled()) return null
+        // Not null, which would have the same search tried again forever.
+        return last ?: throw EngineException("Stockfish gave no result for a position of the game.")
     }
 
     /** A review's engine on this process: [ReviewEngine.close] leaves the
@@ -195,8 +225,8 @@ class EngineProcess private constructor(
     override fun reviewEngine(): ReviewEngine = object : ReviewEngine {
         @Volatile private var cancelled = false
         override val name: String get() = this@EngineProcess.name
-        override fun search(fen: String, nodes: Long, searchmoves: List<String>?): InfoLine? =
-            if (cancelled) null else reviewSearch(fen, nodes, searchmoves) { cancelled }
+        override fun search(fen: String, depth: Int, searchmoves: List<String>?): InfoLine? =
+            if (cancelled) null else reviewSearch(fen, depth, searchmoves) { cancelled }
         override fun cancel() {
             cancelled = true
             synchronized(lock) { if (reviewLines != null) send("stop") }
@@ -261,6 +291,7 @@ class EngineProcess private constructor(
     }
 
     override fun close() {
+        closing = true
         // A frozen process could neither read `quit` nor end.
         thaw()
         send("stop")
@@ -271,9 +302,20 @@ class EngineProcess private constructor(
     companion object {
         private const val END = "\u0000end"
 
+        /** The hash, the same everywhere and for board and reviews alike
+         * (developer, 2026-12-25). UCI's megabytes are MiB. */
+        private const val HASH_MB = 64
+
+        /** A review's threads, the same on every device whatever the user's
+         * option (developer, 2026-12-25). Two: even a cheap phone has two
+         * fast cores, and more threads would land on its slow ones. They
+         * share the hash, so a depth comes sooner for little more memory. */
+        private const val REVIEW_THREADS = 2
+
         /**
          * Starts the engine at [executable] with [options] and completes the
-         * UCI handshake, or fails with a plain message. With [signals]
+         * UCI handshake, or fails with a plain message. [onDied] is told of
+         * an engine that ended by itself. With [signals]
          * (Android), it is started through the shell, which prints its
          * process id and then becomes Stockfish with that same id: the id
          * to freeze it by, on every Android version. Without one, directly.
@@ -282,6 +324,7 @@ class EngineProcess private constructor(
             executable: File,
             options: EngineOptions,
             signals: Signals? = null,
+            onDied: (Analyzer) -> Unit = {},
             onLines: (fen: String, lines: List<InfoLine>) -> Unit,
         ): EngineProcess {
             if (!executable.isFile) {
@@ -304,17 +347,15 @@ class EngineProcess private constructor(
             } catch (_: IOException) {
                 null
             }
-            val engine = EngineProcess(process, output, pid, signals, options.depth, options.lines, onLines)
+            val engine = EngineProcess(process, output, pid, signals, options.depth, options.lines, options.threads, onDied, onLines)
             engine.send("uci")
             if (!engine.uciOk.await(5, TimeUnit.SECONDS)) {
                 process.destroy()
                 throw EngineException("Stockfish did not answer.")
             }
             engine.send("setoption name Threads value ${options.threads}")
-            engine.send("setoption name Hash value ${options.hashMb}")
+            engine.send("setoption name Hash value $HASH_MB")
             engine.send("setoption name MultiPV value ${options.lines}")
-            // A game review reads them; the board ignores them.
-            engine.send("setoption name UCI_ShowWDL value true")
             engine.send("isready")
             if (!engine.readyOk.await(10, TimeUnit.SECONDS)) {
                 process.destroy()
@@ -325,8 +366,8 @@ class EngineProcess private constructor(
         }
 
         /** The launcher for an engine at [executable], resolved at each start. */
-        fun launcher(executable: () -> File) = EngineLauncher { options, onLines ->
-            start(executable(), options, onLines = onLines)
+        fun launcher(executable: () -> File, onDied: (Analyzer) -> Unit) = EngineLauncher { options, onLines ->
+            start(executable(), options, onDied = onDied, onLines = onLines)
         }
     }
 }

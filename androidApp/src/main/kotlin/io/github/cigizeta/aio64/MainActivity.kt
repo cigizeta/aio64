@@ -29,6 +29,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import io.github.cigizeta.aio64.book.ResourceBook
 import io.github.cigizeta.aio64.chess.Trees
 import io.github.cigizeta.aio64.engine.EngineException
@@ -39,6 +40,7 @@ import io.github.cigizeta.aio64.games.AccountCheck
 import io.github.cigizeta.aio64.games.LocalGames
 import io.github.cigizeta.aio64.games.MAX_ACCOUNTS
 import io.github.cigizeta.aio64.games.ResourceOpenings
+import io.github.cigizeta.aio64.games.key
 import io.github.cigizeta.aio64.lichess.BotGames
 import io.github.cigizeta.aio64.lichess.Correspondence
 import io.github.cigizeta.aio64.lichess.HttpLichessApi
@@ -52,6 +54,7 @@ import io.github.cigizeta.aio64.settings.EngineOptions
 import io.github.cigizeta.aio64.settings.SessionStore
 import io.github.cigizeta.aio64.settings.Settings
 import io.github.cigizeta.aio64.settings.SettingsStore
+import io.github.cigizeta.aio64.settings.Site
 import io.github.cigizeta.aio64.notes.NoteStore
 import io.github.cigizeta.aio64.ui.AnalysisState
 import io.github.cigizeta.aio64.ui.NotesState
@@ -60,12 +63,16 @@ import io.github.cigizeta.aio64.ui.SettingsSection
 import io.github.cigizeta.aio64.wikibook.StoredWikibook
 import io.github.cigizeta.aio64.wikibook.WikiReader
 import io.github.cigizeta.aio64.wikibook.WikiStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.Executors
@@ -182,6 +189,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openFromNotification(intent: Intent?) {
+        if (intent?.action == ReviewService.ACTION_REVIEW) {
+            val site = Site.entries.firstOrNull { it.key == intent.getStringExtra(ReviewService.EXTRA_SITE) } ?: return
+            val siteId = intent.getStringExtra(ReviewService.EXTRA_GAME) ?: return
+            AppState.openReview(this, site, siteId)
+            return
+        }
         if (intent?.action != AndroidNotifier.ACTION_OPEN) return
         val gameId = intent.getStringExtra(AndroidNotifier.EXTRA_GAME) ?: return
         AppState.openGame(this, gameId, ended = intent.getBooleanExtra(AndroidNotifier.EXTRA_ENDED, false))
@@ -212,8 +225,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // Out of sight, Stockfish is frozen (battery); back on screen, it
-    // continues from where it was.
+    // Out of sight, Stockfish is frozen (battery), unless games wait for a
+    // review; back on screen, it continues from where it was.
     override fun onStart() {
         super.onStart()
         // Read each time: it may have changed in Android's settings.
@@ -250,8 +263,11 @@ private object LinuxSignals : Signals {
  * State that outlives the activity: a rotation recreates the activity, and
  * the board (and the engine) must survive it. Lives as long as the process.
  */
-private object AppState {
+internal object AppState {
     private var state: AnalysisState? = null
+
+    /** The state, or null before the app was first opened in this process. */
+    val current: AnalysisState? get() = state
 
     var settings by mutableStateOf(Settings())
         private set
@@ -298,7 +314,60 @@ private object AppState {
         // low one, Stockfish's search would leave them almost no processor time.
         thread(isDaemon = true, name = "opening-names") { ResourceOpenings.name(0) }
         thread(isDaemon = true, name = "book") { ResourceBook.book }
-        startEngine(context.applicationContext, it)
+        it.restartEngine = { startEngine(app, it) }
+        startEngine(app, it)
+        // Game reviews: here, not in the activity, which Android may close
+        // while they go on. The service that keeps the app running for them
+        // can only be started in front (or by resumeReviews); it stops by
+        // itself.
+        scope.launch { it.runReviewQueue() }
+        scope.launch {
+            snapshotFlow { shownState && it.reviewsPending }.collect { needed -> if (needed) ReviewService.start(app) }
+        }
+    }
+
+    /**
+     * The queued reviews go on without a screen (see [ResumeReceiver]);
+     * [done] is called when they have started, or need not. Nothing when the
+     * queue is empty, or the app is already running: it sees to them itself.
+     */
+    fun resumeReviews(context: Context, done: () -> Unit) {
+        scope.launch {
+            try {
+                if (state != null) return@launch
+                val file = gamesFile(context)
+                if (!file.toFile().exists()) return@launch
+                val waiting = LocalGames({ emptyList() }, file).queue()
+                // Opened by the user meanwhile.
+                if (waiting.isEmpty() || state != null) return@launch
+                announceStateChanges()
+                AndroidPlatform.init(context)
+                val started = analysis(context)
+                // Out of sight: only the reviews use the engine, not the board.
+                started.appHidden(true)
+                // The service ends at once if it finds no review pending: the
+                // queue is read first. Well within the 10 seconds Android
+                // gives a receiver.
+                val pending = withTimeoutOrNull(5_000) { snapshotFlow { started.reviewsPending }.first { it } }
+                if (pending != null) ReviewService.start(context)
+                else Log.w("Aio64", "The reviews were not resumed: not ready in time (${started.engineStatus})")
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                // Not worth a crash with no app in sight: they go on when it
+                // is opened.
+                Log.w("Aio64", "The reviews were not resumed", e)
+            } finally {
+                done()
+            }
+        }
+    }
+
+    /** Compose tells `snapshotFlow` of a changed state only once a screen
+     * exists. Without one, this does. */
+    private fun announceStateChanges() {
+        val written = Channel<Unit>(Channel.CONFLATED)
+        scope.launch { for (change in written) Snapshot.sendApplyNotifications() }
+        Snapshot.registerGlobalWriteObserver { written.trySend(Unit) }
     }
 
     private fun settingsStore(context: Context) = SettingsStore(context.filesDir.toPath())
@@ -442,6 +511,17 @@ private object AppState {
                 if (game == null) state.notice = "This game is no longer being played." else state.openLive(game, owner)
             }
         }
+    }
+
+    /** The reviews' notification was tapped: the game under review, on its
+     * Review tab, where Cancel is. */
+    fun openReview(context: Context, site: Site, siteId: String) {
+        val state = analysis(context)
+        state.settingsOpen = false
+        state.aboutOpen = false
+        state.seeksOpen = false
+        state.botGamesOpen = false
+        scope.launch { state.openReview(site, siteId) }
     }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -667,7 +747,12 @@ private object AppState {
         // In the background, so the screen opens at once.
         engineStarter.execute {
             try {
-                state.attachEngine(EngineProcess.start(executable, options, LinuxSignals, state::onEngineLines))
+                val engine = EngineProcess.start(
+                    executable, options, LinuxSignals,
+                    onDied = { dead -> scope.launch { state.engineDied(dead) } },
+                    onLines = state::onEngineLines,
+                )
+                state.attachEngine(engine)
             } catch (e: EngineException) {
                 state.attachEngine(null, "Engine failed to start: ${e.message}")
             }

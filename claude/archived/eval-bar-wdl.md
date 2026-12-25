@@ -1,5 +1,8 @@
 # Eval bar from Stockfish's WDL
 
+Superseded, see review-service-plan.md, Part E: back to the Elo formula, WDL
+being too steep (developer, 2026-12-25).
+
 Supersedes the Elo-only formula of eval-bar-v1.md for the bar's fill.
 
 ## Design

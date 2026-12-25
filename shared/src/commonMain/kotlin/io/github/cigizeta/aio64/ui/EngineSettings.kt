@@ -23,19 +23,18 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.cigizeta.aio64.cpuCores
 import io.github.cigizeta.aio64.defaultEngineOptions
-import io.github.cigizeta.aio64.maxHashMb
 import io.github.cigizeta.aio64.settings.EngineOptions
 
 /**
- * The engine's settings, on every platform: which engine, its four options,
+ * The engine's settings, on every platform: which engine, its three options,
  * "Restore defaults". [onChange] gets options already within range. [narrow]
  * (a phone held upright) labels the infinite depth "∞", since the word does
  * not fit beside the depth, and draws a border around the values.
  */
 @Composable
 fun EngineSettings(options: EngineOptions, onChange: (EngineOptions) -> Unit, narrow: Boolean = false) {
-    val defaults = defaultEngineOptions().normalized(cpuCores, maxHashMb)
-    fun change(new: EngineOptions) = onChange(new.normalized(cpuCores, maxHashMb))
+    val defaults = defaultEngineOptions().normalized(cpuCores)
+    fun change(new: EngineOptions) = onChange(new.normalized(cpuCores))
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
             "Stockfish 19, embedded.",
@@ -82,17 +81,6 @@ fun EngineSettings(options: EngineOptions, onChange: (EngineOptions) -> Unit, na
             canUp = options.threads < cpuCores,
             onDown = { change(options.copy(threads = options.threads - 1)) },
             onUp = { change(options.copy(threads = options.threads + 1)) },
-        )
-        val sizes = EngineOptions.HASH_MB.filter { it <= maxHashMb }
-        val hashIndex = sizes.indexOf(options.hashMb)
-        Stepper(
-            boxed = narrow,
-            label = "Hash",
-            value = "${options.hashMb} MB",
-            canDown = hashIndex > 0,
-            canUp = hashIndex < sizes.lastIndex,
-            onDown = { change(options.copy(hashMb = sizes[hashIndex - 1])) },
-            onUp = { change(options.copy(hashMb = sizes[hashIndex + 1])) },
         )
         Button(onClick = { onChange(defaults) }) { Text("Restore defaults") }
     }

@@ -1,8 +1,8 @@
 # Windows system tray -- Plan
 
 Status: approved (developer, 2026-12-23); Windows implemented, not built
-yet. The phone's "Review ready" notification is not done yet: the shared
-text (`reviewReadyText`) and check (`reviewSeen`) are ready for it. The second round of
+yet. "Review ready" is dropped on both platforms (developer, 2026-12-25),
+see review-service-plan.md, Part D. The second round of
 review-queue-plan.md: the queue goes on with the window closed.
 
 ## Decisions (developer)

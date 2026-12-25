@@ -19,19 +19,6 @@ class UciTest {
     }
 
     @Test
-    fun parsesWdlWhenSent() {
-        val line = assertNotNull(
-            Uci.parseInfo(
-                "info depth 22 seldepth 30 multipv 1 score cp 41 wdl 87 905 8 nodes 1000000 nps 900000 hashfull 120 tbhits 0 time 1100 pv e2e4 e7e5",
-            ),
-        )
-        assertEquals(Wdl(87, 905, 8), line.wdl)
-        assertEquals(41, line.cp)
-        assertEquals(listOf("e2e4", "e7e5"), line.pv)
-        assertNull(assertNotNull(Uci.parseInfo("info depth 5 score cp 10 pv e2e4")).wdl)
-    }
-
-    @Test
     fun parsesMateAndDefaultsMultipv() {
         val line = assertNotNull(Uci.parseInfo("info depth 5 score mate -2 pv h7h8"))
         assertEquals(1, line.multipv)
@@ -74,17 +61,6 @@ class UciTest {
     }
 
     @Test
-    fun whiteExpectedFromWdl() {
-        val line = InfoLine(1, 10, 41, null, listOf("e2e4"), Wdl(87, 905, 8))
-        // W + D/2 = 87 + 452.5 = 539.5 per mille, not Elo's 0.559 for 41 cp.
-        assertEquals(0.5395, Uci.whiteExpected(line, Color.WHITE), 1e-9)
-        // Black to move: the figures are Black's, so White gets L + D/2.
-        assertEquals(0.4605, Uci.whiteExpected(line, Color.BLACK), 1e-9)
-        val mate = InfoLine(1, 10, null, -2, listOf("e2e4"), Wdl(0, 0, 1000))
-        assertEquals(1.0, Uci.whiteExpected(mate, Color.BLACK))
-    }
-
-    @Test
     fun whiteAheadDecidesBadgeColor() {
         val cp = InfoLine(1, 10, 42, null, listOf("e2e4"))
         assertEquals(true, Uci.whiteAhead(cp, Color.WHITE))
@@ -104,6 +80,7 @@ class UciTest {
     fun goCommand() {
         assertEquals("go depth 30", Uci.goCommand(30))
         assertEquals("go infinite", Uci.goCommand(null))
+        assertEquals("go depth 20 searchmoves e2e4 d2d4", Uci.goCommand(20, listOf("e2e4", "d2d4")))
     }
 
     @Test

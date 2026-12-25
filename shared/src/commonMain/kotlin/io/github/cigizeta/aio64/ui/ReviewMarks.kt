@@ -27,15 +27,24 @@ import kotlin.math.roundToInt
 /**
  * A Finished games row's review state, right of its players (developer,
  * 2026-12-23), exactly one of: the bulb (not reviewed; a tap queues it),
- * people in line (queued or being reviewed; no tap: Cancel is in the
- * Review tab), or the two accuracies, each on its player's line. Nothing
- * when this device cannot review.
+ * people in line (queued or being reviewed, again too; no tap: Cancel is in
+ * the Review tab), the two accuracies, each on its player's line, or a
+ * greyed bulb (a side never moved: too short to review; developer,
+ * 2026-12-25). No bulb of either kind when this device cannot review.
  */
 @Composable
 internal fun ReviewMark(state: AnalysisState, game: GameSummary, whiteBold: Boolean, blackBold: Boolean) {
     val classes = game.reviewClasses
     val key = game.account.site to game.siteId
     when {
+        // Disabled, the button greys the bulb and aligns it with the others.
+        !game.reviewable -> if (state.canReview()) {
+            IconButton(onClick = {}, enabled = false) {
+                BulbIcon(Modifier.semantics { contentDescription = "Too few moves to review" })
+            }
+        }
+        key in state.reviewQueue ->
+            QueueIcon(Modifier.semantics { contentDescription = "Queued for review" })
         classes != null -> {
             val (white, black) = dummyAccuracy(classes, game.whiteMovesFirst)
             // The names' own style, so each number sits on its player's
@@ -46,8 +55,6 @@ internal fun ReviewMark(state: AnalysisState, game: GameSummary, whiteBold: Bool
                 Text(oneDecimal(black), style = digits, fontWeight = if (blackBold) FontWeight.Bold else null)
             }
         }
-        key in state.reviewQueue ->
-            QueueIcon(Modifier.semantics { contentDescription = "Queued for review" })
         state.canReview() -> {
             val scope = rememberCoroutineScope()
             IconButton(onClick = { scope.launch { state.queueReview(key.first, key.second) } }) {

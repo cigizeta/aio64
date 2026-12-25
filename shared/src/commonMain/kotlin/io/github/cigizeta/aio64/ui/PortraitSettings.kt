@@ -145,11 +145,11 @@ fun PortraitSettings(
     }
 }
 
-/** "3 lines, depth 24, 2 threads, 64 MB". */
+/** "3 lines, depth 24, 2 threads". */
 private fun summary(o: EngineOptions): String {
     fun count(n: Int, what: String) = if (n == 1) "1 $what" else "$n ${what}s"
     val depth = o.depth?.let { "depth $it" } ?: "infinite depth"
-    return "${count(o.lines, "line")}, $depth, ${count(o.threads, "thread")}, ${o.hashMb} MB"
+    return "${count(o.lines, "line")}, $depth, ${count(o.threads, "thread")}"
 }
 
 /** An arrow pointing left, drawn like the app's other icons. */
