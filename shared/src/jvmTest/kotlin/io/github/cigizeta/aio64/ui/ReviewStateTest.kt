@@ -241,6 +241,29 @@ class ReviewStateTest {
     }
 
     @Test
+    fun aQuestionBorrowsTheEngineFromTheReviews() {
+        val games = FakeGames(record)
+        val board = BoardEngine()
+        val state = state(games, board)
+        runBlocking {
+            state.queueReview(Site.Lichess, "g1")
+            assertTrue(state.askWaitsForDepth())
+            val analyzed = board.analyzed
+            state.waitForDepth(true)
+            assertTrue(board.analyzed > analyzed, "the board's position is searched")
+            assertNull(state.reviewBusy())
+            val loop = launch { state.runReviewQueue() }
+            delay(100)
+            assertTrue(games.saved.isEmpty(), "the reviews wait")
+
+            state.waitForDepth(false)
+            withTimeout(10_000) { while (games.saved.isEmpty()) delay(10) }
+            loop.cancel()
+        }
+        assertEquals(listOf("g1"), games.saved.map { it.first })
+    }
+
+    @Test
     fun aGameAgainstAHumanDoesNotHoldTheQueue() {
         val games = FakeGames(record)
         val state = state(games)

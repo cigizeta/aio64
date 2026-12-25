@@ -137,15 +137,25 @@ internal fun AskField(state: AnalysisState, modifier: Modifier, cursor: Boolean 
         message = state.askRefusal()
         if (message == null) state.questionHere()?.let(send)
     }
+    // Meanwhile the engine is the question's, even paused or reviewing games;
+    // given back however the wait ends: sent, cancelled, another position, or
+    // this field gone.
+    val waits = waiting != null
+    DisposableEffect(waits) {
+        state.waitForDepth(waits)
+        onDispose { state.waitForDepth(false) }
+    }
     // The engine's results are snapshot state: watched until the question
-    // can go, or can no longer wait (the engine stopped or was paused).
+    // can go, or can no longer wait (the engine stopped).
     LaunchedEffect(waiting) {
         val send = waiting ?: return@LaunchedEffect
         val ready = snapshotFlow { (state.askRefusal() == null) to state.askWaitsForDepth() }
             .first { (ready, waits) -> ready || !waits }
             .first
         waiting = null
-        if (ready) state.questionHere()?.let(send)
+        // Now, not when the screen is next drawn: the AI app may cover it.
+        state.waitForDepth(false)
+        if (ready) state.questionHere()?.let(send) else message = state.askRefusal()
     }
 
     DisposableEffect(Unit) { onDispose { state.typing = false } }

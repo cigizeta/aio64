@@ -495,18 +495,36 @@ class AnalysisState(val trees: Trees = Trees()) {
      * the user has paused it, being told to stop. */
     private val watchedOwnsEngine: Boolean get() = tree.isWatching && tree.engineAllowed && inSight && !boardHidden
 
+    /** A question to the AI waits for the engine's depth on the board's
+     * position. */
+    private var questionWaits by mutableStateOf(false)
+
+    /** The waiting question borrows the one Stockfish from the reviews, and
+     * has a paused one search (developer, 2026-12-25); not while the app or
+     * the board is out of sight. */
+    private val questionOwnsEngine: Boolean get() = questionWaits && tree.analysisAllowed && !inBackground && !boardHidden
+
+    /** A question starts ([waits]) or ends its wait for the depth: the engine
+     * works on the board's position meanwhile, then goes back to its pause or
+     * to the reviews. */
+    fun waitForDepth(waits: Boolean) {
+        if (waits == questionWaits) return
+        questionWaits = waits
+        analyzeCurrent()
+    }
+
     /** Games wait for a review, which owns the one Stockfish then
      * (developer, 2026-12-23): the board asks nothing of it. */
-    private val reviewOwnsEngine: Boolean get() = reviewsWaiting.isNotEmpty() && !watchedOwnsEngine
+    private val reviewOwnsEngine: Boolean get() = reviewsWaiting.isNotEmpty() && !watchedOwnsEngine && !questionOwnsEngine
 
-    /** [watchedOwnsEngine] as last told to the review queue, which runs on
-     * other threads. */
+    /** [watchedOwnsEngine] or [questionOwnsEngine], as last told to the
+     * review queue, which runs on other threads. */
     @kotlin.concurrent.Volatile private var reviewHeld = false
 
     /** Stops the review under way, or lets the queue go on: from where it
      * was, each finished search being in the store. */
     private fun holdReviews() {
-        val hold = watchedOwnsEngine
+        val hold = watchedOwnsEngine || questionOwnsEngine
         if (hold == reviewHeld) return
         reviewHeld = hold
         if (hold) reviewEngine?.cancel() else queueWake.trySend(Unit)
@@ -718,17 +736,16 @@ class AnalysisState(val trees: Trees = Trees()) {
         val depth = results[position.fen]?.depth ?: 0
         return when {
             position.legalMoves.isEmpty() || depth >= Prompt.MIN_DEPTH -> null
-            reviewsWaiting.isNotEmpty() -> reviewBusy()
             engine == null -> engineStatus ?: NO_ENGINE
-            enginePaused -> "The engine is paused: resume it, and wait for depth ${Prompt.MIN_DEPTH}."
             else -> "Wait for the engine to reach depth ${Prompt.MIN_DEPTH}."
         }
     }
 
-    /** Ask is refused only until the running engine reaches the depth: the
-     * question can wait and go by itself. */
+    /** Ask is refused only until the engine reaches the depth: the question
+     * can wait and go by itself. Also while the engine is paused or reviews
+     * games: see [waitForDepth]. */
     fun askWaitsForDepth(): Boolean =
-        analysisAllowed && engine != null && !enginePaused && askRefusal() != null &&
+        analysisAllowed && engine != null && askRefusal() != null &&
             tree.current.position.legalMoves.isNotEmpty()
 
     /** The question about the board's position, with the facts; null when it
@@ -744,7 +761,7 @@ class AnalysisState(val trees: Trees = Trees()) {
         private set
 
     /** The engine is paused by the user (the depth square): it searches
-     * nothing until resumed. Not kept across restarts. Known results stay. */
+     * nothing until resumed, but for a waiting question. Not kept across restarts. Known results stay. */
     var enginePaused by mutableStateOf(false)
         private set
 
@@ -825,7 +842,7 @@ class AnalysisState(val trees: Trees = Trees()) {
         val engine = engine ?: return
         val position = tree.current.position
         val arriving = watchedArriving && tree.isWatching
-        if (!tree.engineAllowed || enginePaused || inBackground || boardHidden || reviewOwnsEngine || arriving || position.legalMoves.isEmpty()) {
+        if (!tree.engineAllowed || (enginePaused && !questionOwnsEngine) || inBackground || boardHidden || reviewOwnsEngine || arriving || position.legalMoves.isEmpty()) {
             engine.stop()
         } else if (tree.watched != null) {
             // Left on for a whole game: it stops somewhere, for the battery.
