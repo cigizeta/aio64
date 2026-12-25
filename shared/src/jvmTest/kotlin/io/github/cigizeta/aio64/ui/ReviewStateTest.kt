@@ -155,6 +155,41 @@ class ReviewStateTest {
         assertNull(state.reviewBusy())
     }
 
+    @Test
+    fun theEvaluationBarIsShownOnlyWhileTheEngineWorksForTheBoard() {
+        val games = FakeGames(record)
+        val state = state(games)
+        state.openPlayed(record)
+        assertEquals(true, state.evalBarShown)
+
+        state.toggleEnginePause()
+        assertEquals(false, state.evalBarShown, "paused")
+        state.toggleEnginePause()
+        assertEquals(true, state.evalBarShown, "resumed")
+
+        runBlocking { state.queueReview() }
+        assertEquals(false, state.evalBarShown, "reviewing")
+        state.drainQueue(games)
+        assertEquals(true, state.evalBarShown, "reviewed")
+
+        state.attachEngine(null)
+        assertEquals(false, state.evalBarShown, "no engine")
+    }
+
+    @Test
+    fun theEvaluationBarIsAlwaysShownAtCheckmateAndStalemate() {
+        val mate = "rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3"
+        val stalemate = "7k/5Q2/6K1/8/8/8/8/8 b - - 0 1"
+        for (fen in listOf(mate, stalemate)) {
+            val state = state(FakeGames())
+            assertNull(state.paste(fen))
+            state.toggleEnginePause()
+            assertEquals(true, state.evalBarShown, "paused: $fen")
+            state.attachEngine(null)
+            assertEquals(true, state.evalBarShown, "no engine: $fen")
+        }
+    }
+
     /** A game of the watched account BotA, a bot, against [opponent]. */
     private fun watched(opponent: Player) =
         TvGame("w1", "BotA", "3+2", null, GamePlayers(Player("BotA", 2900, BOT_TITLE), opponent))

@@ -238,7 +238,9 @@ fun PortraitScreen(
         } else {
             minOf(maxWidth * BOARD_SHARE, maxWidth - SIDE * 2 - BAR_SPACE, maxHeight - fixed)
         }.coerceAtLeast(200.dp)
-        // The play screen has no evaluation bar: its place stays empty.
+        // The play screen has no evaluation bar, nor has any board while the
+        // engine is off or paused, but at checkmate and stalemate: its place
+        // stays empty.
         val boardRow = Modifier.width(boardSize + BAR_SPACE)
         val title = when {
             live -> playTitle(state)
@@ -270,8 +272,9 @@ fun PortraitScreen(
             Column {
                 if (withStrips) player(tree.flipped)
                 Row(boardRow) {
-                    if (withEngine) {
-                        EvalBar(state, Modifier.width(BAR_WIDTH).height(boardSize), dimWhenPaused = false)
+                    // Its place stays empty without it: the board never moves.
+                    if (state.evalBarShown) {
+                        EvalBar(state, Modifier.width(BAR_WIDTH).height(boardSize))
                         Spacer(Modifier.width(BAR_GAP))
                     } else {
                         Spacer(Modifier.width(BAR_SPACE))

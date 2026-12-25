@@ -76,12 +76,12 @@ internal fun gameOver(position: Position): GameOver? = when (position.status) {
  * game's end when there are no legal moves, as the light
  * grey share, from the bottom, or from the top when the board is flipped.
  * No numbers. Without a result for this position it keeps its last value,
- * so it does not jump to the middle on every move; faded while paused
- * unless [dimWhenPaused] is false (the chip's pause bars say it,
- * developer).
+ * so it does not jump to the middle on every move. Shown only while the
+ * engine works for the board, or the game is over on it
+ * ([AnalysisState.evalBarShown]).
  */
 @Composable
-internal fun EvalBar(state: AnalysisState, modifier: Modifier, dimWhenPaused: Boolean = true) {
+internal fun EvalBar(state: AnalysisState, modifier: Modifier) {
     state.revision
     val position = state.tree.current.position
     val best = state.resultFor(position.fen)?.lines?.minByOrNull { it.multipv }
@@ -92,7 +92,7 @@ internal fun EvalBar(state: AnalysisState, modifier: Modifier, dimWhenPaused: Bo
     val flipped = state.tree.flipped
     val white = androidx.compose.ui.graphics.Color(0xFFDDDDDD)
     val black = androidx.compose.ui.graphics.Color.Black
-    Canvas(modifier.alpha(if (dimWhenPaused && state.enginePaused) 0.38f else 1f).clip(RoundedCornerShape(3.dp))) {
+    Canvas(modifier.clip(RoundedCornerShape(3.dp))) {
         drawRect(black)
         val h = size.height * shown
         drawRect(white, Offset(0f, if (flipped) 0f else size.height - h), Size(size.width, h))
