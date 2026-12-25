@@ -40,7 +40,7 @@ class HttpLichessApi(
 
     /** A connection to [path], not yet sent. */
     private fun open(path: String, auth: Boolean, accept: String): HttpURLConnection {
-        val t = if (auth) token() ?: throw LichessException("No Lichess token: set one in Settings, Lichess Token.") else null
+        val t = if (auth) token() ?: throw LichessException("No Lichess token: set one in Settings, Lichess token.") else null
         val conn = try {
             URI.create(base + path).toURL().openConnection() as HttpURLConnection
         } catch (e: IOException) {

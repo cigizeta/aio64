@@ -26,8 +26,8 @@ import io.github.cigizeta.aio64.settings.EngineOptions
 /** The sections of the portrait Settings: only those that work on the phone. */
 enum class SettingsSection(val title: String) {
     Engine("Engine"),
+    LichessToken("Lichess token"),
     MonitoredAccounts("Monitored accounts"),
-    LichessToken("Lichess Token"),
     WatchedAccounts("Watched accounts"),
 }
 

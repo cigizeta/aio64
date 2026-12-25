@@ -40,7 +40,7 @@ internal fun WatchedAccountSettings(service: TvGames) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Column {
         Text(
-            "Lichess accounts whose games you can watch live, in More, TV. Max $MAX_WATCHED_ACCOUNTS accounts.",
+            "Lichess accounts whose games you can watch live. Max $MAX_WATCHED_ACCOUNTS accounts.",
             Modifier.padding(bottom = 8.dp),
             style = small,
             color = muted,

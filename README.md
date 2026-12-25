@@ -29,7 +29,7 @@ Windows and Android. There are no releases and no support: if you want it, build
   Windows). No API keys, no paid services.
 - **Your games:** syncs your Lichess and Chess.com games into a local database, listed in
   Finished games with filters.
-- **Lichess correspondence play:** with a Lichess API token (Settings, Lichess Token), the
+- **Lichess correspondence play:** with a Lichess API token (Settings, Lichess token), the
   Ongoing games tab lists your correspondence games; play them on the board,
   every move confirmed, with no engine or other help while a game runs. Lichess seeks, under More,
   posts new seeks and lists your open ones.

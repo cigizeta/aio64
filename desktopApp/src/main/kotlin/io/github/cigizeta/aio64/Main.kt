@@ -352,7 +352,7 @@ fun main(args: Array<String>) {
             position = savedWindow?.let { WindowPosition(it.x.dp, it.y.dp) } ?: WindowPosition(Alignment.Center),
         )
         var settings by remember { mutableStateOf(currentSettings) }
-        // What the Lichess Token section shows below its button.
+        // What the Lichess token section shows below its button.
         var tokenStatus by remember { mutableStateOf<String?>(null) }
         var tokenBusy by remember { mutableStateOf(false) }
         var engineRestart by remember { mutableStateOf<Job?>(null) }

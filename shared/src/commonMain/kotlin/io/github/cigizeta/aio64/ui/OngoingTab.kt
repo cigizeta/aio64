@@ -29,7 +29,7 @@ import kotlinx.coroutines.delay
 import androidx.compose.runtime.LaunchedEffect
 
 /** What needs a Lichess token says so without one. */
-internal const val NO_LICHESS_TOKEN = "No Lichess token: set one in Settings, Lichess Token, to play correspondence games."
+internal const val NO_LICHESS_TOKEN = "No Lichess token: set one in Settings, Lichess token, to play correspondence games."
 
 /** "34 ongoing games" ("Ongoing games" without a Lichess token) and how many
  * are on your turn: the Ongoing tab's title. */

@@ -550,7 +550,7 @@ internal object AppState {
         if (fixed != settings) updateSettings(context, fixed)
     }
 
-    // What the Lichess Token section shows below its button.
+    // What the Lichess token section shows below its button.
     var tokenStatus by mutableStateOf<String?>(null)
         private set
     var tokenBusy by mutableStateOf(false)
