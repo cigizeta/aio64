@@ -204,6 +204,33 @@ class MoveNotifierTest {
     }
 
     @Test
+    fun myResignationOnLichessItselfTakesYourTurnAway() = runBlocking {
+        val api = FakeLichessApi()
+        val notifier = Recorder()
+        val service = Correspondence(
+            api = api, store = MemoryStore(), owner = { me },
+            scope = CoroutineScope(Dispatchers.Unconfined), io = Dispatchers.Unconfined,
+            notifier = notifier, onBoard = { false },
+        )
+        api.ongoingGames = listOf(game("a", myTurn = false, "e2e4"))
+        service.readAll()
+        notifier.events.clear()
+        api.ongoingGames = listOf(game("a", myTurn = true, "e7e5"))
+        service.readAll()
+        assertEquals(listOf("moved a"), notifier.events)
+
+        notifier.events.clear()
+        api.ongoingGames = emptyList()
+        api.exports = mapOf(
+            "a" to """{"id":"a","rated":true,"variant":"standard","speed":"correspondence","createdAt":1,"lastMoveAt":2,""" +
+                """"status":"resign","winner":"black","daysPerTurn":3,""" +
+                """"players":{"white":{"user":{"name":"Alice"}},"black":{"user":{"name":"Bob"}}},"moves":"e4 e5"}""",
+        )
+        service.readAll()
+        assertEquals(listOf("cancel a"), notifier.events)
+    }
+
+    @Test
     fun anAbortedGameIsNotifiedOnceUnlessOnTheBoard() = runBlocking {
         val api = FakeLichessApi()
         val notifier = Recorder()

@@ -361,10 +361,12 @@ class Correspondence(
         for (gone in stored.filter { it.gameId !in listedIds }) {
             try {
                 val record = end(me, gone) ?: continue
-                if (onBoard(gone.gameId)) {
-                    notifier?.cancel(gone.gameId)
-                } else if (endedByOpponent(record, me.username, gone.gameId in acted)) {
+                if (!onBoard(gone.gameId) && endedByOpponent(record, me.username, gone.gameId in acted)) {
                     notifier?.ended(record, me.username)
+                } else {
+                    // Seen, or your own doing, perhaps on Lichess itself: an
+                    // earlier "Your turn" must not outlive the game.
+                    notifier?.cancel(gone.gameId)
                 }
             } catch (e: LichessException) {
                 failed = e.message
