@@ -64,8 +64,8 @@ with its plan (to move to `done/` once the developer confirms it):
 - Move sounds, turned on and off in every board's ☰: approved and written
   (2026-12-25, move-sounds-plan.md), not yet built or tried. The sounds
   were chosen by ear on a trial page; to be heard on the phone.
-- No evaluation bar while the engine is off, paused or reviewing: approved
-  and written (2026-12-25, hide-eval-bar-plan.md), not yet built or tried.
+- No evaluation bar while the engine is off, paused or reviewing, and its
+  chip greyed out and empty whenever it is off: approved and written (2026-12-25, hide-eval-bar-plan.md), not yet built or tried.
 - Aborted games noticed on TV and on the playing board, and notified: approved
   and written (2026-12-25, aborted-games-plan.md), not yet built. To be seen
   when one happens, which cannot be arranged (developer): it holds up nothing.

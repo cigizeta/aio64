@@ -177,6 +177,24 @@ class ReviewStateTest {
     }
 
     @Test
+    fun aPauseIsNotOffAndOutlastsTheReviews() {
+        val games = FakeGames(record)
+        val state = state(games)
+        state.openPlayed(record)
+        state.toggleEnginePause()
+        assertEquals(false, state.engineOff, "paused")
+
+        runBlocking { state.queueReview() }
+        assertEquals(true, state.engineOff, "reviewing")
+        state.drainQueue(games)
+        assertEquals(false, state.engineOff, "reviewed")
+        assertEquals(true, state.enginePaused, "still paused")
+
+        state.attachEngine(null)
+        assertEquals(true, state.engineOff, "no engine")
+    }
+
+    @Test
     fun theEvaluationBarIsAlwaysShownAtCheckmateAndStalemate() {
         val mate = "rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3"
         val stalemate = "7k/5Q2/6K1/8/8/8/8/8 b - - 0 1"

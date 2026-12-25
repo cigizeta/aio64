@@ -754,13 +754,18 @@ class AnalysisState(val trees: Trees = Trees()) {
         analyzeCurrent()
     }
 
+    /** No engine for the board, whatever the reason: not allowed on it,
+     * missing, starting, given up, or reviewing games. Apart from
+     * [enginePaused], which is remembered meanwhile. */
+    val engineOff: Boolean get() = !engineAllowed || engineStatus != null || reviewOwnsEngine
+
     /** Whether the evaluation bar is shown: only while the engine works for
      * the board. Off, paused or reviewing games, the bar would keep another
      * position's value (developer, 2026-12-25). Always at checkmate and
      * stalemate, whose value needs no engine. */
     val evalBarShown: Boolean
         get() = engineAllowed &&
-            (gameOver(tree.current.position) != null || (!enginePaused && engineStatus == null && !reviewOwnsEngine))
+            (gameOver(tree.current.position) != null || (!enginePaused && !engineOff))
 
     /** True while the app is out of sight (Android: in the background): no
      * search, for the battery. Apart from [enginePaused], the user's own

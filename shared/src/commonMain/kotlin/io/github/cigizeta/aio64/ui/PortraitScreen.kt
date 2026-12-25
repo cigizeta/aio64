@@ -547,9 +547,9 @@ private fun DrawScope.underline(color: Color) {
  * The engine's chip, in the bottom bar between < and > (developer,
  * 2026-12-23), showing the engine at work (as Lichess's app does): the depth
  * reached for the board's position inside it (0 at mate and stalemate),
- * pause bars while paused,
- * empty with no result or no engine. [blank] (the play board): the box
- * alone, never a depth or a pause.
+ * pause bars while paused, empty for the moment before the first result.
+ * [blank] (the engine is off, or the play board): the box alone, never a
+ * depth or a pause; greyed out by the caller.
  */
 @Composable
 private fun EngineChip(state: AnalysisState, blank: Boolean = false) {
@@ -559,8 +559,8 @@ private fun EngineChip(state: AnalysisState, blank: Boolean = false) {
     val depth = when {
         blank -> null
         // No legal moves, nothing to search: 0, as Stockfish itself says, or
-        // the engine would look off (developer, 2026-12-25). Empty when it is.
-        gameOver(position) != null -> if (state.engineStatus == null && state.reviewBusy() == null) 0 else null
+        // the engine would look off (developer, 2026-12-25).
+        gameOver(position) != null -> 0
         else -> state.resultFor(position.fen)?.depth
     }
     val paused = !blank && state.enginePaused
@@ -792,14 +792,22 @@ private fun BottomBar(state: AnalysisState, modifier: Modifier) {
             ArrowIcon(forward = false, toEnd = false)
         }
         // Pauses or resumes the engine; the chip shows which, and the depth.
-        // Off on a watched game with a human.
+        // Greyed out whenever the engine is off, whatever the reason: one
+        // look for it on every board (developer, 2026-12-25).
+        val off = state.engineOff
         TextButton(
             onClick = state::toggleEnginePause,
-            enabled = state.engineAllowed,
-            modifier = fill.weight(1f).semantics { contentDescription = if (state.enginePaused) "Resume the engine" else "Pause the engine" },
+            enabled = !off,
+            modifier = fill.weight(1f).semantics {
+                contentDescription = when {
+                    off -> "The engine is off"
+                    state.enginePaused -> "Resume the engine"
+                    else -> "Pause the engine"
+                }
+            },
             contentPadding = NO_PADDING,
         ) {
-            EngineChip(state, blank = !state.engineAllowed)
+            EngineChip(state, blank = off)
         }
         TextButton(onClick = state::forward, enabled = node.children.isNotEmpty(), modifier = fill.weight(1f), contentPadding = NO_PADDING) {
             ArrowIcon(forward = true, toEnd = false)

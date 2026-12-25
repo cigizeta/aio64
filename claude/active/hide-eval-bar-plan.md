@@ -28,6 +28,20 @@ shown there, its value needing no engine.
 - The engine lines do not change: paused, they show the known lines greyed
   out, always those of the board's position.
 
+## The chip
+
+Approved by the developer, 2026-12-25. Three states, the same on every board:
+
+- **Working:** the depth, 0 at checkmate and stalemate, empty for the moment
+  before the first result.
+- **Paused by the user:** the pause bars.
+- **Off**, for any reason (not allowed, missing, starting, given up,
+  reviewing games): the empty box, greyed out, not tappable. A pause is
+  remembered: its bars come back when the engine does. At checkmate and
+  stalemate too: the chip is about the engine, the bar about the position.
+
+`AnalysisState.engineOff` says it, for the chip and the bar.
+
 ## Steps
 
 1. `AnalysisState.evalBarShown`: the rule.
@@ -40,4 +54,6 @@ shown there, its value needing no engine.
 
 - Pause and resume on a finished game: the bar goes and comes back, the
   board stays where it is.
-- Queue a review, then open an analysis: no bar until the queue is empty.
+- Queue a review, then open an analysis: no bar and a greyed, empty chip
+  until the queue is empty. The same with the engine paused first: the pause
+  bars come back at the end.
