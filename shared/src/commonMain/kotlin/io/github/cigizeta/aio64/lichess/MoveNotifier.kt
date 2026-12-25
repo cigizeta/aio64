@@ -18,6 +18,11 @@ interface MoveNotifier {
     /** [record] ended, not by your own doing; [me] is the token's owner. */
     fun ended(record: GameRecord, me: String)
 
+    /** [game], as last read, was aborted: whoever did it, as Lichess does
+     * not say, and Aio64 cannot abort (developer, 2026-12-25). It is not
+     * stored: there is nothing to open. */
+    fun aborted(game: OngoingGame)
+
     /** The game's notification, if any, goes away. */
     fun cancel(gameId: String)
 }
@@ -41,16 +46,19 @@ fun opponentMoved(stored: List<OngoingGame>, listed: List<OngoingGame>, listedBe
     }
 }
 
-/** Endings that come with the last move: whoever made it ended the game. */
-private val BY_MOVE = setOf("checkmate", "stalemate", "repetition", "fifty-move", "insufficient")
+/** Drawn endings that come with the last move: whoever made it ended the
+ * game. */
+private val DRAWN_BY_MOVE = setOf("stalemate", "repetition", "fifty-move", "insufficient")
 
 /**
- * Whether [record], which was [before] when last read, ended on the
- * opponent's side: not your resignation, nor a game your own last move
- * ended. [acted] is set when you moved, resigned or answered a draw in
- * this app since: then the ending is yours, whatever it was.
+ * Whether [record] ended on the opponent's side: not your resignation, nor
+ * a game your own last move ended. Told from the game itself, never from
+ * whose turn it was when last read: several moves may have been played
+ * since, yours on Lichess's own page included. [acted] is set when you
+ * moved, resigned or answered a draw in this app since: then the ending is
+ * yours, whatever it was.
  */
-fun endedByOpponent(record: GameRecord, before: OngoingGame, me: String, acted: Boolean): Boolean {
+fun endedByOpponent(record: GameRecord, me: String, acted: Boolean): Boolean {
     if (acted) return false
     val won = when (record.result) {
         "1-0" -> record.white.equals(me, ignoreCase = true)
@@ -59,9 +67,15 @@ fun endedByOpponent(record: GameRecord, before: OngoingGame, me: String, acted: 
     }
     return when (record.termination) {
         "resignation" -> won == true
-        in BY_MOVE -> !before.isMyTurn
+        "checkmate" -> won == false
+        in DRAWN_BY_MOVE -> whiteMovedLast(record) != record.white.equals(me, ignoreCase = true)
         else -> true
     }
+}
+
+private fun whiteMovedLast(record: GameRecord): Boolean {
+    val whiteStarts = record.initialFen?.split(' ')?.getOrNull(1) != "b"
+    return (record.moves.size % 2 == 1) == whiteStarts
 }
 
 /** "Bob (1900)", "Bob" without a rating. */
@@ -80,6 +94,10 @@ fun movedText(game: OngoingGame, before: OngoingGame?): Pair<String, String> {
     }
     return playerLabel(game.opponent.name, game.opponent.rating) to text
 }
+
+/** An aborted game's title and text: "Bob (1900)", "Game aborted." */
+fun abortedText(game: OngoingGame): Pair<String, String> =
+    playerLabel(game.opponent.name, game.opponent.rating) to "Game aborted."
 
 /** An ending's title and text: "Bob (1900)", "You won by resignation." */
 fun endedText(record: GameRecord, me: String): Pair<String, String> {

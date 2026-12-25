@@ -7,6 +7,8 @@ class LichessException(
     message: String,
     val retryAfterMillis: Long? = null,
     val offline: Boolean = false,
+    /** Lichess has no such thing (HTTP 404). */
+    val notFound: Boolean = false,
 ) : Exception(message)
 
 /** How a play action went: done, not sent for lack of a connection, or

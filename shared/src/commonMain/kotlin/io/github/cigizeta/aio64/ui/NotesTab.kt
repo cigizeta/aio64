@@ -41,11 +41,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -209,37 +206,8 @@ internal fun NoteEditor(notes: NotesState, keyboardOpen: Boolean, modifier: Modi
         return
     }
     Column(modifier.background(colors.surface)) {
-        Row(
-            Modifier.fillMaxWidth().height(48.dp).background(colors.surfaceVariant).padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Start,
-        ) {
-            TextButton(
-                onClick = notes::endEditing,
-                modifier = Modifier.semantics { contentDescription = "Back to the board" },
-            ) { BackArrow() }
-            Text(
-                "Note: ${session.title}",
-                style = MaterialTheme.typography.titleMedium,
-                color = colors.primary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        TopBar("Note: ${session.title}", { NoteIcon() }, onBack = notes::endEditing)
         field(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp, vertical = 12.dp))
-    }
-}
-
-/** An arrow pointing left, as Android's top bars have. */
-@Composable
-private fun BackArrow() {
-    val color = LocalContentColor.current
-    Canvas(Modifier.size(24.dp)) {
-        val w = size.width
-        val stroke = 2.5.dp.toPx()
-        drawLine(color, Offset(w * 0.18f, w / 2), Offset(w * 0.84f, w / 2), stroke, StrokeCap.Round)
-        drawLine(color, Offset(w * 0.18f, w / 2), Offset(w * 0.45f, w * 0.23f), stroke, StrokeCap.Round)
-        drawLine(color, Offset(w * 0.18f, w / 2), Offset(w * 0.45f, w * 0.77f), stroke, StrokeCap.Round)
     }
 }
 

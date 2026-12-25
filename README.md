@@ -15,7 +15,7 @@
 lets you play correspondence games on Lichess. It is a native app for Windows and Android, written
 in Kotlin with Compose Multiplatform. "Aio" is Italian for tutor.
 
-**Status:** a personal app, written for its author's own use and shared as it is. It works on
+**Status:** a personal app, written by its author for an intended audience of one. It works on
 Windows and Android. There are no releases and no support: if you want it, build it yourself.
 
 ## Features

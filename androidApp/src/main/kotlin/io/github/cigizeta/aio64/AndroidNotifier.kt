@@ -12,6 +12,7 @@ import androidx.core.app.NotificationManagerCompat
 import io.github.cigizeta.aio64.games.GameRecord
 import io.github.cigizeta.aio64.lichess.MoveNotifier
 import io.github.cigizeta.aio64.lichess.OngoingGame
+import io.github.cigizeta.aio64.lichess.abortedText
 import io.github.cigizeta.aio64.lichess.endedText
 import io.github.cigizeta.aio64.lichess.movedText
 
@@ -50,6 +51,12 @@ class AndroidNotifier(context: Context) : MoveNotifier {
     override fun ended(record: GameRecord, me: String) {
         val (title, text) = endedText(record, me)
         post(record.siteId, title, text, ended = true)
+    }
+
+    // Tapped, the app says that the game is no longer being played.
+    override fun aborted(game: OngoingGame) {
+        val (title, text) = abortedText(game)
+        post(game.gameId, title, text, ended = false)
     }
 
     override fun cancel(gameId: String) {

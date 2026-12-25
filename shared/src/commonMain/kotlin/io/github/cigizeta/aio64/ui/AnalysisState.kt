@@ -21,12 +21,12 @@ import io.github.cigizeta.aio64.chess.GameRef
 import io.github.cigizeta.aio64.chess.LiveGame
 import io.github.cigizeta.aio64.chess.Position
 import io.github.cigizeta.aio64.chess.START_FEN
-import io.github.cigizeta.aio64.lichess.BotGame
-import io.github.cigizeta.aio64.lichess.BotGames
 import io.github.cigizeta.aio64.lichess.GameClocks
 import io.github.cigizeta.aio64.lichess.GameEnding
 import io.github.cigizeta.aio64.lichess.GamePlayers
 import io.github.cigizeta.aio64.lichess.Player
+import io.github.cigizeta.aio64.lichess.TvGame
+import io.github.cigizeta.aio64.lichess.TvGames
 import io.github.cigizeta.aio64.lichess.WatchedState
 import io.github.cigizeta.aio64.games.Lichess
 import io.github.cigizeta.aio64.games.replaySan
@@ -52,8 +52,10 @@ import io.github.cigizeta.aio64.review.StoredReview
 import io.github.cigizeta.aio64.review.review
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 import io.github.cigizeta.aio64.chess.GameTree
@@ -92,7 +94,7 @@ class AnalysisState(val trees: Trees = Trees()) {
      * position. Books (the Explorer, the Wikibook) and your own notes stay
      * on, as they always were fair in correspondence. What may help is not
      * asked here but of [engineAllowed], [booksAllowed] and
-     * [analysisAllowed], which also cover the watched bots' games.
+     * [analysisAllowed], which also cover the watched games.
      */
     val isLive: Boolean get() {
         revision
@@ -151,14 +153,14 @@ class AnalysisState(val trees: Trees = Trees()) {
         }
     private var seeksShown by mutableStateOf(false)
 
-    /** The Bot games page is shown in place of the app, as About. */
-    var botGamesOpen: Boolean
-        get() = botGamesShown
+    /** The TV page is shown in place of the app, as About. */
+    var tvOpen: Boolean
+        get() = tvShown
         set(open) {
-            botGamesShown = open
+            tvShown = open
             analyzeCurrent()
         }
-    private var botGamesShown by mutableStateOf(false)
+    private var tvShown by mutableStateOf(false)
 
     /** Portrait: the bottom tab shown, or under the board. */
     var homeTab by mutableStateOf(HomeTab.Finished)
@@ -230,13 +232,13 @@ class AnalysisState(val trees: Trees = Trees()) {
         changed()
     }
 
-    /** The Analysis board's New analysis: emptied to the starting position. */
-    fun newAnalysis() {
+    /** The Analysis board's Clear analysis: emptied to the starting position. */
+    fun clearAnalysis() {
         if (trees.kind(tree) != Trees.Kind.ANALYSIS) return
         open(GameTree())
     }
 
-    /** Whether the board shown is the Analysis tab's (New analysis and Paste
+    /** Whether the board shown is the Analysis tab's (Clear analysis and Paste
      * are its own); on the desktop, every analysis board. */
     val onAnalysisBoard: Boolean get() = trees.kind(tree) == Trees.Kind.ANALYSIS
 
@@ -295,8 +297,8 @@ class AnalysisState(val trees: Trees = Trees()) {
     /**
      * Portrait's Back, the system's and the title row's alike: a move waiting
      * to be sent, then the play card, then the board back to its list (the
-     * playing board to Ongoing, a watched game to the Bots page). False on a bottom tab: the system then does
-     * what it does (the app closes).
+     * playing board to Ongoing, a watched game to TV). False on a bottom tab:
+     * the system then does what it does (the app closes).
      */
     fun portraitBack(): Boolean {
         when {
@@ -304,7 +306,7 @@ class AnalysisState(val trees: Trees = Trees()) {
             playCardOpen -> closePlayCard()
             boardShown && tree.watched != null -> {
                 showTab(HomeTab.More)
-                botGamesOpen = true
+                tvOpen = true
             }
             boardShown -> showTab(if (isLive) HomeTab.Ongoing else homeTab)
             else -> return false
@@ -319,8 +321,8 @@ class AnalysisState(val trees: Trees = Trees()) {
     /** Lichess correspondence play (the Ongoing tab); set by the app. */
     var correspondence: Correspondence? = null
 
-    /** The watched bots and their games (the Bot games page); set by the app. */
-    var botGames: BotGames? = null
+    /** The watched accounts and their games (the TV page); set by the app. */
+    var tv: TvGames? = null
 
     /** The Lichess token's account, or null without a token; set by the app. */
     var lichessOwner: () -> String? = { null }
@@ -351,8 +353,48 @@ class AnalysisState(val trees: Trees = Trees()) {
 
     /** The board's game, which a note can be on: null on an analysis (a
      * paste), which has none (developer, 2026-12-22), and on a watched
-     * bot's game, during it and after (developer, 2026-12-24). */
+     * game, during it and after (developer, 2026-12-24). */
     val noteGame: GameRef? get() = if (tree.watched != null) null else tree.ref
+
+    /** The finished games marked as studied, as the database holds them; only
+     * the user marks them, never a review or a note (developer,
+     * 2026-12-25). */
+    var studiedGames by mutableStateOf<Set<Pair<Site, String>>>(emptySet())
+        private set
+
+    /** Reads [studiedGames]: called once by the app, at its start. */
+    suspend fun loadStudied() {
+        val games = games ?: return
+        try {
+            studiedGames = games.studied()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            notice = "The studied games could not be read: ${e.message ?: e::class.simpleName}"
+        }
+    }
+
+    /** The board's game, if it can be marked as studied: a finished one, not
+     * a watched one. */
+    private fun studyKey(): Pair<Site, String>? = if (tree.watched != null) null else reviewKey()
+
+    /** Whether the board's game is marked as studied; null when it cannot be. */
+    fun isStudied(): Boolean? = studyKey()?.let { it in studiedGames }
+
+    /** ☰'s "Mark as studied" and "Mark as not studied". */
+    suspend fun markStudied(studied: Boolean) {
+        val key = studyKey() ?: return
+        val games = games ?: return
+        // Not cut short by leaving the screen: written, it must show too.
+        withContext(NonCancellable) {
+            try {
+                games.setStudied(key.first, key.second, studied)
+                studiedGames = if (studied) studiedGames + key else studiedGames - key
+            } catch (e: Exception) {
+                notice = "The mark could not be saved: ${e.message ?: e::class.simpleName}"
+            }
+        }
+    }
 
     /** Whether the board's game has a note to show. In a live game too:
      * your own notes are fair in correspondence (developer, 2026-12-21). */
@@ -632,7 +674,7 @@ class AnalysisState(val trees: Trees = Trees()) {
      * and back on the board it starts again on the board's position
      * (developer, 2026-12-22). The desktop always shows its board.
      */
-    private val boardHidden: Boolean get() = oneBoard && (!boardShown || settingsOpen || aboutOpen || seeksOpen || botGamesOpen)
+    private val boardHidden: Boolean get() = oneBoard && (!boardShown || settingsOpen || aboutOpen || seeksOpen || tvOpen)
 
     private fun analyzeCurrent() {
         holdReviews()
@@ -1498,9 +1540,19 @@ class AnalysisState(val trees: Trees = Trees()) {
 
     /** The game's page on its site (Chess.com's IDs are "live/123" or
      * "daily/123"). */
-    private fun gameUrl(record: GameRecord): String = when (record.site) {
-        Site.Lichess -> "https://lichess.org/${record.siteId}"
-        Site.ChessCom -> "https://www.chess.com/game/${record.siteId}"
+    private fun gameUrl(site: Site, siteId: String): String = when (site) {
+        Site.Lichess -> "https://lichess.org/$siteId"
+        Site.ChessCom -> "https://www.chess.com/game/$siteId"
+    }
+
+    /** ☰'s "Open on Lichess" or "Open on Chess.com": the site and the
+     * address of the board's game there, a finished or a watched one. Null
+     * on an analysis, on your own ongoing game, and for a Chess.com game
+     * that came without its address (its ID then has no "/"). */
+    fun gamePage(): Pair<Site, String>? {
+        val (site, id) = tree.watched?.let { Site.Lichess to it.gameId } ?: reviewKey() ?: return null
+        if (site == Site.ChessCom && '/' !in id) return null
+        return site to gameUrl(site, id)
     }
 
     /**
@@ -1548,7 +1600,7 @@ class AnalysisState(val trees: Trees = Trees()) {
         open(tree)
     }
 
-    // --- A watched bot's game ---
+    // --- A watched account's game ---
 
     /** What the stream of the watched game last opened has told so far. */
     private var watchedState by mutableStateOf<WatchedState?>(null)
@@ -1590,12 +1642,12 @@ class AnalysisState(val trees: Trees = Trees()) {
     }
 
     /**
-     * Opens [game], of one of the watched [bots], on the watched games' own
-     * board, at its latest position; its moves come from its stream. The
-     * watched bot is at the bottom, White when both are watched. Not a
+     * Opens [game], of one of the watched [accounts], on the watched games'
+     * own board, at its latest position; its moves come from its stream. The
+     * watched account is at the bottom, White when both are watched. Not a
      * variant's game.
      */
-    fun openWatched(game: BotGame, bots: List<String>) {
+    fun openWatched(game: TvGame, accounts: List<String>) {
         if (game.variant != null) return
         cancelMove()
         playCardOpen = false
@@ -1607,12 +1659,12 @@ class AnalysisState(val trees: Trees = Trees()) {
         } else {
             val opened = GameTree(headers = watchedHeaders(game.gameId, game.players))
             opened.watched = WatchedGame(game.gameId, game.betweenBots)
-            fun watches(player: Player?) = player != null && bots.any { it.equals(player.name, ignoreCase = true) }
+            fun watches(player: Player?) = player != null && accounts.any { it.equals(player.name, ignoreCase = true) }
             opened.flipped = watches(game.players?.black) && !watches(game.players?.white)
             watchedState = null
             trees.openAlone(opened)
         }
-        botGamesShown = false
+        tvShown = false
         showBoard()
         changed()
     }
@@ -1732,6 +1784,32 @@ class AnalysisState(val trees: Trees = Trees()) {
     }
 
     /**
+     * True when the live game on the board in sight was aborted, for its
+     * dialog. An aborted game is not stored, so no record of it ever comes
+     * ([endedOnBoard]): its stream's word is enough.
+     */
+    fun abortedOnBoard(): Boolean {
+        revision
+        val live = tree.live ?: return false
+        return boardShown && liveStates[live.gameId]?.status in ABORTED
+    }
+
+    /**
+     * The aborted game's dialog closed: its board goes, with nothing to
+     * analyze, and the Analysis board takes its place, as it was left (empty
+     * if there was none).
+     */
+    fun closeAborted() {
+        val live = tree.live ?: return
+        if (liveStates[live.gameId]?.status !in ABORTED) return
+        showAnalysis()
+        trees.close(trees.liveIndex(live.gameId))
+        liveStates.remove(live.gameId)
+        realPly.remove(live.gameId)
+        changed()
+    }
+
+    /**
      * A restored playing board whose stream says the game is over, though it
      * ended in an earlier run (no record here): the game is read from the
      * games database, and the board ends as usual, so its dialog shows.
@@ -1842,7 +1920,7 @@ class AnalysisState(val trees: Trees = Trees()) {
     private fun playedHeaders(record: GameRecord): Map<String, String> = buildMap {
             val speed = speedOf(record.timeControl).title(record.site)
             put("Event", "${if (record.rated) "Rated" else "Casual"} $speed game")
-            put("Site", gameUrl(record))
+            put("Site", gameUrl(record.site, record.siteId))
             // The start in the standard Date (unknown: "????.??.??", never the
             // end passed off as the start) and Lichess's UTCTime; the end in
             // Chess.com's EndDate and EndTime, by which games are listed (All
@@ -1907,8 +1985,11 @@ class AnalysisState(val trees: Trees = Trees()) {
         /** After this many deaths in a row the engine is not started again. */
         const val MAX_ENGINE_DEATHS = 3
 
+        /** Lichess's statuses of games that were never really played. */
+        private val ABORTED = setOf("aborted", "noStart")
+
         /** Lichess's statuses of games over without a result. */
-        private val NO_RESULT = setOf("aborted", "noStart", "unknownFinish")
+        private val NO_RESULT = ABORTED + "unknownFinish"
 
         /** How long the sending dialog waits for Lichess before saying it did
          * not answer (Chess.com's value is not published; developer,

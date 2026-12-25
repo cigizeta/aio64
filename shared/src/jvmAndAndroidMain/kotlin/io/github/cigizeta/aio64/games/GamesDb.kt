@@ -117,9 +117,10 @@ class GamesDb(val file: Path) : AutoCloseable {
         update("DELETE FROM meta WHERE key = ?", key)
     }
 
-    /** When [account]'s last sync that ran to the end started, in epoch
-     * milliseconds: every game finished by then has been read. Null if none
-     * ever did. */
+    /** When [account]'s last sync that ran to the end ended, its site's
+     * other accounts synced with it included, in epoch milliseconds; null if
+     * none ever did. Shown, and used for the daily sync, never to choose
+     * what to read: a game finished during the sync may not be stored yet. */
     fun syncedAt(account: Account): Long? = meta(syncedKey(account))?.toLongOrNull()
 
     fun setSyncedAt(account: Account, time: Long) = setMeta(syncedKey(account), time.toString())
@@ -357,6 +358,26 @@ class GamesDb(val file: Path) : AutoCloseable {
     /** The queued games, oldest request first. */
     fun queue(): List<Pair<Site, String>> = query("SELECT site, site_id FROM review_queue ORDER BY queued_at, rowid") { st ->
         buildList {
+            while (st.step()) {
+                val site = Site.entries.firstOrNull { it.key == st.getText(0) } ?: continue
+                add(site to st.getText(1))
+            }
+        }
+    }
+
+    // --- The games the user marked as studied, stored here or not. ---
+
+    /** Marks the game as studied, or no longer so. */
+    fun setStudied(site: Site, siteId: String, studied: Boolean, at: Long) {
+        if (studied) {
+            update("INSERT OR IGNORE INTO studied (site, site_id, studied_at) VALUES (?, ?, ?)", site.key, siteId, at)
+        } else {
+            update("DELETE FROM studied WHERE site = ? AND site_id = ?", site.key, siteId)
+        }
+    }
+
+    fun studied(): Set<Pair<Site, String>> = query("SELECT site, site_id FROM studied") { st ->
+        buildSet {
             while (st.step()) {
                 val site = Site.entries.firstOrNull { it.key == st.getText(0) } ?: continue
                 add(site to st.getText(1))
@@ -711,6 +732,17 @@ class GamesDb(val file: Path) : AutoCloseable {
               queued_at INTEGER NOT NULL,
               PRIMARY KEY (site, site_id)
             )
+            """.trimIndent(),
+            // The games the user marked as studied, by site and ID, not tied
+            // to `games`: the mark is the user's own work, so it outlives the
+            // game's account and is back if that is added again.
+            """
+            CREATE TABLE IF NOT EXISTS studied (
+              site TEXT NOT NULL,
+              site_id TEXT NOT NULL,
+              studied_at INTEGER NOT NULL,
+              PRIMARY KEY (site, site_id)
+            ) WITHOUT ROWID
             """.trimIndent(),
             // The engine's result per searched position, shared by every review:
             // keyed by the FEN without its move number, the moves the search was

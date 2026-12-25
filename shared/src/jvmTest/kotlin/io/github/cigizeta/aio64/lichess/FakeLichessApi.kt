@@ -40,8 +40,10 @@ open class FakeLichessApi : LichessApi, TokenApi {
     override fun move(gameId: String, uci: String) { calls += "move $gameId $uci" }
     override fun resign(gameId: String) { calls += "resign $gameId" }
     override fun draw(gameId: String, accept: Boolean) { calls += "draw $gameId $accept" }
+    /** Games Lichess has deleted. */
+    var deleted: Set<String> = emptySet()
     override fun exportGame(gameId: String): String =
-        exports[gameId]?.also { calls += "export $gameId" } ?: throw LichessException("no export for $gameId")
+        if (gameId in deleted) throw LichessException("not found", notFound = true) else exports[gameId]?.also { calls += "export $gameId" } ?: throw LichessException("no export for $gameId")
     override fun events(): LineStream = error("events not faked")
     override fun gameStream(gameId: String): LineStream = error("game stream not faked")
 }

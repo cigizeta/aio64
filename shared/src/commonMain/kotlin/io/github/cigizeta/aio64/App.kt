@@ -15,9 +15,9 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import io.github.cigizeta.aio64.ui.AboutScreen
 import io.github.cigizeta.aio64.ui.AnalysisState
-import io.github.cigizeta.aio64.ui.BotGamesScreen
 import io.github.cigizeta.aio64.ui.ExplorerReader
 import io.github.cigizeta.aio64.ui.SeeksScreen
+import io.github.cigizeta.aio64.ui.TvScreen
 
 /**
  * The window's content: the analysis screen, or [settings] in its place
@@ -41,7 +41,7 @@ fun App(state: AnalysisState, settings: @Composable () -> Unit) {
                     state.settingsOpen -> Box(Modifier.fillMaxSize().imePadding()) { settings() }
                     state.aboutOpen -> AboutScreen(onBack = { state.aboutOpen = false })
                     state.seeksOpen -> SeeksScreen(state, onBack = { state.seeksOpen = false })
-                    state.botGamesOpen -> BotGamesScreen(state, onBack = { state.botGamesOpen = false })
+                    state.tvOpen -> TvScreen(state, onBack = { state.tvOpen = false })
                     // It sees to the keyboard itself.
                     portraitLayouts && maxHeight > maxWidth -> saved.SaveableStateProvider("portrait") { PortraitScreen(state) }
                     // The same key: rotating keeps the tab and the lists.

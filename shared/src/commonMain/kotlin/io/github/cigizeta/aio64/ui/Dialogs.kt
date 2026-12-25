@@ -40,6 +40,14 @@ internal fun ScreenDialogs(state: AnalysisState) {
     val over = state.liveIsOver()
     LaunchedEffect(over, state.tree.live?.gameId) { if (over) state.loadEnded() }
     state.endedOnBoard()?.let { record -> GameOverDialog(state, record) }
+    if (state.abortedOnBoard()) {
+        AlertDialog(
+            onDismissRequest = {},
+            confirmButton = { TextButton(onClick = state::closeAborted) { Text("OK") } },
+            title = { Text("Game aborted") },
+            text = { Text("It is not added to your finished games.") },
+        )
+    }
     // A send's timeout runs here, the buttons reading "Sending…" meanwhile;
     // only a failure shows a dialog.
     val outgoing = state.outgoing

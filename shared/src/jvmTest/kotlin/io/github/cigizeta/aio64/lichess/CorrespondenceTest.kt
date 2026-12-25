@@ -123,6 +123,22 @@ class CorrespondenceTest {
     }
 
     @Test
+    fun aGameLichessHasDeletedIsForgotten() = runBlocking {
+        val api = FakeLichessApi()
+        val store = MemoryStore()
+        val service = service(api, store)
+        api.ongoingGames = listOf(game("g1"))
+        service.readAll()
+
+        api.ongoingGames = emptyList()
+        api.deleted = setOf("g1")
+        service.readAll()
+        assertTrue(store.ongoing.isEmpty())
+        assertTrue(store.finished.isEmpty())
+        assertNull(service.problem)
+    }
+
+    @Test
     fun aFailedDownloadKeepsTheGameForTheNextRead() = runBlocking {
         val api = FakeLichessApi()
         val store = MemoryStore()

@@ -3,8 +3,11 @@
 Status: every step written (2026-12-24), step 5 dropped; steps 1 and 3 run
 on the phone. Left: trying step 4.
 Takes the place of the brief aio64-watch-bot-games.md, which it changes
-after discussion. The words "account" and "watched bot" are defined in
-CLAUDE.md.
+after discussion.
+
+Widened on 2026-12-25 by tv-plan.md: the feature is now TV and any Lichess
+account can be watched. Read "bot" below as "watched account", but for the
+rule on Stockfish, which still asks that both players be bots.
 
 ## Decisions (developer, 2026-12-24)
 
@@ -140,8 +143,9 @@ hand, and the server's source):
 - The top bars no longer repeat the names in the strips, but say how the
   game stands (developer, 2026-12-24). An ongoing game: "Your turn" or
   "Waiting for your opponent", in place of the line above its moves. A
-  watched one: "Watching", then the result ("0-1 · Checkmate"). A finished
-  one: "Post Analysis", always.
+  watched one: "Watching", once over too (developer, 2026-12-25; before, the
+  title became the result, "0-1 · Checkmate"). A finished
+  one: "Post Analysis", always ("Post-game analysis" since 2026-12-25).
 - One line above the moves, not scrolling, only when needed: "Connecting to
   Lichess...", or the Live button when an earlier move is shown. No note
   that the game runs 3 moves late (developer).

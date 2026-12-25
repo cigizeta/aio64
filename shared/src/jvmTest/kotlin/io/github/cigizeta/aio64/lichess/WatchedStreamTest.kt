@@ -67,6 +67,33 @@ class WatchedStreamTest {
     }
 
     @Test
+    fun anAbortedGameEndsWithOrWithoutAMove() {
+        val aborted = GameEnding("aborted", null)
+        // No position at all, the start alone, one move.
+        assertEquals(aborted, read(listOf(first, last("aborted"))).ending)
+        assertEquals(aborted, read(listOf(first) + steps() + last("aborted")).ending)
+        assertEquals(aborted, read(listOf(first) + steps("e2e4") + last("aborted")).ending)
+    }
+
+    @Test
+    fun aGameAbortedBeforeAnyMoveIsNotWatchedAgain() = runBlocking {
+        val api = StreamApi(listOf(FakeStream(listOf(first, last("aborted")), ends = true)))
+        val states = mutableListOf<WatchedState>()
+        withTimeout(5_000) { TvGames(api, Dispatchers.IO).watch("g1") { states += it } }
+        assertEquals(1, api.opened.value)
+        assertEquals("aborted", states.last().ending?.status)
+    }
+
+    @Test
+    fun aSilentStreamIsGivenUpSoonerUntilBothHaveMoved() {
+        val service = TvGames(StreamApi(emptyList()), Dispatchers.IO)
+        assertEquals(60_000L, service.longestThinkMillis(WatchedState("g1", clocks = listOf(GameClocks(600, 600)))))
+        assertEquals(60_000L, service.longestThinkMillis(read(steps("e2e4"))))
+        // 60 seconds on the clocks at first, and a minute more.
+        assertEquals(119_000L, service.longestThinkMillis(read(steps("e2e4", "e7e5"))))
+    }
+
+    @Test
     fun whatTellsNothingIsIgnored() {
         val reader = WatchedReader("g1")
         assertFalse(reader.read("{}"))
@@ -105,7 +132,7 @@ class WatchedStreamTest {
         override fun close() = closed.countDown()
     }
 
-    private class StreamApi(private val streams: List<FakeStream>) : BotApi {
+    private class StreamApi(private val streams: List<FakeStream>) : TvApi {
         val opened = MutableStateFlow(0)
         override fun user(username: String) = error("not asked")
         override fun nowPlaying(usernames: List<String>) = error("not asked")
@@ -123,7 +150,7 @@ class WatchedStreamTest {
         )
         val states = mutableListOf<WatchedState>()
         // Longer than the 5 seconds before a stream is opened again.
-        withTimeout(20_000) { BotGames(api, Dispatchers.IO).watch("g1") { states += it } }
+        withTimeout(20_000) { TvGames(api, Dispatchers.IO).watch("g1") { states += it } }
         assertEquals(2, api.opened.value)
         assertEquals(listOf("e2e4", "e7e5", "g1f3"), states.last().moves)
         assertEquals(GameEnding("resign", Color.WHITE), states.last().ending)
@@ -134,7 +161,7 @@ class WatchedStreamTest {
     fun leavingTheBoardClosesTheStream() = runBlocking {
         val stream = FakeStream(listOf(first) + steps("e2e4"), ends = false)
         val moves = MutableStateFlow(0)
-        val watching = launch { BotGames(StreamApi(listOf(stream)), Dispatchers.IO).watch("g1") { moves.value = it.moves.size } }
+        val watching = launch { TvGames(StreamApi(listOf(stream)), Dispatchers.IO).watch("g1") { moves.value = it.moves.size } }
         withTimeout(5_000) {
             moves.first { it == 1 }
             assertFalse(stream.isClosed)

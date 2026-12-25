@@ -34,6 +34,7 @@ class MoveNotifierTest {
         val events = mutableListOf<String>()
         override fun moved(game: OngoingGame, before: OngoingGame?) { events += "moved ${game.gameId}" }
         override fun ended(record: GameRecord, me: String) { events += "ended ${record.siteId}" }
+        override fun aborted(game: OngoingGame) { events += "aborted ${game.gameId}" }
         override fun cancel(gameId: String) { events += "cancel $gameId" }
     }
 
@@ -76,15 +77,51 @@ class MoveNotifierTest {
 
     @Test
     fun anEndingIsTheOpponentsUnlessItCameFromYou() {
-        val theirTurn = game("g", myTurn = false)
-        val myTurn = game("g", myTurn = true)
-        assertTrue(endedByOpponent(record("1-0", "resignation"), theirTurn, "Alice", acted = false), "Bob resigned")
-        assertFalse(endedByOpponent(record("0-1", "resignation"), theirTurn, "Alice", acted = false), "I resigned")
-        assertTrue(endedByOpponent(record("0-1", "checkmate"), theirTurn, "Alice", acted = false), "Bob mated me")
-        assertFalse(endedByOpponent(record("1-0", "checkmate"), myTurn, "Alice", acted = false), "I mated Bob")
-        assertTrue(endedByOpponent(record("0-1", "time"), myTurn, "Alice", acted = false), "my time ran out")
-        assertTrue(endedByOpponent(record("1/2-1/2", "agreement"), theirTurn, "Alice", acted = false))
-        assertFalse(endedByOpponent(record("1/2-1/2", "agreement"), theirTurn, "Alice", acted = true), "I accepted here")
+        fun ended(result: String, termination: String, acted: Boolean = false) =
+            endedByOpponent(record(result, termination), "Alice", acted)
+        assertTrue(ended("1-0", "resignation"), "Bob resigned")
+        assertFalse(ended("0-1", "resignation"), "I resigned")
+        assertTrue(ended("0-1", "checkmate"), "Bob mated me")
+        assertFalse(ended("1-0", "checkmate"), "I mated Bob")
+        assertTrue(ended("0-1", "time"), "my time ran out")
+        assertTrue(ended("1/2-1/2", "agreement"))
+        assertFalse(ended("1/2-1/2", "agreement", acted = true), "I accepted here")
+    }
+
+    @Test
+    fun aDrawByAMoveIsWhoseMoveItWas() {
+        // One move played: White's, so Alice's.
+        val draw = record("1/2-1/2", "stalemate")
+        assertFalse(endedByOpponent(draw, "alice", acted = false))
+        assertTrue(endedByOpponent(draw, "Bob", acted = false))
+        val answered = draw.copy(moves = listOf("e2e4", "e7e5"))
+        assertTrue(endedByOpponent(answered, "Alice", acted = false))
+        // Black to move first, from a set position.
+        val blackStarts = draw.copy(initialFen = START_FEN.replace(" w ", " b "), moves = listOf("e7e5"))
+        assertTrue(endedByOpponent(blackStarts, "Alice", acted = false))
+    }
+
+    @Test
+    fun aMateAfterMyMoveOnLichessItselfIsNotified() = runBlocking {
+        val api = FakeLichessApi()
+        val notifier = Recorder()
+        val service = Correspondence(
+            api = api, store = MemoryStore(), owner = { me },
+            scope = CoroutineScope(Dispatchers.Unconfined), io = Dispatchers.Unconfined,
+            notifier = notifier, onBoard = { false },
+        )
+        // My turn when last read; then g4 on Lichess's page, and Qh4#.
+        api.ongoingGames = listOf(game("a", myTurn = true, "e7e5"))
+        service.readAll()
+        notifier.events.clear()
+        api.ongoingGames = emptyList()
+        api.exports = mapOf(
+            "a" to """{"id":"a","rated":true,"variant":"standard","speed":"correspondence","createdAt":1,"lastMoveAt":2,""" +
+                """"status":"mate","winner":"black","daysPerTurn":3,""" +
+                """"players":{"white":{"user":{"name":"Alice"}},"black":{"user":{"name":"Bob"}}},"moves":"f3 e5 g4 Qh4#"}""",
+        )
+        service.readAll()
+        assertEquals(listOf("ended a"), notifier.events)
     }
 
     @Test
@@ -164,6 +201,37 @@ class MoveNotifierTest {
         )
         service.readAll()
         assertEquals(listOf("ended a"), notifier.events)
+    }
+
+    @Test
+    fun anAbortedGameIsNotifiedOnceUnlessOnTheBoard() = runBlocking {
+        val api = FakeLichessApi()
+        val notifier = Recorder()
+        val service = Correspondence(
+            api = api, store = MemoryStore(), owner = { me },
+            scope = CoroutineScope(Dispatchers.Unconfined), io = Dispatchers.Unconfined,
+            notifier = notifier, onBoard = { it == "board" },
+        )
+        fun export(id: String, variant: String, status: String) =
+            id to """{"id":"$id","variant":"$variant","createdAt":1,"lastMoveAt":2,"status":"$status"}"""
+        api.ongoingGames = listOf("a", "board", "deleted", "variant").map { game(it, myTurn = false, "e2e4") }
+        service.readAll()
+        notifier.events.clear()
+
+        api.ongoingGames = emptyList()
+        api.exports = mapOf(
+            export("a", "standard", "aborted"),
+            export("board", "standard", "aborted"),
+            export("variant", "chess960", "mate"),
+        )
+        api.deleted = setOf("deleted")
+        service.readAll()
+        assertEquals(setOf("aborted a", "cancel board", "aborted deleted", "cancel variant"), notifier.events.toSet())
+
+        notifier.events.clear()
+        service.readAll()
+        assertTrue(notifier.events.isEmpty(), "notified once: ${notifier.events}")
+        assertEquals("Bob (1900)" to "Game aborted.", abortedText(game("a", myTurn = false)))
     }
 
     @Test

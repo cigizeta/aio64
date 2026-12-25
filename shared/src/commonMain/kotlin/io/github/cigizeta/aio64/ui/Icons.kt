@@ -20,6 +20,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** A solid downward triangle, the selector's "opens a list" mark, in the
@@ -60,9 +61,9 @@ internal fun PasteIcon() {
 /** "About": an "i" in a ring (a dot over a bar). Same size, stroke and
  * color as [GearIcon]. */
 @Composable
-internal fun InfoIcon() {
+internal fun InfoIcon(side: Dp = 16.dp) {
     val color = LocalContentColor.current
-    Canvas(Modifier.size(16.dp)) {
+    Canvas(Modifier.size(side)) {
         val w = size.width
         val stroke = 2.dp.toPx()
         drawCircle(color, radius = w / 2 - stroke / 2, center = Offset(w / 2, w / 2), style = Stroke(stroke))
@@ -95,11 +96,11 @@ internal fun CopyIcon() {
     }
 }
 
-/** A check mark: something was copied. */
+/** A check mark: something was copied, or a game is marked as studied. */
 @Composable
-internal fun CheckIcon() {
+internal fun CheckIcon(modifier: Modifier = Modifier) {
     val color = LocalContentColor.current
-    Canvas(Modifier.size(16.dp)) {
+    Canvas(modifier.size(16.dp)) {
         val w = size.width
         val stroke = 2.dp.toPx()
         drawLine(color, Offset(w * 0.1f, w * 0.55f), Offset(w * 0.4f, w * 0.85f), stroke, StrokeCap.Round)
@@ -108,11 +109,11 @@ internal fun CheckIcon() {
 }
 
 /** The settings gear: a ring with eight teeth and a hole in the middle,
- * in the button's color. */
+ * in the button's color; [side] wide and tall. */
 @Composable
-internal fun GearIcon() {
+internal fun GearIcon(side: Dp = 16.dp) {
     val color = LocalContentColor.current
-    Canvas(Modifier.size(16.dp)) {
+    Canvas(Modifier.size(side)) {
         val stroke = 2.dp.toPx()
         val c = size.width / 2
         val ring = size.width * 0.3f
@@ -155,7 +156,52 @@ internal fun CircledCount(count: Int, modifier: Modifier = Modifier) {
     }
 }
 
-/** "Delete from here": a bin with a lid and handle, drawn like [GearIcon]
+/** "Open on Lichess": a square with an arrow leaving it at the upper right.
+ * On a grid of 16, same size, stroke and color as [PasteIcon]. */
+@Composable
+internal fun OpenIcon() {
+    val color = LocalContentColor.current
+    Canvas(Modifier.size(16.dp)) {
+        val u = size.width / 16
+        val stroke = 2.dp.toPx()
+        // The square, open where the arrow leaves.
+        val square = androidx.compose.ui.graphics.Path().apply {
+            moveTo(u * 6.5f, u * 3)
+            lineTo(u * 2, u * 3)
+            lineTo(u * 2, u * 14)
+            lineTo(u * 13, u * 14)
+            lineTo(u * 13, u * 9.5f)
+        }
+        drawPath(square, color, style = Stroke(stroke, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+        val tip = Offset(u * 14.5f, u * 1.5f)
+        drawLine(color, Offset(u * 7.5f, u * 8.5f), tip, stroke, StrokeCap.Round)
+        drawLine(color, tip, Offset(u * 10, u * 1.5f), stroke, StrokeCap.Round)
+        drawLine(color, tip, Offset(u * 14.5f, u * 6), stroke, StrokeCap.Round)
+    }
+}
+
+/** "Clear analysis": an eraser, slanted, its rubbing end filled, and the
+ * line it leaves; a bin was too violent (developer, 2026-12-25). On a grid
+ * of 16, same size, stroke and color as [PasteIcon]. */
+@Composable
+internal fun EraserIcon() {
+    val color = LocalContentColor.current
+    Canvas(Modifier.size(16.dp)) {
+        val u = size.width / 16
+        val stroke = 2.dp.toPx()
+        fun shape(vararg points: Pair<Float, Float>) = androidx.compose.ui.graphics.Path().apply {
+            points.forEachIndexed { i, (x, y) -> if (i == 0) moveTo(x * u, y * u) else lineTo(x * u, y * u) }
+            close()
+        }
+        val round = Stroke(stroke, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+        drawPath(shape(9.8f to 1.2f, 14f to 5.4f, 6.4f to 13f, 2.2f to 8.8f), color, style = round)
+        // The rubbing end.
+        drawPath(shape(5.4f to 5.6f, 9.6f to 9.8f, 6.4f to 13f, 2.2f to 8.8f), color)
+        drawLine(color, Offset(u * 9.5f, u * 15), Offset(u * 15, u * 15), stroke, StrokeCap.Round)
+    }
+}
+
+/** An account's removal: a bin with a lid and handle, drawn like [GearIcon]
  * (same size, stroke and color). */
 @Composable
 internal fun TrashIcon() {

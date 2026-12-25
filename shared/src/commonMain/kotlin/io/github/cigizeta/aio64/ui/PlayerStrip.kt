@@ -200,7 +200,7 @@ private fun ongoingTime(state: AnalysisState, color: Color): StripTime? {
         return state.liveState()?.daysPerMove?.let { StripTime(timeLeft(it * 86_400L), running = false) }
     }
     val service = state.correspondence ?: return null
-    val game = service.games?.firstOrNull { it.gameId == live.gameId } ?: return null
+    val game = service.games.firstOrNull { it.gameId == live.gameId } ?: return null
     if (game.isMyTurn != (live.myColor == color)) return null
     return service.secondsLeft(game)?.let { StripTime(timeLeft(it), running = true) }
 }

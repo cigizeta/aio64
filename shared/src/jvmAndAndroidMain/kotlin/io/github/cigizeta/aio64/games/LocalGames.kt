@@ -50,7 +50,7 @@ class LocalGames(
     override suspend fun syncAll(added: (Account) -> Unit, progress: (String) -> Unit): String = withContext(Dispatchers.IO) {
         syncing.withLock {
             val list = accounts()
-            if (list.isEmpty()) "No accounts: add them in Settings." else sync(list, coroutineContext, added, progress)
+            if (list.isEmpty()) "No monitored accounts: add them in Settings." else sync(list, coroutineContext, added, progress)
         }
     }
 
@@ -69,7 +69,7 @@ class LocalGames(
         }
     }
 
-    /** Syncs [list] in turn; blocks, until done or [context] is cancelled. */
+    /** Syncs [list] in turn, in the accounts' usual order; blocks, until done or [context] is cancelled. */
     private fun sync(
         list: List<Account>,
         context: CoroutineContext,
@@ -87,16 +87,23 @@ class LocalGames(
             // One time for all accounts, which moved on failures too: replaced
             // by each account's own.
             db.deleteMeta(OLD_LAST_SYNC)
-            for (account in list) {
+            // Those synced to the end so far.
+            val synced = mutableListOf<Account>()
+            // In the order they are listed everywhere, Chess.com first
+            // (developer, 2026-12-25).
+            for (account in list.inOrder()) {
                 context.ensureActive()
                 val stored: () -> Unit = { context.ensureActive(); added(account) }
                 try {
-                    // The start: a game finished meanwhile may be missed.
-                    val start = System.currentTimeMillis()
                     val counts = Sync.sync(db.of(account), step, stored)
                     // Reached only when it ran to the end. Unreadable games do
                     // not hold it back: syncing again does not mend them.
-                    db.setSyncedAt(account, start)
+                    // The time is the end (developer, 2026-12-25), the site's:
+                    // its accounts synced before this one move on to it, as
+                    // the oldest is the one shown.
+                    synced += account
+                    val end = System.currentTimeMillis()
+                    db.transaction { synced.filter { it.site == account.site }.forEach { db.setSyncedAt(it, end) } }
                     if (counts.rejected > 0) {
                         problems += "${account.label}: ${counts.rejected} games unreadable"
                         // Which, and why: one line each.
@@ -153,6 +160,14 @@ class LocalGames(
 
     override suspend fun queue(): List<Pair<Site, String>> = withContext(Dispatchers.IO) {
         db { it.queue() }
+    }
+
+    override suspend fun setStudied(site: Site, siteId: String, studied: Boolean) = withContext(Dispatchers.IO) {
+        db { it.setStudied(site, siteId, studied, System.currentTimeMillis()) }
+    }
+
+    override suspend fun studied(): Set<Pair<Site, String>> = withContext(Dispatchers.IO) {
+        db { it.studied() }
     }
 
     // Blocking, like the review that calls it (off the UI thread).

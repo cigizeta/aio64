@@ -24,48 +24,63 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
-import io.github.cigizeta.aio64.lichess.BotGames
-import io.github.cigizeta.aio64.lichess.MAX_WATCHED_BOTS
+import io.github.cigizeta.aio64.lichess.MAX_WATCHED_ACCOUNTS
+import io.github.cigizeta.aio64.lichess.TvGames
 import kotlinx.coroutines.launch
 
-/** The watched bots in Settings, laid out as the accounts: each with a trash
- * button, which asks nothing first (nothing is lost with a bot), and "Add
- * bot", which opens a dialog. */
+/** The watched accounts in Settings, laid out as the monitored ones: each
+ * with a trash button, which asks first (developer, 2026-12-25), and "Add
+ * account", which opens a dialog. */
 @Composable
-internal fun WatchedBotSettings(service: BotGames) {
+internal fun WatchedAccountSettings(service: TvGames) {
     var adding by remember { mutableStateOf(false) }
-    val bots = service.bots
+    var toRemove by remember { mutableStateOf<String?>(null) }
+    val accounts = service.accounts
     val small = MaterialTheme.typography.bodySmall
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Column {
         Text(
-            "Lichess bots whose games you can watch live, in More, Bots. Max $MAX_WATCHED_BOTS bots.",
+            "Lichess accounts whose games you can watch live, in More, TV. Max $MAX_WATCHED_ACCOUNTS accounts.",
             Modifier.padding(bottom = 8.dp),
             style = small,
             color = muted,
         )
-        if (bots.isEmpty()) Text("No bots yet.", Modifier.padding(vertical = 8.dp), color = muted)
-        bots.forEach { bot ->
+        if (accounts.isEmpty()) Text("No accounts yet.", Modifier.padding(vertical = 8.dp), color = muted)
+        accounts.forEach { account ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(bot, Modifier.weight(1f))
+                Text(account, Modifier.weight(1f))
                 TextButton(
-                    onClick = { service.remove(bot) },
-                    modifier = Modifier.semantics { contentDescription = "Remove $bot" },
+                    onClick = { toRemove = account },
+                    modifier = Modifier.semantics { contentDescription = "Remove $account" },
                 ) { TrashIcon() }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
-        val full = bots.size >= MAX_WATCHED_BOTS
-        Button(onClick = { adding = true }, enabled = !full, modifier = Modifier.padding(top = 16.dp)) { Text("Add bot") }
-        if (full) Text("$MAX_WATCHED_BOTS bots: remove one to add another.", style = small, color = muted)
+        val full = accounts.size >= MAX_WATCHED_ACCOUNTS
+        Button(onClick = { adding = true }, enabled = !full, modifier = Modifier.padding(top = 16.dp)) { Text("Add account") }
+        if (full) Text("$MAX_WATCHED_ACCOUNTS accounts: remove one to add another.", style = small, color = muted)
     }
-    if (adding) AddBotDialog(service, onClose = { adding = false })
+    if (adding) AddWatchedDialog(service, onClose = { adding = false })
+    toRemove?.let { account ->
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("Remove $account?") },
+            text = { Text("Its games will no longer be shown on TV. You can add it again at any time.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    toRemove = null
+                    service.remove(account)
+                }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { toRemove = null }) { Text("Cancel") } },
+        )
+    }
 }
 
-/** Add asks Lichess first: the dialog closes when the player is a bot, else
- * it stays, with the reason and the name typed. */
+/** Add asks Lichess first: the dialog closes when the player exists, else it
+ * stays, with the reason and the name typed. */
 @Composable
-private fun AddBotDialog(service: BotGames, onClose: () -> Unit) {
+private fun AddWatchedDialog(service: TvGames, onClose: () -> Unit) {
     var name by remember { mutableStateOf("") }
     var problem by remember { mutableStateOf<String?>(null) }
     var checking by remember { mutableStateOf(false) }
@@ -82,7 +97,7 @@ private fun AddBotDialog(service: BotGames, onClose: () -> Unit) {
     }
     AlertDialog(
         onDismissRequest = {},
-        title = { Text("Add bot") },
+        title = { Text("Add account") },
         text = {
             OutlinedTextField(
                 value = name,

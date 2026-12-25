@@ -10,11 +10,11 @@ import io.github.cigizeta.aio64.chess.WatchedGame
 import io.github.cigizeta.aio64.engine.Analyzer
 import io.github.cigizeta.aio64.engine.InfoLine
 import io.github.cigizeta.aio64.lichess.BOT_TITLE
-import io.github.cigizeta.aio64.lichess.BotGame
 import io.github.cigizeta.aio64.lichess.GameClocks
 import io.github.cigizeta.aio64.lichess.GameEnding
 import io.github.cigizeta.aio64.lichess.GamePlayers
 import io.github.cigizeta.aio64.lichess.Player
+import io.github.cigizeta.aio64.lichess.TvGame
 import io.github.cigizeta.aio64.lichess.WatchedState
 import io.github.cigizeta.aio64.toSession
 import kotlin.test.Test
@@ -24,7 +24,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** What is allowed on a watched bot's game, while it runs and after. */
+/** What is allowed on a watched game, while it runs and after. */
 class WatchedGameTest {
     private class FakeEngine : Analyzer {
         val calls = mutableListOf<String>()
@@ -121,26 +121,26 @@ class WatchedGameTest {
     private val bot = Player("BotA", 2900, BOT_TITLE)
     private val otherBot = Player("BotB", 2800, BOT_TITLE)
     private val human = Player("Alice", 2000)
-    private fun listed(white: Player, black: Player) = BotGame("g1", "BotA", "3+2", null, GamePlayers(white, black))
+    private fun listed(white: Player, black: Player) = TvGame("g1", "BotA", "3+2", null, GamePlayers(white, black))
 
     private fun told(vararg moves: String, white: Player = bot, black: Player = otherBot, ending: GameEnding? = null) =
         WatchedState("g1", GamePlayers(white, black), "Rated blitz game", moves.toList(), List(moves.size + 1) { GameClocks(180 - it, 180) }, ending)
 
-    /** The app, with [game] opened from the Bots page. */
-    private fun opened(game: BotGame, bots: List<String> = listOf("bota")): AnalysisState {
+    /** The app, with [game] opened from TV. */
+    private fun opened(game: TvGame, accounts: List<String> = listOf("bota")): AnalysisState {
         val state = AnalysisState(Trees(GameTree()))
         state.useOneBoard()
         state.showTab(HomeTab.More)
-        state.botGamesOpen = true
-        state.openWatched(game, bots)
+        state.tvOpen = true
+        state.openWatched(game, accounts)
         return state
     }
 
     @Test
-    fun aGameOpensOnItsOwnBoardAndBackReturnsToTheBots() {
+    fun aGameOpensOnItsOwnBoardAndBackReturnsToTv() {
         val state = opened(listed(human, bot))
         assertTrue(state.boardShown)
-        assertFalse(state.botGamesOpen)
+        assertFalse(state.tvOpen)
         assertTrue(state.tree.isWatching)
         assertFalse(state.engineAllowed)
         assertEquals(2,state.trees.list.size, "the Analysis board stays")
@@ -148,9 +148,9 @@ class WatchedGameTest {
         assertFalse(state.place.board, "not where a restart goes")
 
         assertTrue(state.portraitBack())
-        assertTrue(state.botGamesOpen)
+        assertTrue(state.tvOpen)
         assertFalse(state.boardShown)
-        state.botGamesOpen = false
+        state.tvOpen = false
         state.showAnalysis()
         assertNull(state.tree.watched)
 
@@ -160,9 +160,11 @@ class WatchedGameTest {
     }
 
     @Test
-    fun theWatchedBotIsAtTheBottomWhiteWhenBothAre() {
+    fun theWatchedAccountIsAtTheBottomWhiteWhenBothAre() {
         assertFalse(opened(listed(bot, human)).tree.flipped)
         assertTrue(opened(listed(human, bot)).tree.flipped)
+        // A person can be the watched one.
+        assertTrue(opened(listed(bot, human), listOf("alice")).tree.flipped)
         assertFalse(opened(listed(otherBot, bot), listOf("BotA", "BotB")).tree.flipped)
     }
 
@@ -220,7 +222,7 @@ class WatchedGameTest {
 
     @Test
     fun untilThePlayersAreKnownAHumanMayBePlaying() {
-        val state = opened(BotGame("g1", "BotA", "3+2", null, players = null))
+        val state = opened(TvGame("g1", "BotA", "3+2", null, players = null))
         assertFalse(state.engineAllowed)
         state.applyWatched(told("e2e4"))
         assertTrue(state.engineAllowed)
@@ -244,7 +246,7 @@ class WatchedGameTest {
         state.applyWatched(told("d2d4"))
         assertEquals("Qh4#", state.tree.end.san)
         assertTrue(state.portraitBack())
-        assertTrue(state.botGamesOpen)
+        assertTrue(state.tvOpen)
     }
 
     @Test

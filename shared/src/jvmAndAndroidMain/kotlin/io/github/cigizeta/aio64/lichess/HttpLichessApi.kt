@@ -7,7 +7,7 @@ import java.net.URI
 import java.net.URLEncoder
 
 /**
- * [LichessApi] and [BotApi] over HTTP. Ordinary requests go one at a time, as Lichess
+ * [LichessApi] and [TvApi] over HTTP. Ordinary requests go one at a time, as Lichess
  * asks; the streams run beside them. The token is read through [token]
  * at each request, so setting or removing it takes effect at once. The
  * User-Agent names the app only, never the user. Through HttpURLConnection,
@@ -16,7 +16,7 @@ import java.net.URLEncoder
 class HttpLichessApi(
     private val token: () -> String?,
     private val base: String = "https://lichess.org",
-) : LichessApi, BotApi {
+) : LichessApi, TvApi {
     private companion object {
         const val USER_AGENT = "Aio64 (chess analysis app)"
         const val SITE = "Lichess"
@@ -59,7 +59,7 @@ class HttpLichessApi(
         when {
             status == 401 -> throw LichessException("Lichess refused the token: it may have been revoked.")
             status == 403 -> throw LichessException("Lichess refused the request: the token may lack a scope.")
-            status == 404 -> throw LichessException(notFound)
+            status == 404 -> throw LichessException(notFound, notFound = true)
             status == 429 -> throw LichessException("Lichess asks to slow down: trying again in a minute.", RETRY_AFTER_MILLIS)
             status !in 200..299 -> throw LichessException("Lichess answered HTTP $status.")
         }
@@ -129,7 +129,7 @@ class HttpLichessApi(
         }.associate { it.key to it.value }
     }
 
-    // The watched bots: public data, so no token goes with these.
+    // TV, the watched accounts: public data, so no token goes with these.
 
     override fun user(username: String): LichessUser {
         val conn = open("/api/user/${enc(username)}", auth = false, accept = "application/json")

@@ -23,7 +23,7 @@ class SettingsTest {
             aiApp = "some.app",
             accounts = listOf(Account(Site.Lichess, "alice"), Account(Site.ChessCom, "bob")),
             seek = SeekChoices(days = 7, rated = false, below = 100, above = 200),
-            watchedBots = listOf("BotA", "BotB"),
+            watchedAccounts = listOf("alice", "BotA"),
         )
         SettingsStore(dir).save(settings)
         assertEquals(settings, SettingsStore(dir).load())
@@ -44,6 +44,14 @@ class SettingsTest {
         val dir = tempDir()
         Files.writeString(dir.resolve("settings.json"), """{"explainModel": "m", "aiApp": "a", "future": 1}""")
         assertEquals(Settings(aiApp = "a"), SettingsStore(dir).load())
+    }
+
+    /** Only bots could be watched until 2026-12-25, under this name. */
+    @Test
+    fun oldWatchedBotsAreKept() {
+        val dir = tempDir()
+        Files.writeString(dir.resolve("settings.json"), """{"watchedBots": ["BotA", "BotB"]}""")
+        assertEquals(listOf("BotA", "BotB"), SettingsStore(dir).load().watchedAccounts)
     }
 
     /** A v1 file named an engine path; the engine is now bundled, so the

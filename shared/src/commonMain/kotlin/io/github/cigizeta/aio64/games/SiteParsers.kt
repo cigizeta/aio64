@@ -57,7 +57,8 @@ object Lichess {
         // Checked first: nothing of a game in progress is kept but its ID.
         if (status in ONGOING) return Parsed.Ongoing(id, createdAt)
         val variant = game.str("variant") ?: "standard"
-        if (status in UNPLAYED || variant !in STANDARD) return Parsed.Skipped(id)
+        if (status in UNPLAYED) return Parsed.Skipped(id, aborted = true)
+        if (variant !in STANDARD) return Parsed.Skipped(id)
         val endedAt = game.long("lastMoveAt") ?: return Parsed.Rejected("$id: no end time")
 
         val initialFen = if (variant == "fromPosition") game.str("initialFen") else null
@@ -144,7 +145,7 @@ object ChessCom {
         val blackResult = black.str("result")
         // Aborted: no result, nothing to keep, nothing to report, as Lichess's
         // aborted games (developer, 2026-12-23).
-        if (whiteResult == "aborted" && blackResult == "aborted") return Parsed.Skipped(siteId)
+        if (whiteResult == "aborted" && blackResult == "aborted") return Parsed.Skipped(siteId, aborted = true)
         if (pgn == null || endTime == null || whiteResult == null || blackResult == null) {
             return Parsed.Rejected("$siteId: missing PGN, end time or result")
         }

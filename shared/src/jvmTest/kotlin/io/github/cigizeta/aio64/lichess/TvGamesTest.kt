@@ -8,8 +8,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-class BotGamesTest {
-    private class FakeBotApi : BotApi {
+class TvGamesTest {
+    private class FakeTvApi : TvApi {
         var users: List<LichessUser> = emptyList()
         var playing: List<NowPlaying> = emptyList()
         /** Null to fail. */
@@ -35,46 +35,46 @@ class BotGamesTest {
         override fun watchStream(gameId: String): LineStream = error("no stream here: see WatchedStreamTest")
     }
 
-    private fun service(api: BotApi, vararg bots: String) =
-        BotGames(api, Dispatchers.Unconfined, bots.toList(), gapMillis = 0)
+    private fun service(api: TvApi, vararg accounts: String) =
+        TvGames(api, Dispatchers.Unconfined, accounts.toList(), gapMillis = 0)
 
     private val bot = Player("BotA", 2900, BOT_TITLE)
     private val otherBot = Player("BotB", 2800, BOT_TITLE)
     private val human = Player("Alice", 2000)
 
-    private fun game(players: GamePlayers?) = BotGame("g", "BotA", "3+2", null, players)
+    private fun game(players: GamePlayers?) = TvGame("g", "BotA", "3+2", null, players)
 
     @Test
     fun aGameIsBetweenBotsOnlyWhenBothTitlesSaySo() {
         assertTrue(game(GamePlayers(bot, otherBot)).betweenBots)
         assertFalse(game(GamePlayers(bot, human)).betweenBots)
         assertFalse(game(GamePlayers(human, bot)).betweenBots)
+        assertFalse(game(GamePlayers(human, human.copy(name = "Bob"))).betweenBots)
         assertFalse(game(GamePlayers(bot, human.copy(title = "GM"))).betweenBots)
         assertFalse(game(null).betweenBots)
     }
 
     @Test
-    fun onlyBotsAreAddedOnceAndSaved() = runBlocking {
-        val api = FakeBotApi()
-        api.users = listOf(LichessUser("BotB", BOT_TITLE), LichessUser("BotA", BOT_TITLE), LichessUser("Alice", null))
+    fun peopleAndBotsAreAddedOnceAndSaved() = runBlocking {
+        val api = FakeTvApi()
+        api.users = listOf(LichessUser("BotB", BOT_TITLE), LichessUser("Alice", null))
         val service = service(api)
         val saved = mutableListOf<List<String>>()
-        service.onBots = { saved += it }
+        service.onAccounts = { saved += it }
 
         assertNull(service.add(" botb "))
-        assertNull(service.add("bota"))
-        assertEquals(listOf("BotA", "BotB"), service.bots)
-        assertEquals("Already in the list.", service.add("BOTA"))
-        assertEquals("Only bot accounts can be watched.", service.add("Alice"))
+        assertNull(service.add("alice"))
+        assertEquals(listOf("Alice", "BotB"), service.accounts)
+        assertEquals("Already in the list.", service.add("ALICE"))
         assertEquals("No such player.", service.add("nobody"))
-        service.remove("BotA")
-        assertEquals(listOf("BotB"), service.bots)
-        assertEquals(listOf(listOf("BotB"), listOf("BotA", "BotB"), listOf("BotB")), saved)
+        service.remove("Alice")
+        assertEquals(listOf("BotB"), service.accounts)
+        assertEquals(listOf(listOf("BotB"), listOf("Alice", "BotB"), listOf("BotB")), saved)
     }
 
     @Test
     fun correspondenceIsLeftOutAndAVariantIsListed() = runBlocking {
-        val api = FakeBotApi()
+        val api = FakeTvApi()
         api.playing = listOf(
             NowPlaying("BotA", "g1", "3+2", null),
             NowPlaying("BotB", "g2", null, null),
@@ -87,8 +87,8 @@ class BotGamesTest {
     }
 
     @Test
-    fun twoWatchedBotsInOneGameAreOneRow() = runBlocking {
-        val api = FakeBotApi()
+    fun twoWatchedAccountsInOneGameAreOneRow() = runBlocking {
+        val api = FakeTvApi()
         api.playing = listOf(NowPlaying("BotA", "g1", "3+2", null), NowPlaying("BotB", "g1", "3+2", null))
         api.players = mapOf("g1" to GamePlayers(bot, otherBot))
         val service = service(api, "BotA", "BotB")
@@ -97,8 +97,8 @@ class BotGamesTest {
     }
 
     @Test
-    fun gamesAreSortedByBotWhateverLichessAnswers() = runBlocking {
-        val api = FakeBotApi()
+    fun gamesAreSortedByAccountWhateverLichessAnswers() = runBlocking {
+        val api = FakeTvApi()
         api.playing = listOf(
             NowPlaying("Zeta", "g1", "3+2", null),
             NowPlaying("beta", "g2", "3+2", null),
@@ -108,12 +108,12 @@ class BotGamesTest {
         )
         val service = service(api, "Alpha", "beta", "Gamma", "Zeta")
         service.read()
-        assertEquals(listOf("Alpha", "beta", "Gamma"), service.games?.map { it.bot })
+        assertEquals(listOf("Alpha", "beta", "Gamma"), service.games?.map { it.account })
     }
 
     @Test
     fun playersAreAskedOncePerGameAndAgainOnlyIfUnknown() = runBlocking {
-        val api = FakeBotApi()
+        val api = FakeTvApi()
         api.playing = listOf(NowPlaying("BotA", "g1", "3+2", null))
         api.players = null
         val service = service(api, "BotA")
@@ -130,21 +130,21 @@ class BotGamesTest {
     }
 
     @Test
-    fun atMost100BotsAllInOneRequest() = runBlocking {
-        val api = FakeBotApi()
+    fun atMost100AccountsAllInOneRequest() = runBlocking {
+        val api = FakeTvApi()
         api.users = listOf(LichessUser("BotA", BOT_TITLE))
-        val service = service(api, *Array(100) { "bot$it" })
+        val service = service(api, *Array(100) { "player$it" })
         service.read()
         assertEquals(listOf(100), api.statusCalls.map { it.size })
-        assertEquals("100 bots: remove one to add another.", service.add("BotA"))
-        service.remove("bot0")
+        assertEquals("100 accounts: remove one to add another.", service.add("BotA"))
+        service.remove("player0")
         assertNull(service.add("BotA"))
-        assertEquals(100, service.bots.size)
+        assertEquals(100, service.accounts.size)
     }
 
     @Test
-    fun noBotsAskNothing() = runBlocking {
-        val api = FakeBotApi()
+    fun noAccountsAskNothing() = runBlocking {
+        val api = FakeTvApi()
         val service = service(api)
         service.read()
         assertEquals(emptyList(), service.games)
@@ -153,7 +153,7 @@ class BotGamesTest {
 
     @Test
     fun aFailedReadSaysSoUntilTheNextGoodOne() = runBlocking {
-        val api = FakeBotApi()
+        val api = FakeTvApi()
         val service = service(api, "BotA")
         api.offline = true
         service.read()
@@ -172,13 +172,15 @@ class BotGamesTest {
             {"name":"BotB","title":"BOT","id":"botb","playing":{"id":"g2","clock":"½+0","variant":"atomic"}},
             {"name":"BotC","title":"BOT","id":"botc","playing":{"id":"g3"}},
             {"name":"BotD","title":"BOT","id":"botd","playing":false},
-            {"name":"BotE","title":"BOT","id":"bote"}
+            {"name":"BotE","title":"BOT","id":"bote"},
+            {"name":"Alice","id":"alice","online":true,"playing":{"id":"g4","clock":"10+0"}}
         ]"""
         assertEquals(
             listOf(
                 NowPlaying("BotA", "g1", "3+2", null),
                 NowPlaying("BotB", "g2", "½+0", "atomic"),
                 NowPlaying("BotC", "g3", null, null),
+                NowPlaying("Alice", "g4", "10+0", null),
             ),
             LichessPlay.nowPlaying(status),
         )

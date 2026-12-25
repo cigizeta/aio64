@@ -40,7 +40,7 @@ class BoardHiddenTest {
     }
 
     @Test
-    fun settingsAboutSeeksAndBotGamesStopItToo() {
+    fun settingsAboutSeeksAndTvStopItToo() {
         val (state, engine) = onTheBoard()
         state.settingsOpen = true
         assertEquals("stop", engine.calls.last())
@@ -54,9 +54,9 @@ class BoardHiddenTest {
         assertEquals("stop", engine.calls.last())
         state.seeksOpen = false
         assertEquals("analyze", engine.calls.last())
-        state.botGamesOpen = true
+        state.tvOpen = true
         assertEquals("stop", engine.calls.last())
-        state.botGamesOpen = false
+        state.tvOpen = false
         assertEquals("analyze", engine.calls.last())
     }
 

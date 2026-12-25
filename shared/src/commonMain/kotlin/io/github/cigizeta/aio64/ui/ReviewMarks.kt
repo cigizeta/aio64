@@ -3,10 +3,12 @@ package io.github.cigizeta.aio64.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -17,7 +19,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import io.github.cigizeta.aio64.games.GameSummary
 import io.github.cigizeta.aio64.review.dummyAccuracy
@@ -50,7 +54,14 @@ internal fun ReviewMark(state: AnalysisState, game: GameSummary, whiteBold: Bool
             // The names' own style, so each number sits on its player's
             // line, bold like a followed player's name.
             val digits = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
-            Column(horizontalAlignment = Alignment.End) {
+            // Always as wide as the widest number: centered in the row's box,
+            // a pair with 100.0 would end further right than the others.
+            val measurer = rememberTextMeasurer()
+            val density = LocalDensity.current
+            val width = remember(measurer, digits, density) {
+                with(density) { measurer.measure("100.0", digits.copy(fontWeight = FontWeight.Bold)).size.width.toDp() }
+            }
+            Column(Modifier.widthIn(min = width), horizontalAlignment = Alignment.End) {
                 Text(oneDecimal(white), style = digits, fontWeight = if (whiteBold) FontWeight.Bold else null)
                 Text(oneDecimal(black), style = digits, fontWeight = if (blackBold) FontWeight.Bold else null)
             }

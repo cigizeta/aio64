@@ -57,8 +57,11 @@ class GamesTest {
             Parsed.Ongoing("x1", 5L),
             Lichess.parse("""{"id":"x1","status":"started","createdAt":5}"""),
         )
-        assertIs<Parsed.Skipped>(Lichess.parse("""{"id":"x2","status":"aborted","createdAt":5}"""))
-        assertIs<Parsed.Skipped>(Lichess.parse("""{"id":"x3","status":"mate","variant":"chess960","createdAt":5,"lastMoveAt":6}"""))
+        assertEquals(Parsed.Skipped("x2", aborted = true), Lichess.parse("""{"id":"x2","status":"aborted","createdAt":5}"""))
+        assertEquals(
+            Parsed.Skipped("x3", aborted = false),
+            Lichess.parse("""{"id":"x3","status":"mate","variant":"chess960","createdAt":5,"lastMoveAt":6}"""),
+        )
         assertIs<Parsed.Rejected>(Lichess.parse("not json"))
         assertIs<Parsed.Rejected>(
             Lichess.parse("""{"id":"x4","status":"resign","createdAt":5,"lastMoveAt":6,"moves":"e4 e4"}"""),
@@ -110,7 +113,7 @@ class GamesTest {
              "white":{"username":"Carol","rating":1500,"result":"aborted"},
              "black":{"username":"Dave","rating":1490,"result":"aborted"}}
         """.trimIndent()
-        assertEquals(Parsed.Skipped("live/155620601753"), ChessCom.parse(json))
+        assertEquals(Parsed.Skipped("live/155620601753", aborted = true), ChessCom.parse(json))
     }
 
     @Test

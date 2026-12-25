@@ -52,10 +52,11 @@ data class GameRef(val site: String, val id: String)
 data class LiveGame(val gameId: String, val myColor: Color)
 
 /**
- * A watched bot's real-time game on Lichess, only looked at. Never a
- * [LiveGame], which is the user's own. [betweenBots]: both players are known
- * to be bots; otherwise someone may be helped, perhaps the user, playing
- * the bot elsewhere. Stays on the tree after the end, with [over] set.
+ * A watched account's real-time game on Lichess, only looked at. Never a
+ * [LiveGame], which is the user's own correspondence. [betweenBots]: both
+ * players are known to be bots; otherwise someone may be helped, perhaps the
+ * user, playing this very game elsewhere. Stays on the tree after the end,
+ * with [over] set.
  */
 data class WatchedGame(val gameId: String, val betweenBots: Boolean, val over: Boolean = false)
 
@@ -79,7 +80,7 @@ class GameTree(
 
     val isLive: Boolean get() = live != null
 
-    /** Set when the tree is a watched bot's game, running or over. */
+    /** Set when the tree is a watched account's game, running or over. */
     var watched: WatchedGame? = null
 
     /** A watched game still being played: the board only follows it. */

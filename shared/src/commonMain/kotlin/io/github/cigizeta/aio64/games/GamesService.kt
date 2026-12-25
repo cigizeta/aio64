@@ -18,16 +18,16 @@ const val MAX_GAMES_PER_ACCOUNT = 5_000
 data class AccountSummary(val account: Account, val games: Int)
 
 /**
- * How far [site] is synced. [at]: every game its accounts had finished by
- * then has been read, in local time ("2026-11-24 15:42:07"); with several
- * accounts, the oldest of their times; null while one of them has never been
+ * How far [site] is synced. [at]: when its last sync that ran to the end
+ * ended, in local time ("2026-11-24 15:42:07"); with several accounts, the
+ * oldest of their times; null while one of them has never been
  * synced to the end. Newer games may be stored too: a Lichess correspondence
  * game comes by itself when it ends.
  */
 data class SiteSync(val site: Site, val hasAccounts: Boolean, val at: String?) {
     /** The line above the finished games. */
     val line: String get() = when {
-        !hasAccounts -> "${site.title}: no account"
+        !hasAccounts -> "${site.title}: no monitored account"
         at == null -> "${site.title}: not fully synced yet"
         else -> "${site.title} last synced at $at"
     }
@@ -87,6 +87,12 @@ interface GamesService {
 
     /** The games waiting for a review, oldest request first. */
     suspend fun queue(): List<Pair<Site, String>> = emptyList()
+
+    /** Marks the game as studied by the user, or no longer so. */
+    suspend fun setStudied(site: Site, siteId: String, studied: Boolean) {}
+
+    /** The games marked as studied; some may no longer be stored. */
+    suspend fun studied(): Set<Pair<Site, String>> = emptySet()
 
     /** The engine's results per position, for the reviews; null: none kept. */
     val evals: EvalStore? get() = null

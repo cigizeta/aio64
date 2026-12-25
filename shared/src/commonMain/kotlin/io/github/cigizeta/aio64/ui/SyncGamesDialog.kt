@@ -59,9 +59,9 @@ fun SyncGamesDialog(state: AnalysisState, onClose: () -> Unit) {
                 val list = summaries
                 when {
                     games == null -> Text("Games are not available here.")
-                    list != null && list.isEmpty() -> Text("No accounts: add them in Settings.")
+                    list != null && list.isEmpty() -> Text("No monitored accounts: add them in Settings.")
                     phase == Phase.Confirm -> Text(
-                        "Aio64 downloads the finished games of every account in Settings from Chess.com and Lichess. " +
+                        "Aio64 downloads the finished games of every monitored account from Chess.com and Lichess. " +
                             "It also does so once a day by itself.",
                     )
                 }

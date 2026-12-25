@@ -1,29 +1,21 @@
 package io.github.cigizeta.aio64.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.cigizeta.aio64.games.GameLine
-import io.github.cigizeta.aio64.lichess.BOT_TITLE
-import io.github.cigizeta.aio64.lichess.BotGame
 import io.github.cigizeta.aio64.lichess.Player
+import io.github.cigizeta.aio64.lichess.TvGame
 import io.github.cigizeta.aio64.settings.Site
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -31,20 +23,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
-/** The real-time games the watched bots are playing (the bots are listed in
- * Settings, developer, 2026-12-24): a screen in place of the app, as About.
- * Lichess is asked only while it is in sight. */
+/** TV: the real-time games the watched accounts are playing (the accounts are
+ * listed in Settings, developer, 2026-12-24): a screen in place of the app,
+ * as About. Lichess is asked only while it is in sight. */
 @Composable
-internal fun BotGamesScreen(state: AnalysisState, onBack: () -> Unit) {
-    val service = state.botGames
+internal fun TvScreen(state: AnalysisState, onBack: () -> Unit) {
+    val service = state.tv
     Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().height(48.dp).background(MaterialTheme.colorScheme.surfaceVariant),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            TextButton(onClick = onBack, modifier = Modifier.semantics { contentDescription = "Back" }) { BackIcon() }
-            Text("Bots",style = MaterialTheme.typography.titleMedium)
-        }
+        TopBar("TV", { TvIcon() }, onBack = onBack)
         if (service == null) return@Column
         // Not a key of the effect: out of sight, Android draws nothing, so a
         // new key would not be seen and the reads would go on.
@@ -60,15 +46,16 @@ internal fun BotGamesScreen(state: AnalysisState, onBack: () -> Unit) {
             val games = service.games
             val problem = service.problem
             when {
-                service.bots.isEmpty() -> Text("No watched bots yet. Add them in Settings, Watched bots.", style = small, color = muted)
+                service.accounts.isEmpty() ->
+                    Text("No watched accounts yet. Add them in Settings, Watched accounts.", style = small, color = muted)
                 problem != null ->
                     Text("The games could not be read. $problem", style = small, color = MaterialTheme.colorScheme.error)
                 games == null -> Text("Reading...", style = small, color = muted)
-                games.isEmpty() -> Text("No watched bot is playing.", style = small, color = muted)
+                games.isEmpty() -> Text("No watched account is playing.", style = small, color = muted)
                 else -> games.forEach { game ->
                     // A variant's game is listed only.
-                    val open = { state.openWatched(game, service.bots) }.takeIf { game.variant == null }
-                    GameLineRow(game.toLine(service.bots), Modifier.fillMaxWidth(), onOpen = open)
+                    val open = { state.openWatched(game, service.accounts) }.takeIf { game.variant == null }
+                    GameLineRow(game.toLine(service.accounts), Modifier.fillMaxWidth(), onOpen = open)
                 }
             }
         }
@@ -80,7 +67,7 @@ internal fun BotGamesScreen(state: AnalysisState, onBack: () -> Unit) {
 @Composable
 internal fun WatchGame(state: AnalysisState) {
     state.revision
-    val service = state.botGames ?: return
+    val service = state.tv ?: return
     val gameId = state.tree.watched?.takeIf { !it.over }?.gameId ?: return
     LaunchedEffect(service, gameId) {
         snapshotFlow { state.inSight }.collectLatest { inSight ->
@@ -108,17 +95,19 @@ internal fun WatchGame(state: AnalysisState) {
 /** Without a new line for this long, a stream has told all it had. */
 private const val SETTLE_MILLIS = 250L
 
-/** A bot's game as a game row, as in the other two lists (developer,
- * 2026-12-24): the time control on line 1, the watched [bots] in bold. */
-private fun BotGame.toLine(bots: List<String>): GameLine {
-    fun watched(player: Player?) = player != null && bots.any { it.equals(player.name, ignoreCase = true) }
+/** A watched account's game as a game row, as in the other two lists
+ * (developer, 2026-12-24): the time control on line 1, the watched [accounts]
+ * in bold. */
+private fun TvGame.toLine(accounts: List<String>): GameLine {
+    fun watched(player: Player?) = player != null && accounts.any { it.equals(player.name, ignoreCase = true) }
     val white = players?.white
     val black = players?.black
     return GameLine(
         date = clock,
-        // The players not known yet, for a moment: the bot alone.
-        white = white?.name ?: bot,
-        whiteTitle = if (players == null) BOT_TITLE else white?.title,
+        // The players not known yet, for a moment: the account alone,
+        // without a title, as it may be a person's or a bot's.
+        white = white?.name ?: account,
+        whiteTitle = white?.title,
         whiteElo = white?.rating,
         black = black?.name.orEmpty(),
         blackTitle = black?.title,

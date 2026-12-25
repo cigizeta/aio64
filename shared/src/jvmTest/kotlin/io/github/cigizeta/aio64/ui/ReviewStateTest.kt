@@ -12,9 +12,9 @@ import io.github.cigizeta.aio64.games.GameSummary
 import io.github.cigizeta.aio64.games.GamesService
 import io.github.cigizeta.aio64.games.OpponentSuggestion
 import io.github.cigizeta.aio64.lichess.BOT_TITLE
-import io.github.cigizeta.aio64.lichess.BotGame
 import io.github.cigizeta.aio64.lichess.GamePlayers
 import io.github.cigizeta.aio64.lichess.Player
+import io.github.cigizeta.aio64.lichess.TvGame
 import io.github.cigizeta.aio64.review.MoveClass
 import io.github.cigizeta.aio64.review.ReviewEngine
 import io.github.cigizeta.aio64.review.StoredReview
@@ -154,9 +154,9 @@ class ReviewStateTest {
         assertNull(state.reviewBusy())
     }
 
-    /** A game of the watched bot BotA, against [opponent]. */
+    /** A game of the watched account BotA, a bot, against [opponent]. */
     private fun watched(opponent: Player) =
-        BotGame("w1", "BotA", "3+2", null, GamePlayers(Player("BotA", 2900, BOT_TITLE), opponent))
+        TvGame("w1", "BotA", "3+2", null, GamePlayers(Player("BotA", 2900, BOT_TITLE), opponent))
 
     @Test
     fun aGameBetweenBotsHoldsTheQueueUntilItsBoardIsLeft() {

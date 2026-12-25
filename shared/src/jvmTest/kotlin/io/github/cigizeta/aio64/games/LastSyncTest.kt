@@ -44,7 +44,7 @@ class LastSyncTest {
     fun theLines() {
         assertEquals("Chess.com last synced at 2026-12-23 17:43:50", SiteSync(Site.ChessCom, true, "2026-12-23 17:43:50").line)
         assertEquals("Lichess: not fully synced yet", SiteSync(Site.Lichess, true, null).line)
-        assertEquals("Lichess: no account", SiteSync(Site.Lichess, false, null).line)
+        assertEquals("Lichess: no monitored account", SiteSync(Site.Lichess, false, null).line)
     }
 
     @Test

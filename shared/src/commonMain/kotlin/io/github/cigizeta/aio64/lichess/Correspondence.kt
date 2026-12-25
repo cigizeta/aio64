@@ -360,10 +360,10 @@ class Correspondence(
         var failed: String? = null
         for (gone in stored.filter { it.gameId !in listedIds }) {
             try {
-                val record = end(me, gone.gameId) ?: continue
+                val record = end(me, gone) ?: continue
                 if (onBoard(gone.gameId)) {
                     notifier?.cancel(gone.gameId)
-                } else if (endedByOpponent(record, gone, me.username, gone.gameId in acted)) {
+                } else if (endedByOpponent(record, me.username, gone.gameId in acted)) {
                     notifier?.ended(record, me.username)
                 }
             } catch (e: LichessException) {
@@ -398,8 +398,16 @@ class Correspondence(
 
     /** A game that left the ongoing list: downloaded once and stored with
      * the finished games. Still in progress (the list may lag): kept. */
-    private suspend fun end(me: Account, gameId: String): GameRecord? {
-        val line = withContext(io) { api.exportGame(gameId) }
+    private suspend fun end(me: Account, game: OngoingGame): GameRecord? {
+        val line = try {
+            withContext(io) { api.exportGame(game.gameId) }
+        } catch (e: LichessException) {
+            if (!e.notFound) throw e
+            // Lichess deletes a game in which not both have moved, some days
+            // after it was made: aborted, and asked for in vain forever.
+            forget(me, game, aborted = true)
+            return null
+        }
         return when (val parsed = Lichess.parse(line)) {
             is Parsed.Game -> {
                 store.finish(me, parsed.record)
@@ -409,10 +417,17 @@ class Correspondence(
             is Parsed.Ongoing -> null
             // Aborted, a variant, unreadable: nothing to keep.
             is Parsed.Skipped, is Parsed.Rejected -> {
-                store.deleteOngoing(me, gameId)
+                forget(me, game, aborted = parsed is Parsed.Skipped && parsed.aborted)
                 null
             }
         }
+    }
+
+    /** A game over with nothing to store. An [aborted] one is notified, not
+     * to vanish without a word, unless its board, in sight, says it. */
+    private suspend fun forget(me: Account, game: OngoingGame, aborted: Boolean) {
+        store.deleteOngoing(me, game.gameId)
+        if (aborted && !onBoard(game.gameId)) notifier?.aborted(game) else notifier?.cancel(game.gameId)
     }
 
     // --- Seeks: read when their page opens and after a post, never polled ---

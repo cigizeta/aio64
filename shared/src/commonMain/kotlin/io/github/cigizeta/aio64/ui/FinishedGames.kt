@@ -159,7 +159,7 @@ fun FinishedGames(state: AnalysisState, modifier: Modifier, header: (@Composable
                 }
             }
             accounts == null || list == null -> item { Text("Reading...", color = muted) }
-            accounts.isEmpty() -> item { Text("No accounts: add them in Settings.", color = muted) }
+            accounts.isEmpty() -> item { Text("No monitored accounts: add them in Settings.", color = muted) }
             list.isEmpty() && page == 0 -> item { Text("No games yet: Sync games is in More.", color = muted) }
             else -> {
                 // The pager both above and below the page, as on a forum.
@@ -177,6 +177,7 @@ fun FinishedGames(state: AnalysisState, modifier: Modifier, header: (@Composable
                             }
                         },
                         trailing = { ReviewMark(state, game, line.whiteIsYou, line.blackIsYou) },
+                        studied = (game.account.site to game.siteId) in state.studiedGames,
                     )
                 }
                 item { Pager(page, pages, hasNext, onPage = { page = it }) }

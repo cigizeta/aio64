@@ -41,7 +41,6 @@ import io.github.cigizeta.aio64.games.LocalGames
 import io.github.cigizeta.aio64.games.MAX_ACCOUNTS
 import io.github.cigizeta.aio64.games.ResourceOpenings
 import io.github.cigizeta.aio64.games.key
-import io.github.cigizeta.aio64.lichess.BotGames
 import io.github.cigizeta.aio64.lichess.Correspondence
 import io.github.cigizeta.aio64.lichess.HttpLichessApi
 import io.github.cigizeta.aio64.lichess.HttpTokenApi
@@ -49,6 +48,7 @@ import io.github.cigizeta.aio64.lichess.LichessException
 import io.github.cigizeta.aio64.lichess.lichessAccount
 import io.github.cigizeta.aio64.lichess.LichessOAuth
 import io.github.cigizeta.aio64.lichess.LichessToken
+import io.github.cigizeta.aio64.lichess.TvGames
 import io.github.cigizeta.aio64.settings.Account
 import io.github.cigizeta.aio64.settings.EngineOptions
 import io.github.cigizeta.aio64.settings.SessionStore
@@ -127,7 +127,7 @@ class MainActivity : ComponentActivity() {
             // About, as Settings, in place of the app: Back closes it.
             BackHandler(enabled = state.aboutOpen) { state.aboutOpen = false }
             BackHandler(enabled = state.seeksOpen) { state.seeksOpen = false }
-            BackHandler(enabled = state.botGamesOpen) { state.botGamesOpen = false }
+            BackHandler(enabled = state.tvOpen) { state.tvOpen = false }
             App(state, settings = {
                 // The open section, or null for the list. The arrow and the
                 // system's Back both go one step back: section, list, board.
@@ -161,7 +161,7 @@ class MainActivity : ComponentActivity() {
                     tokenExpires = AppState.settings.lichessTokenExpires,
                     tokenStatus = AppState.tokenStatus,
                     tokenBusy = AppState.tokenBusy,
-                    botGames = state.botGames,
+                    tv = state.tv,
                     onGetToken = { AppState.getToken(this@MainActivity) },
                     onRemoveToken = { AppState.removeToken(this@MainActivity) },
                     notificationsOff = AppState.settings.lichessTokenOwner != null && !AppState.notificationsOn,
@@ -316,6 +316,7 @@ internal object AppState {
         thread(isDaemon = true, name = "book") { ResourceBook.book }
         it.restartEngine = { startEngine(app, it) }
         startEngine(app, it)
+        scope.launch { it.loadStudied() }
         // Game reviews: here, not in the activity, which Android may close
         // while they go on. The service that keeps the app running for them
         // can only be started in front (or by resumeReviews); it stops by
@@ -396,8 +397,8 @@ internal object AppState {
         fun onBoard(gameId: String) = shown && state.boardShown && state.tree.live?.gameId == gameId
         // One for both services: ordinary requests to Lichess go one at a time.
         val lichessApi = HttpLichessApi(token = { lichessToken })
-        state.botGames = BotGames(lichessApi, Dispatchers.IO, settings.watchedBots).also {
-            it.onBots = { bots -> updateSettings(context, settings.copy(watchedBots = bots)) }
+        state.tv = TvGames(lichessApi, Dispatchers.IO, settings.watchedAccounts).also {
+            it.onAccounts = { accounts -> updateSettings(context, settings.copy(watchedAccounts = accounts)) }
         }
         val service = Correspondence(
             api = lichessApi,
@@ -500,7 +501,7 @@ internal object AppState {
         state.settingsOpen = false
         state.aboutOpen = false
         state.seeksOpen = false
-        state.botGamesOpen = false
+        state.tvOpen = false
         scope.launch {
             if (ended) {
                 val record = stored.game(account, gameId)
@@ -520,7 +521,7 @@ internal object AppState {
         state.settingsOpen = false
         state.aboutOpen = false
         state.seeksOpen = false
-        state.botGamesOpen = false
+        state.tvOpen = false
         scope.launch { state.openReview(site, siteId) }
     }
 
@@ -645,7 +646,7 @@ internal object AppState {
     /** Stores a token already checked. Null when done, else a message. */
     private fun storeToken(context: Context, token: String, checked: LichessToken.Check.Ok): String? {
         val updated = LichessToken.withOwner(settings, checked.owner, checked.expires)
-            ?: return "The token belongs to ${checked.owner}, who is not among the accounts, " +
+            ?: return "The token belongs to ${checked.owner}, who is not among the monitored accounts, " +
                 "and there are already $MAX_ACCOUNTS: delete one first."
         try {
             tokenStore(context).save(token)

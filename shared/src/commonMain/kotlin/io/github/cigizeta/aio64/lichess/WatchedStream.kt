@@ -40,7 +40,7 @@ data class WatchedState(
     /** Null while the game runs. */
     val ending: GameEnding? = null,
 ) {
-    /** Both players are known to be bots ([BotGame.betweenBots]). */
+    /** Both players are known to be bots ([TvGame.betweenBots]). */
     val betweenBots: Boolean get() = players != null && players.betweenBots
 }
 
@@ -61,8 +61,10 @@ internal class WatchedReader(gameId: String) {
             is WatchedLine.Game -> state = state.copy(
                 players = told.players,
                 event = told.event,
-                // Before any position it would end the game without its moves.
-                ending = told.ending.takeIf { state.clocks.isNotEmpty() },
+                // In the first description it would end the game without its
+                // moves. In a later one it holds even without a position: a
+                // game aborted before any move may never have one.
+                ending = told.ending.takeIf { state.players != null || state.clocks.isNotEmpty() },
             )
             is WatchedLine.Step -> return step(told)
         }

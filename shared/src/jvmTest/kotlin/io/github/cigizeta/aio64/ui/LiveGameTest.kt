@@ -226,6 +226,31 @@ class LiveGameTest {
     }
 
     @Test
+    fun anAbortedGameLeavesItsBoardAndTheAnalysisIsKept() {
+        val state = AnalysisState(Trees(GameTree()))
+        state.useOneBoard()
+        state.keepEndedOnPlayingBoard = true
+        val analysis = state.tree
+        state.play(move(state, "d2d4"))
+        state.openLive(ongoing(), me = "Me")
+        connect(state, listOf("e2e4"))
+        assertFalse(state.abortedOnBoard())
+        state.closeAborted()
+        assertTrue(state.isLive, "nothing to close")
+
+        state.applyLive("g1", GameUpdate.State(gameState(listOf("e2e4")).copy(status = "aborted")))
+        assertTrue(state.abortedOnBoard())
+        assertNull(state.endedOnBoard())
+
+        state.closeAborted()
+        assertFalse(state.abortedOnBoard())
+        assertEquals(-1, state.trees.liveIndex("g1"), "the playing board is gone")
+        assertTrue(state.tree === analysis)
+        assertEquals(1, state.tree.end.ply, "the analysis is as it was left")
+        assertTrue(state.boardShown)
+    }
+
+    @Test
     fun aTreeOpenedMidGameIsRebuiltFromTheWholeGame() {
         val afterE4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"
         val state = AnalysisState(Trees(GameTree()))

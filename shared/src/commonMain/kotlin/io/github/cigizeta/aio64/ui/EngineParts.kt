@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.cigizeta.aio64.chess.Color
+import io.github.cigizeta.aio64.chess.Position
 import io.github.cigizeta.aio64.chess.Status
 import io.github.cigizeta.aio64.engine.Uci
 import kotlinx.coroutines.delay
@@ -56,9 +57,23 @@ private val LIVE_BUTTON = Modifier.height(32.dp)
 /** A compact button's padding. */
 internal val COMPACT = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
 
+/** A position without legal moves, shown as an engine line: [score] for its
+ * badge, White's [expected] score for the evaluation bar. */
+internal data class GameOver(val score: String, val expected: Float, val text: String)
+
+/** [position]'s end when it has no legal moves, else null. The engine is not
+ * asked: Stockfish would answer at once, with depth 0 and "mate 0" or 0. */
+internal fun gameOver(position: Position): GameOver? = when (position.status) {
+    Status.CHECKMATE ->
+        if (position.sideToMove == Color.WHITE) GameOver("#", 0f, "Checkmate: Black wins.") else GameOver("#", 1f, "Checkmate: White wins.")
+    Status.STALEMATE -> GameOver("0.00", 0.5f, "Stalemate: draw.")
+    else -> null
+}
+
 /**
  * The evaluation bar beside the board: White's expected score from the
- * engine's first line (Elo's formula, see [Uci.whiteExpected]) as the light
+ * engine's first line (Elo's formula, see [Uci.whiteExpected]), or from the
+ * game's end when there are no legal moves, as the light
  * grey share, from the bottom, or from the top when the board is flipped.
  * No numbers. Without a result for this position it keeps its last value,
  * so it does not jump to the middle on every move; faded while paused
@@ -70,7 +85,7 @@ internal fun EvalBar(state: AnalysisState, modifier: Modifier, dimWhenPaused: Bo
     state.revision
     val position = state.tree.current.position
     val best = state.resultFor(position.fen)?.lines?.minByOrNull { it.multipv }
-    val target = best?.let { Uci.whiteExpected(it, position.sideToMove).toFloat() }
+    val target = gameOver(position)?.expected ?: best?.let { Uci.whiteExpected(it, position.sideToMove).toFloat() }
     val lastKnown = remember { mutableStateOf(0.5f) }
     if (target != null) SideEffect { lastKnown.value = target }
     val shown by animateFloatAsState(target ?: lastKnown.value, tween(300))
@@ -84,9 +99,40 @@ internal fun EvalBar(state: AnalysisState, modifier: Modifier, dimWhenPaused: Bo
     }
 }
 
+/** An engine line's score, in inverted colors: a light grey badge when White
+ * is at least equal (grey, not white, so it shows on a light theme), a black
+ * one otherwise; faded as a whole while paused ([dim]). Every badge has the
+ * same width, measured from the font: the widest score text plus the
+ * horizontal padding, so it follows font scaling. */
+@Composable
+private fun ScoreBadge(score: String, whiteAhead: Boolean, dim: Boolean) {
+    val style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val width = remember(style, density) {
+        with(density) { measurer.measure("-00.00", style).size.width.toDp() } + 8.dp
+    }
+    Text(
+        score,
+        Modifier
+            .width(width)
+            .alpha(if (dim) 0.38f else 1f)
+            .background(
+                if (whiteAhead) androidx.compose.ui.graphics.Color(0xFFDDDDDD) else androidx.compose.ui.graphics.Color.Black,
+                RoundedCornerShape(3.dp),
+            )
+            .padding(horizontal = 4.dp),
+        color = if (whiteAhead) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color.White,
+        textAlign = TextAlign.End,
+        maxLines = 1,
+        style = style,
+    )
+}
+
 /** The engine's lines (1 to 3, from Settings): White-side score and the
  * line in SAN, one row each, above the board (developer, 2026-12-23). Game
- * over, no engine or the review queue: a one-line message instead. [full]
+ * over: how, as the one line (developer, 2026-12-25). No engine or the
+ * review queue: a one-line message instead. [full]
  * (the live board's Play tab): two rows per line instead of one. */
 @Composable
 internal fun EngineLines(state: AnalysisState, modifier: Modifier, full: Boolean = false) {
@@ -122,12 +168,16 @@ internal fun EngineLines(state: AnalysisState, modifier: Modifier, full: Boolean
             }
             return@Column
         }
-        val over = when (position.status) {
-            Status.CHECKMATE -> if (position.sideToMove == Color.WHITE) "Checkmate: Black wins." else "Checkmate: White wins."
-            Status.STALEMATE -> "Stalemate: draw."
-            else -> null
+        gameOver(position)?.let { over ->
+            val dim = state.enginePaused && !full
+            Row(Modifier.padding(vertical = if (full) 4.dp else 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                ScoreBadge(over.score, whiteAhead = over.expected >= 0.5f, dim)
+                Spacer(Modifier.width(6.dp))
+                Text(over.text, style = small, color = if (dim) muted else LocalContentColor.current)
+            }
+            return@Column
         }
-        val message = over ?: state.engineStatus ?: state.reviewBusy()
+        val message = state.engineStatus ?: state.reviewBusy()
         if (message != null) {
             Text(message, style = small, color = muted)
             return@Column
@@ -142,14 +192,6 @@ internal fun EngineLines(state: AnalysisState, modifier: Modifier, full: Boolean
         // Paused: the known lines stay, greyed out.
         val dim = paused && !full
         CompositionLocalProvider(LocalContentColor provides if (dim) muted else LocalContentColor.current) {
-        // Every badge has the same width, measured from the font: the widest
-        // score text plus the horizontal padding, so it follows font scaling.
-        val badgeStyle = small.copy(fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
-        val measurer = rememberTextMeasurer()
-        val density = LocalDensity.current
-        val badgeWidth = remember(badgeStyle, density) {
-            with(density) { measurer.measure("-00.00", badgeStyle).size.width.toDp() } + 8.dp
-        }
         result.lines.sortedBy { it.multipv }.take(state.engineLines).forEach { line ->
             // A tap anywhere on a line plays its first move. Not the move
             // touched: they are too small for a finger.
@@ -160,25 +202,7 @@ internal fun EngineLines(state: AnalysisState, modifier: Modifier, full: Boolean
                     .padding(vertical = if (full) 4.dp else 2.dp),
                 verticalAlignment = if (full) Alignment.Top else Alignment.CenterVertically,
             ) {
-                // Inverted colors: a light grey badge when White is at least
-                // equal (grey, not white, so it shows on a light theme), a
-                // black one otherwise; faded as a whole while paused.
-                val whiteAhead = Uci.whiteAhead(line, position.sideToMove)
-                val badgeBg = if (whiteAhead) androidx.compose.ui.graphics.Color(0xFFDDDDDD) else androidx.compose.ui.graphics.Color.Black
-                val badgeFg = if (whiteAhead) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color.White
-                val badgeShape = RoundedCornerShape(3.dp)
-                Text(
-                    Uci.whiteScore(line, position.sideToMove),
-                    Modifier
-                        .width(badgeWidth)
-                        .alpha(if (dim) 0.38f else 1f)
-                        .background(badgeBg, badgeShape)
-                        .padding(horizontal = 4.dp),
-                    color = badgeFg,
-                    textAlign = TextAlign.End,
-                    maxLines = 1,
-                    style = badgeStyle,
-                )
+                ScoreBadge(Uci.whiteScore(line, position.sideToMove), Uci.whiteAhead(line, position.sideToMove), dim)
                 Spacer(Modifier.width(6.dp))
                 Text(
                     Uci.pvSan(position, line.pv, maxPlies = if (full) 30 else 12),

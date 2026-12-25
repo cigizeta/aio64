@@ -65,8 +65,8 @@ data class SavedWindow(
  * The open trees as the session saves them. A live game is saved with its
  * real moves only (the first [realMoves] of its main line; null: all of
  * them): tries never are, and it comes back in play mode at its latest
- * position. A watched bot's game is not saved: it goes on without Aio64, and
- * is likely over at the next start.
+ * position. A watched game is not saved: it goes on without Aio64, and is
+ * likely over at the next start.
  */
 fun Trees.toSession(window: SavedWindow?, realMoves: (GameTree) -> Int? = { null }): Session {
     val kept = list.filter { it.watched == null }

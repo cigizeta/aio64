@@ -39,7 +39,7 @@ import io.github.cigizeta.aio64.settings.Site
 import kotlinx.coroutines.launch
 
 /**
- * The accounts in the portrait Settings: each with a trash button, which
+ * The monitored accounts in the portrait Settings: each with a trash button, which
  * asks first, and "Add account", which opens a dialog. [checkAccount] gives
  * null when the account exists on its site, else a message.
  */
@@ -59,7 +59,7 @@ internal fun AccountSettings(
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Column {
         Text(
-            "Max $MAX_ACCOUNTS accounts. Max $MAX_GAMES_PER_ACCOUNT games per account.",
+            "Accounts whose finished games are synced. Max $MAX_ACCOUNTS accounts. Max $MAX_GAMES_PER_ACCOUNT games per account.",
             Modifier.padding(bottom = 8.dp),
             style = MaterialTheme.typography.bodySmall,
             color = muted,

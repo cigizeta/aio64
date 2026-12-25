@@ -104,7 +104,7 @@ class Trees(initial: GameTree = GameTree()) {
     val analysisIndex: Int get() = _list.indexOfFirst { kind(it) == Kind.ANALYSIS }
 
     /**
-     * The phone's kinds of board: the live game, a watched bot's game
+     * The phone's kinds of board: the live game, a watched game
      * (running or over), a finished game (from its list), and the Analysis
      * tab's board (new or pasted). Opening one never touches the others
      * (developer, 2026-12-22).

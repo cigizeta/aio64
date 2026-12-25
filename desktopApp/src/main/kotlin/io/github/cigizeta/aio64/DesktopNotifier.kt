@@ -3,6 +3,7 @@ package io.github.cigizeta.aio64
 import io.github.cigizeta.aio64.games.GameRecord
 import io.github.cigizeta.aio64.lichess.MoveNotifier
 import io.github.cigizeta.aio64.lichess.OngoingGame
+import io.github.cigizeta.aio64.lichess.abortedText
 import io.github.cigizeta.aio64.lichess.endedText
 import io.github.cigizeta.aio64.lichess.movedText
 import io.github.cigizeta.aio64.settings.DataDir
@@ -30,6 +31,12 @@ class DesktopNotifier(private val launch: (gameId: String, ended: Boolean) -> St
     override fun ended(record: GameRecord, me: String) {
         val (title, text) = endedText(record, me)
         post(record.siteId, title, text, ended = true)
+    }
+
+    // Clicked, the app says that the game is no longer being played.
+    override fun aborted(game: OngoingGame) {
+        val (title, text) = abortedText(game)
+        post(game.gameId, title, text, ended = false)
     }
 
     /** Removes the toast tagged [gameId] (or any other tag given to [show]). */

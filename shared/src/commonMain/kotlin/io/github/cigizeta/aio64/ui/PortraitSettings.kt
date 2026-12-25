@@ -1,14 +1,11 @@
 package io.github.cigizeta.aio64.ui
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -17,25 +14,21 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import io.github.cigizeta.aio64.lichess.BotGames
+import io.github.cigizeta.aio64.lichess.TvGames
 import io.github.cigizeta.aio64.settings.Account
 import io.github.cigizeta.aio64.settings.EngineOptions
 
 /** The sections of the portrait Settings: only those that work on the phone. */
 enum class SettingsSection(val title: String) {
     Engine("Engine"),
-    Accounts("Accounts"),
+    MonitoredAccounts("Monitored accounts"),
     LichessToken("Lichess Token"),
-    WatchedBots("Watched bots"),
+    WatchedAccounts("Watched accounts"),
 }
 
 /**
@@ -51,6 +44,7 @@ fun PortraitSettings(
     onBack: () -> Unit,
     engine: EngineOptions,
     onEngine: (EngineOptions) -> Unit,
+    /** The monitored accounts. */
     accounts: List<Account>,
     /** Null if the account exists on its site, else a message. */
     checkAccount: suspend (Account) -> String?,
@@ -64,43 +58,29 @@ fun PortraitSettings(
     tokenBusy: Boolean,
     onGetToken: () -> Unit,
     onRemoveToken: () -> Unit,
-    /** Holds the watched bots, and saves them itself. */
-    botGames: BotGames?,
+    /** Holds the watched accounts, and saves them itself. */
+    tv: TvGames?,
     /** Notifications are not allowed while there is a token: a line at
      * the end of the list tells so, and opens Android's settings. */
     notificationsOff: Boolean = false,
     onNotifications: () -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize()) {
-        // Tinted and as tall as the board screen's top bar.
-        Row(
-            Modifier.fillMaxWidth().height(48.dp).background(MaterialTheme.colorScheme.surfaceVariant),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            TextButton(onClick = onBack, modifier = Modifier.semantics { contentDescription = "Back" }) { BackIcon() }
-            Text(section?.title ?: "Settings", style = MaterialTheme.typography.titleMedium)
-        }
+        // The gear on every section too: they are all parts of Settings.
+        TopBar(section?.title ?: "Settings", { GearIcon(TOP_BAR_ICON) }, onBack = onBack)
         Box(Modifier.fillMaxWidth().weight(1f)) {
             when (section) {
                 null -> ScrollColumn(Modifier.fillMaxSize()) {
                     SettingsSection.entries.forEach {
                         val value = when (it) {
                             SettingsSection.Engine -> summary(engine)
-                            SettingsSection.Accounts -> when (accounts.size) {
-                                0 -> "No accounts yet"
-                                1 -> "1 account"
-                                else -> "${accounts.size} accounts"
-                            }
+                            SettingsSection.MonitoredAccounts -> accountCount(accounts.size)
                             SettingsSection.LichessToken -> when {
                                 tokenOwner == null -> "No token"
                                 isExpired(tokenExpires) -> "$tokenOwner, expired"
                                 else -> tokenOwner
                             }
-                            SettingsSection.WatchedBots -> when (val n = botGames?.bots?.size ?: 0) {
-                                0 -> "No bots yet"
-                                1 -> "1 bot"
-                                else -> "$n bots"
-                            }
+                            SettingsSection.WatchedAccounts -> accountCount(tv?.accounts?.size ?: 0)
                         }
                         Column(Modifier.fillMaxWidth().clickable { onSection(it) }.padding(horizontal = 16.dp, vertical = 12.dp)) {
                             Text(it.title, style = MaterialTheme.typography.bodyLarge)
@@ -129,7 +109,7 @@ fun PortraitSettings(
                     EngineSettings(engine, onEngine, narrow = true)
                 }
 
-                SettingsSection.Accounts -> ScrollColumn(Modifier.fillMaxSize(), Modifier.padding(16.dp)) {
+                SettingsSection.MonitoredAccounts -> ScrollColumn(Modifier.fillMaxSize(), Modifier.padding(16.dp)) {
                     AccountSettings(accounts, tokenOwner, checkAccount, onAddAccount, onDeleteAccount)
                 }
 
@@ -137,12 +117,18 @@ fun PortraitSettings(
                     TokenSettings(tokenOwner, tokenExpires, tokenStatus, tokenBusy, onGetToken, onRemoveToken)
                 }
 
-                SettingsSection.WatchedBots -> ScrollColumn(Modifier.fillMaxSize(), Modifier.padding(16.dp)) {
-                    if (botGames != null) WatchedBotSettings(botGames)
+                SettingsSection.WatchedAccounts -> ScrollColumn(Modifier.fillMaxSize(), Modifier.padding(16.dp)) {
+                    if (tv != null) WatchedAccountSettings(tv)
                 }
             }
         }
     }
+}
+
+private fun accountCount(n: Int): String = when (n) {
+    0 -> "No accounts yet"
+    1 -> "1 account"
+    else -> "$n accounts"
 }
 
 /** "3 lines, depth 24, 2 threads". */
