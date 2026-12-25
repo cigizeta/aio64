@@ -317,6 +317,11 @@ internal object AppState {
         // low one, Stockfish's search would leave them almost no processor time.
         thread(isDaemon = true, name = "opening-names") { ResourceOpenings.name(0) }
         thread(isDaemon = true, name = "book") { ResourceBook.book }
+        // The latest only, for us to reproduce it; never sent anywhere.
+        it.onReviewProblem = { text ->
+            Log.w("Aio64", "A review was set aside\n$text")
+            runCatching { File(app.filesDir, "review-problem.txt").writeText(text) }
+        }
         it.restartEngine = { startEngine(app, it) }
         startEngine(app, it)
         scope.launch { it.loadStudied() }
@@ -758,7 +763,7 @@ internal object AppState {
                 )
                 state.attachEngine(engine)
             } catch (e: EngineException) {
-                state.attachEngine(null, "Engine failed to start: ${e.message}")
+                scope.launch { state.engineNotStarted(e.message.orEmpty()) }
             }
         }
     }

@@ -197,7 +197,7 @@ fun main(args: Array<String>) {
             try {
                 state.attachEngine(launcher.start(options, state::onEngineLines))
             } catch (e: EngineException) {
-                state.attachEngine(null, "Engine failed to start: ${e.message}")
+                EventQueue.invokeLater { state.engineNotStarted(e.message.orEmpty()) }
             }
         }
     }
@@ -214,6 +214,11 @@ fun main(args: Array<String>) {
     // One note per game, as on Android.
     state.notes = NotesState(NoteStore(DataDir.path.resolve("game-notes").toFile()))
 
+    // The latest only, for us to reproduce it (the installed app has no
+    // console); never sent anywhere.
+    state.onReviewProblem = { text ->
+        runCatching { DataDir.path.resolve("review-problem.txt").toFile().writeText(text) }
+    }
     // The engine starts in the background so the window opens at once.
     state.restartEngine = { startEngine(currentSettings.engineOptions()) }
     startEngine(currentSettings.engineOptions())
@@ -502,7 +507,7 @@ fun main(args: Array<String>) {
         val tray = remember { AppTray.add(iconBitmap.toAwtImage(), onOpen = ::raise, onQuit = ::close) }
         DisposableEffect(tray) { onDispose { tray?.remove() } }
         LaunchedEffect(tray) {
-            if (tray != null) snapshotFlow { state.reviewQueue.size }.collect(tray::waiting)
+            if (tray != null) snapshotFlow { state.reviewsWaiting.size }.collect(tray::waiting)
         }
         // No tray on this system: the X quits, as before.
         fun closeWindow() {

@@ -36,6 +36,7 @@ class EngineProcess private constructor(
     private val depth: Int?,
     private val lines: Int,
     private val threads: Int,
+    private val silenceMs: Long,
     private val onDied: (Analyzer) -> Unit,
     private val onLines: (fen: String, lines: List<InfoLine>) -> Unit,
 ) : Analyzer {
@@ -56,6 +57,11 @@ class EngineProcess private constructor(
     @Volatile private var ended = false
 
     override val alive: Boolean get() = !ended && process.isAlive
+
+    /** The last [LAST_LINES] lines received. */
+    private val recent = ArrayDeque<String>()
+
+    override val lastLines: List<String> get() = synchronized(lock) { recent.toList() }
 
     /** While a review's search runs: where its output goes, instead of the
      * board's. */
@@ -110,7 +116,11 @@ class EngineProcess private constructor(
 
     private fun handle(line: String) {
         // A review's search: all of its output is the review's.
-        synchronized(lock) { reviewLines }?.let {
+        synchronized(lock) {
+            if (recent.size == LAST_LINES) recent.removeFirst()
+            recent.addLast(line)
+            reviewLines
+        }?.let {
             it.put(line)
             return
         }
@@ -171,10 +181,13 @@ class EngineProcess private constructor(
      * searches [fen] to [depth], and returns the last main line, or null
      * when [cancelled] or the engine ended. Blocking. The board asks nothing
      * while a review runs; a board position asked meanwhile is searched
-     * afterwards.
+     * afterwards. Fails when Stockfish writes nothing for [silenceMs]: the
+     * silence is limited, not the search, since a deep one on a slow phone
+     * may rightly be long.
      */
     private fun reviewSearch(fen: String, depth: Int,searchmoves: List<String>?, cancelled: () -> Boolean): InfoLine? {
         val queue = LinkedBlockingQueue<String>()
+        val asked = System.nanoTime()
         // Options change only between searches: the board's ends first.
         while (true) {
             if (cancelled()) return null
@@ -197,12 +210,13 @@ class EngineProcess private constructor(
                 }
             }
             if (started) break
+            if (System.nanoTime() - asked > TimeUnit.MILLISECONDS.toNanos(silenceMs)) throw EngineException(SILENT)
             Thread.sleep(10)
         }
         var last: InfoLine? = null
         try {
             while (true) {
-                val line = queue.take()
+                val line = queue.poll(silenceMs, TimeUnit.MILLISECONDS) ?: throw EngineException(SILENT)
                 if (line == END) return null
                 if (line.startsWith("bestmove")) break
                 Uci.parseInfo(line)?.takeIf { it.multipv == 1 }?.let { last = it }
@@ -213,8 +227,9 @@ class EngineProcess private constructor(
                 if (pending != null) startPending()
             }
         }
-        // After a stop, the last line may be a depth left half done.
-        if (cancelled()) return null
+        // After a stop, which closing sends too, the last line may be a depth
+        // left half done.
+        if (cancelled() || closing) return null
         // Not null, which would have the same search tried again forever.
         return last ?: throw EngineException("Stockfish gave no result for a position of the game.")
     }
@@ -302,6 +317,15 @@ class EngineProcess private constructor(
     companion object {
         private const val END = "\u0000end"
 
+        private const val SILENT = "Stockfish went silent."
+
+        /** How long Stockfish may write nothing during a review's search
+         * before it is taken for stuck: it normally writes at every depth. */
+        private const val SILENCE_MS = 2 * 60_000L
+
+        /** Enough to see the search something went wrong in. */
+        private const val LAST_LINES = 20
+
         /** The hash, the same everywhere and for board and reviews alike
          * (developer, 2026-12-25). UCI's megabytes are MiB. */
         private const val HASH_MB = 64
@@ -319,12 +343,14 @@ class EngineProcess private constructor(
          * (Android), it is started through the shell, which prints its
          * process id and then becomes Stockfish with that same id: the id
          * to freeze it by, on every Android version. Without one, directly.
+         * A review's search fails after [silenceMs] without a line.
          */
         fun start(
             executable: File,
             options: EngineOptions,
             signals: Signals? = null,
             onDied: (Analyzer) -> Unit = {},
+            silenceMs: Long = SILENCE_MS,
             onLines: (fen: String, lines: List<InfoLine>) -> Unit,
         ): EngineProcess {
             if (!executable.isFile) {
@@ -347,7 +373,7 @@ class EngineProcess private constructor(
             } catch (_: IOException) {
                 null
             }
-            val engine = EngineProcess(process, output, pid, signals, options.depth, options.lines, options.threads, onDied, onLines)
+            val engine = EngineProcess(process, output, pid, signals, options.depth, options.lines, options.threads, silenceMs, onDied, onLines)
             engine.send("uci")
             if (!engine.uciOk.await(5, TimeUnit.SECONDS)) {
                 process.destroy()

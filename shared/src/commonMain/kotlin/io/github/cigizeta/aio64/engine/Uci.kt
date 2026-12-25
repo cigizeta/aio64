@@ -29,6 +29,10 @@ interface Analyzer {
      * answers nothing any more. */
     val alive: Boolean get() = true
 
+    /** The last lines the engine wrote, oldest first: what it was doing when
+     * something went wrong. */
+    val lastLines: List<String> get() = emptyList()
+
     /** Analyzes [fen] until told otherwise, or until the depth limit; the
      * same FEN again (searching or finished) is a no-op. */
     fun analyze(fen: String)

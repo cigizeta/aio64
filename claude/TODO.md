@@ -42,6 +42,9 @@ with its plan (to move to `done/` once the developer confirms it):
   second only where a symbol is at stake, WDL gone (the bar and the reviews on Elo's
   formula), no notification for a completed review
   (review-service-plan.md, "To check").
+- Reviews are interrupted, they never fail: any trouble with Stockfish means
+  a fresh one, and the review resumes. Approved and written (2026-12-25,
+  review-interruptions-plan.md), not yet built or tried.
 - Review again, when the rules have changed since a game's review, and no
   review without a move by each side: written, first tried by the developer
   (2026-12-25); the plan's checks are still open (review-again-plan.md).

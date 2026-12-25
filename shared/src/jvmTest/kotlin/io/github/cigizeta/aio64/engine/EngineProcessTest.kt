@@ -123,6 +123,20 @@ class EngineProcessTest {
     }
 
     @Test
+    fun aReviewsSearchDoesNotWaitForASilentEngine() {
+        if (!windows) return
+        val exe = assertNotNullFile(stockfish)
+        // Any real search is silent for a millisecond before depth 40.
+        val engine = EngineProcess.start(exe, EngineOptions(1, 20, 1), silenceMs = 1) { _, _ -> }
+        try {
+            assertFailsWith<EngineException> { engine.reviewEngine().search(START_FEN, depth = 40) }
+            assertTrue(engine.lastLines.size in 1..20, "last lines: ${engine.lastLines}")
+        } finally {
+            engine.close()
+        }
+    }
+
+    @Test
     fun missingExecutableGivesAPlainMessage() {
         val e = assertFailsWith<EngineException> {
             EngineProcess.start(File("no-such-stockfish.exe"), EngineOptions(3, 20, 1)) { _, _ -> }

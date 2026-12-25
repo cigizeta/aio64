@@ -3,6 +3,7 @@ package io.github.cigizeta.aio64.ui
 import io.github.cigizeta.aio64.chess.GameTree
 import io.github.cigizeta.aio64.chess.Trees
 import io.github.cigizeta.aio64.engine.Analyzer
+import io.github.cigizeta.aio64.engine.EngineException
 import io.github.cigizeta.aio64.engine.InfoLine
 import io.github.cigizeta.aio64.games.AccountSummary
 import io.github.cigizeta.aio64.games.GameAt
@@ -310,6 +311,138 @@ class ReviewStateTest {
             loop.cancel()
         }
         assertEquals(AnalysisState.MAX_ENGINE_DEATHS, restarts)
+    }
+
+    private val other = record.copy(siteId = "g2", moves = listOf("d2d4", "d7d5", "g1f3"))
+
+    /** Any engine lent by [interruptible]: no result while [bad] says so. */
+    private class Trouble(var bad: (fen: String) -> Boolean) {
+        val problems = mutableListOf<String>()
+        var starts = 0
+    }
+
+    /** A state whose engines, each a fresh one, give no result where
+     * [trouble] says so. */
+    private fun interruptible(games: FakeGames, trouble: Trouble): AnalysisState {
+        val state = AnalysisState(Trees(GameTree()))
+        fun attach() {
+            trouble.starts++
+            state.attachEngine(
+                BoardEngine(object : ReviewEngine by FakeEngine() {
+                    override fun search(fen: String, depth: Int, searchmoves: List<String>?): InfoLine? =
+                        if (trouble.bad(fen)) throw EngineException("No result.") else InfoLine(1, 20, 0, null, listOf("a2a3"))
+                }),
+            )
+        }
+        state.games = games
+        state.restartEngine = ::attach
+        state.onReviewProblem = { trouble.problems += it }
+        attach()
+        return state
+    }
+
+    /** A pawn on e4: only in [record]'s game, not in [other]'s. */
+    private fun afterE4(fen: String) = "/4P3/" in fen
+
+    /** Runs the queue's loop until [done], then stops it. */
+    private fun AnalysisState.runUntil(done: () -> Boolean) = runBlocking {
+        val loop = launch { runReviewQueue() }
+        withTimeout(10_000) { while (!done()) delay(10) }
+        loop.cancel()
+    }
+
+    @Test
+    fun aSearchWithoutAResultIsMadeAgainByAFreshEngine() {
+        val games = FakeGames(record)
+        var failures = 1
+        val trouble = Trouble { afterE4(it) && failures-- > 0 }
+        val state = interruptible(games, trouble)
+        runBlocking { state.queueReview(Site.Lichess, "g1") }
+        state.drainQueue(games)
+        assertEquals(listOf("g1"), games.saved.map { it.first })
+        assertEquals(2, trouble.starts)
+        assertNull(state.notice)
+        assertTrue(trouble.problems.isEmpty())
+    }
+
+    @Test
+    fun aGameThatAlwaysInterruptsIsSkippedUntilTheAppIsOpenedAgain() {
+        val games = FakeGames(record, other)
+        val trouble = Trouble(::afterE4)
+        val state = interruptible(games, trouble)
+        runBlocking {
+            state.queueReview(Site.Lichess, "g1")
+            state.queueReview(Site.Lichess, "g2")
+        }
+        state.runUntil { games.saved.isNotEmpty() && state.reviewRun == null }
+        assertEquals(listOf("g2"), games.saved.map { it.first })
+        // Still queued, but holding up nothing: the board has its engine.
+        assertEquals(listOf(Site.Lichess to "g1"), games.queued)
+        assertTrue(state.reviewsWaiting.isEmpty())
+        assertEquals(false, state.reviewsPending)
+        assertNull(state.reviewBusy())
+        assertNull(state.engineStatus)
+        assertEquals(1, trouble.problems.size)
+        assertTrue("lichess g1" in trouble.problems.single(), trouble.problems.single())
+        assertTrue("4P3" in trouble.problems.single(), trouble.problems.single())
+
+        // Our bug fixed.
+        trouble.bad = { false }
+        state.appHidden(true)
+        state.appHidden(false)
+        assertTrue(state.reviewsPending)
+        state.drainQueue(games)
+        assertEquals(listOf("g2", "g1"), games.saved.map { it.first })
+    }
+
+    @Test
+    fun aSkippedGameCanBeCancelled() {
+        val games = FakeGames(record)
+        val state = interruptible(games, Trouble(::afterE4))
+        state.openPlayed(record)
+        runBlocking { state.queueReview() }
+        state.runUntil { state.reviewsWaiting.isEmpty() }
+        assertEquals(AnalysisState.ReviewState.Queued, state.reviewState())
+        runBlocking { state.cancelReview() }
+        assertTrue(games.queued.isEmpty())
+        // Queued again, it is tried again.
+        runBlocking { state.queueReview() }
+        assertEquals(1, state.reviewsWaiting.size)
+    }
+
+    @Test
+    fun anEngineThatInterruptsEveryGameIsGivenUpAndNoGameIsSkipped() {
+        val games = FakeGames(record, other)
+        val trouble = Trouble { true }
+        val state = interruptible(games, trouble)
+        runBlocking {
+            state.queueReview(Site.Lichess, "g1")
+            state.queueReview(Site.Lichess, "g2")
+        }
+        state.runUntil { state.engineStatus == "Stockfish keeps stopping." }
+        assertEquals(2 * AnalysisState.MAX_ENGINE_DEATHS, trouble.starts)
+        assertEquals(2, games.queued.size)
+        assertEquals(2, state.reviewsWaiting.size)
+        assertEquals(false, state.reviewsPending)
+    }
+
+    @Test
+    fun anEngineThatDoesNotStartIsTriedAgain() {
+        val state = AnalysisState(Trees(GameTree()))
+        var starts = 0
+        var works = false
+        state.restartEngine = {
+            starts++
+            if (works) state.attachEngine(BoardEngine()) else state.engineNotStarted("No answer.")
+        }
+        state.engineNotStarted("No answer.")
+        assertEquals(AnalysisState.MAX_ENGINE_DEATHS - 1, starts)
+        assertEquals("Engine failed to start: No answer.", state.engineStatus)
+
+        works = true
+        state.appHidden(true)
+        state.appHidden(false)
+        assertNull(state.engineStatus)
     }
 
     @Test

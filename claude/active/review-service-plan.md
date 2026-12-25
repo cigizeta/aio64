@@ -152,7 +152,8 @@ is what gets the app killed.
 - The loop never reviews with an engine that has died, so it cannot spin.
 - A search that ends without a result, neither cancelled nor dead, becomes
   an `EngineException`: the game leaves the queue with a message, instead of
-  being tried forever.
+  being tried forever. (Superseded: it stays queued and resumes, see
+  review-interruptions-plan.md.)
 
 ## Part C: the foreground service (Android)
 

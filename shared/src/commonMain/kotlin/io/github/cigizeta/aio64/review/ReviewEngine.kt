@@ -16,7 +16,7 @@ interface ReviewEngine {
      * Searches [fen] to [depth], among [searchmoves] only when given
      * (UCI moves), and returns its final line. Null when [cancel] was
      * called, or when the engine's process ended. Fails with an
-     * EngineException when the engine sent no usable line.
+     * EngineException when the engine sent no usable line, or went silent.
      */
     fun search(fen: String, depth: Int,searchmoves: List<String>? = null): InfoLine?
 

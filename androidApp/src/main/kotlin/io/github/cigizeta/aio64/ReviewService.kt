@@ -73,7 +73,7 @@ class ReviewService : Service() {
         }
         scope.launch {
             // Conflated, a second apart: only the latest progress is shown.
-            snapshotFlow { state.reviewRun to state.reviewQueue }.conflate().collect {
+            snapshotFlow { state.reviewRun to state.reviewsWaiting }.conflate().collect {
                 if (!state.reviewsPending) return@collect
                 // Renewed at every step, so that a stuck engine cannot keep
                 // the processor awake for long.
@@ -128,7 +128,7 @@ class ReviewService : Service() {
         val run = state?.reviewRun
         // The whole queue, the game under review included: it goes up and
         // down as games are queued and done.
-        val title = when (val games = state?.reviewQueue?.size ?: 0) {
+        val title = when (val games = state?.reviewsWaiting?.size ?: 0) {
             0 -> "Reviewing games"
             1 -> "Reviewing 1 game"
             else -> "Reviewing $games games"
@@ -141,7 +141,7 @@ class ReviewService : Service() {
             .setAction(ACTION_REVIEW)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         // The game under review, or the one about to be.
-        (run?.game ?: state?.reviewQueue?.firstOrNull())?.let { (site, siteId) ->
+        (run?.game ?: state?.reviewsWaiting?.firstOrNull())?.let { (site, siteId) ->
             open.putExtra(EXTRA_SITE, site.key).putExtra(EXTRA_GAME, siteId)
         }
         val tap = PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)

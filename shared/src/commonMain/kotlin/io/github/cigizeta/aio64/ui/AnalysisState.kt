@@ -497,7 +497,7 @@ class AnalysisState(val trees: Trees = Trees()) {
 
     /** Games wait for a review, which owns the one Stockfish then
      * (developer, 2026-12-23): the board asks nothing of it. */
-    private val reviewOwnsEngine: Boolean get() = reviewQueue.isNotEmpty() && !watchedOwnsEngine
+    private val reviewOwnsEngine: Boolean get() = reviewsWaiting.isNotEmpty() && !watchedOwnsEngine
 
     /** [watchedOwnsEngine] as last told to the review queue, which runs on
      * other threads. */
@@ -516,7 +516,7 @@ class AnalysisState(val trees: Trees = Trees()) {
      * just their count (developer), or null. */
     fun reviewBusy(): String? {
         revision
-        val n = reviewQueue.size
+        val n = reviewsWaiting.size
         if (!reviewOwnsEngine) return null
         return "The engine is reviewing games: $n waiting."
     }
@@ -540,35 +540,134 @@ class AnalysisState(val trees: Trees = Trees()) {
     /** Starts the engine again with the current options; set by the app. */
     var restartEngine: (() -> Unit)? = null
 
-    /** How many engines died since a review's last completed search. */
-    @kotlin.concurrent.Volatile private var engineDeaths = 0
+    /** How many times the engine died, did not start, or gave no result,
+     * since a review's last completed search. */
+    @kotlin.concurrent.Volatile private var interruptions = 0
 
-    /** Too many deaths: no engine until the app is opened again or an
+    /** Too many interruptions: no engine until the app is opened again or an
      * engine option changes. */
     private var engineGivenUp = false
 
+    /** A search of a review: [game]'s, of [fen] to [depth], among [moves]
+     * only when given. */
+    private data class ReviewSearch(val game: Pair<Site, String>, val fen: String, val depth: Int, val moves: List<String>?)
+
+    /** The search under way, kept when an interruption ends it. */
+    @kotlin.concurrent.Volatile private var searching: ReviewSearch? = null
+
+    /** The search interrupted last, and how many times, until completed. */
+    @kotlin.concurrent.Volatile private var stuckSearch: ReviewSearch? = null
+    @kotlin.concurrent.Volatile private var stuckTimes = 0
+
+    /** A game was set aside and no search completed since: a second one
+     * would mean that the engine is at fault, not the games. */
+    @kotlin.concurrent.Volatile private var engineSuspect = false
+
+    /** The engine is being started again after an interruption, not with new
+     * options. */
+    private var recovering = false
+
+    /** The games whose review one position interrupts every time: still
+     * queued, but skipped, so that the others go on, until the app is opened
+     * again. In memory only: a new start of the app tries them again. */
+    private var setAside by mutableStateOf<Set<Pair<Site, String>>>(emptySet())
+
+    /** Writes down why a game was set aside, for us to reproduce it; set by
+     * the app. */
+    var onReviewProblem: (String) -> Unit = {}
+
+    /** [dead] ended by itself (Android may kill it). Nothing if it was
+     * already replaced. Call on the UI thread. */
+    fun engineDied(dead: Analyzer) = engineInterrupted(dead, "Stockfish stopped.")
+
+    /** The engine did not start, [message] saying why. Call on the UI
+     * thread. */
+    fun engineNotStarted(message: String) {
+        // Another one started meanwhile.
+        if (engine != null) return
+        interrupted("Engine failed to start: $message", message, emptyList())
+    }
+
+    /** [failed] died, gave no result or went silent ([reason]). */
+    private fun engineInterrupted(failed: Analyzer, reason: String) {
+        if (engine !== failed) return
+        interrupted("Stockfish keeps stopping.", reason, failed.lastLines)
+    }
+
     /**
-     * [dead] ended by itself (Android may kill it): another is started, and
-     * the board's analysis and the review queue go on with it. After
-     * [MAX_ENGINE_DEATHS] with no review search completed in between, no
-     * more: whatever kills it would go on. Nothing if [dead] was already
-     * replaced. Call on the UI thread.
+     * An engine is started again, and the board's analysis and the review
+     * queue go on with it: a review is interrupted, it never fails
+     * (developer, 2026-12-25). The third time in a row on the same search,
+     * its game is set aside. After [MAX_ENGINE_DEATHS] otherwise, with no
+     * review search completed in between, no more starts, [status] saying
+     * why: whatever stops the engine would go on.
      */
-    fun engineDied(dead: Analyzer) {
-        if (engine !== dead) return
+    private fun interrupted(status: String, reason: String, lines: List<String>) {
+        interruptions++
+        searching?.let {
+            stuckTimes = if (it == stuckSearch) stuckTimes + 1 else 1
+            stuckSearch = it
+        }
+        searching = null
+        val stuck = stuckSearch?.takeIf { stuckTimes >= MAX_ENGINE_DEATHS }
         val restart = restartEngine
-        if (restart == null || ++engineDeaths >= MAX_ENGINE_DEATHS) {
-            engineDeaths = 0
-            attachEngine(null, "Stockfish keeps stopping.")
+        if (restart == null || (stuck != null && engineSuspect) || (stuck == null && interruptions >= MAX_ENGINE_DEATHS)) {
+            forgetInterruptions()
+            setAside = emptySet()
+            attachEngine(null, status)
             engineGivenUp = true
-        } else {
+            return
+        }
+        if (stuck != null) {
+            forgetInterruptions()
+            engineSuspect = true
+            setAside = setAside + stuck.game
+            onReviewProblem(
+                buildString {
+                    appendLine("Game: ${stuck.game.first.key} ${stuck.game.second}")
+                    appendLine("Position: ${stuck.fen}")
+                    appendLine("Depth: ${stuck.depth}")
+                    stuck.moves?.let { appendLine("Only among: ${it.joinToString(" ")}") }
+                    appendLine("Reason: $reason")
+                    appendLine("Stockfish's last lines:")
+                    lines.forEach { appendLine(it) }
+                },
+            )
+        }
+        recovering = true
+        try {
             engineRestarting()
             restart()
+        } finally {
+            recovering = false
         }
     }
 
-    /** Shown while the engine restarts with new options. */
+    /** The counts start again; the games set aside stay so. */
+    private fun forgetInterruptions() {
+        interruptions = 0
+        stuckSearch = null
+        stuckTimes = 0
+        engineSuspect = false
+    }
+
+    /** A review's search was completed: the engine works. */
+    private fun searchCompleted(search: ReviewSearch) {
+        interruptions = 0
+        engineSuspect = false
+        if (search == stuckSearch) {
+            stuckSearch = null
+            stuckTimes = 0
+        }
+    }
+
+    /** Shown while the engine restarts, with new options or after an
+     * interruption. */
     fun engineRestarting() {
+        if (!recovering) {
+            forgetInterruptions()
+            setAside = emptySet()
+        }
         engine?.close()
         engine = null
         results.clear()
@@ -619,7 +718,7 @@ class AnalysisState(val trees: Trees = Trees()) {
         val depth = results[position.fen]?.depth ?: 0
         return when {
             position.legalMoves.isEmpty() || depth >= Prompt.MIN_DEPTH -> null
-            reviewQueue.isNotEmpty() -> reviewBusy()
+            reviewsWaiting.isNotEmpty() -> reviewBusy()
             engine == null -> engineStatus ?: NO_ENGINE
             enginePaused -> "The engine is paused: resume it, and wait for depth ${Prompt.MIN_DEPTH}."
             else -> "Wait for the engine to reach depth ${Prompt.MIN_DEPTH}."
@@ -684,9 +783,13 @@ class AnalysisState(val trees: Trees = Trees()) {
         // `stop` would make it start again from depth 1. Not while reviews
         // wait: the queue goes on in the background, as long as Android lets
         // it (developer); it freezes the engine when it empties.
-        if (hidden && reviewQueue.isEmpty() && engine?.freeze() == true) return
+        if (hidden && reviewsWaiting.isEmpty() && engine?.freeze() == true) return
         if (!hidden) {
             timesShown++
+            if (setAside.isNotEmpty()) {
+                setAside = emptySet()
+                queueWake.trySend(Unit)
+            }
             engine?.thaw()
             if (engineGivenUp) {
                 engineGivenUp = false
@@ -734,10 +837,13 @@ class AnalysisState(val trees: Trees = Trees()) {
 
     /** The games waiting for a review, oldest request first, as the
      * database holds them (developer, 2026-12-23: reviews run in the
-     * background, a game queued only by its light bulb). While it is not
-     * empty, the review owns the engine. */
+     * background, a game queued only by its light bulb). */
     var reviewQueue by mutableStateOf<List<Pair<Site, String>>>(emptyList())
         private set
+
+    /** The queue without the games set aside: while it is not empty, the
+     * review owns the engine. */
+    val reviewsWaiting: List<Pair<Site, String>> get() = reviewQueue.filter { it !in setAside }
 
     /** The game under review, its players ("Alice - Bob"), and how far: its
      * pass and position. */
@@ -757,7 +863,7 @@ class AnalysisState(val trees: Trees = Trees()) {
     /** Whether games wait for a review and an engine can review them, now or
      * as soon as it has started: Android then keeps the app running. */
     val reviewsPending: Boolean
-        get() = reviewQueue.isNotEmpty() &&
+        get() = reviewsWaiting.isNotEmpty() &&
             (engineStatus == STARTING_ENGINE || (engineStatus == null && engine?.reviewEngine() != null))
 
     /** Opens a stored game on its Review tab: a tap on Android's
@@ -836,6 +942,8 @@ class AnalysisState(val trees: Trees = Trees()) {
         }
         games.dequeue(key.first, key.second)
         reviewQueue = games.queue()
+        // Queued again, it is tried again.
+        setAside = setAside - key
         analyzeCurrent()
     }
 
@@ -853,31 +961,35 @@ class AnalysisState(val trees: Trees = Trees()) {
      * screen. Reviews the first queued game whenever an engine that can
      * review is attached, saves it, and goes on to the next. A review
      * stopped by an engine restart or the app's end resumes later, its
-     * searched positions answered by the store.
+     * searched positions answered by the store. A game leaves the queue only
+     * reviewed, cancelled, or not to be reviewed at all (no longer stored,
+     * too short), never because of the engine (developer, 2026-12-25).
      */
     suspend fun runReviewQueue() {
         val games = games ?: return
         reviewQueue = games.queue()
         analyzeCurrent()
         while (true) {
-            val next = reviewQueue.firstOrNull()
+            val next = reviewsWaiting.firstOrNull()
             // Not a dead one, which would be asked again and again: its
             // successor wakes the loop.
-            val reviewer = engine?.takeIf { it.alive }?.reviewEngine()
-            if (next == null || reviewer == null || reviewHeld) {
+            val analyzer = engine?.takeIf { it.alive }
+            val reviewer = analyzer?.reviewEngine()
+            if (next == null || analyzer == null || reviewer == null || reviewHeld) {
                 // Empty while the app is away: frozen again, for the battery.
                 if (next == null && inBackground) engine?.freeze()
                 queueWake.receive()
                 reviewQueue = games.queue()
                 continue
             }
-            reviewGame(games, next, reviewer)
+            reviewGame(games, next, analyzer, reviewer)
             reviewQueue = games.queue()
             analyzeCurrent()
         }
     }
 
-    private suspend fun reviewGame(games: GamesService, game: Pair<Site, String>, reviewer: ReviewEngine) {
+    /** Reviews [game] on [reviewer], lent by [analyzer]. */
+    private suspend fun reviewGame(games: GamesService, game: Pair<Site, String>, analyzer: Analyzer, reviewer: ReviewEngine) {
         val record = games.game(game.first, game.second)
         if (record == null || record.moves.size < ReviewRules.MIN_PLIES) {
             // No longer stored (its account deleted), or queued before games
@@ -897,8 +1009,16 @@ class AnalysisState(val trees: Trees = Trees()) {
         // Only a search really made shows that the engine works, not one
         // answered by the store.
         val working = object : ReviewEngine by reviewer {
-            override fun search(fen: String, depth: Int, searchmoves: List<String>?): InfoLine? =
-                reviewer.search(fen, depth, searchmoves)?.also { engineDeaths = 0 }
+            override fun search(fen: String, depth: Int, searchmoves: List<String>?): InfoLine? {
+                val search = ReviewSearch(game, fen, depth, searchmoves)
+                searching = search
+                val line = reviewer.search(fen, depth, searchmoves)
+                if (line != null) searchCompleted(search)
+                // Without a line, cancelled if the engine is still alive;
+                // otherwise interrupted, which [interrupted] will count.
+                if (line != null || analyzer.alive) searching = null
+                return line
+            }
         }
         val engine = games.evals?.let { CachedEngine(working, it) } ?: working
         try {
@@ -934,9 +1054,8 @@ class AnalysisState(val trees: Trees = Trees()) {
                 }
             }
         } catch (e: EngineException) {
-            // Not tried again forever: it leaves the queue, with a word.
-            notice = e.message
-            games.dequeue(game.first, game.second)
+            // The game stays queued: it resumes on a fresh engine.
+            engineInterrupted(analyzer, e.message ?: "No result.")
         } finally {
             reviewRun = null
         }
@@ -2042,7 +2161,8 @@ class AnalysisState(val trees: Trees = Trees()) {
          * default depth. */
         const val WATCHED_DEPTH = 30
 
-        /** After this many deaths in a row the engine is not started again. */
+        /** After this many interruptions in a row a game is set aside, or
+         * the engine is not started again. */
         const val MAX_ENGINE_DEATHS = 3
 
         /** Lichess's statuses of games that were never really played. */
