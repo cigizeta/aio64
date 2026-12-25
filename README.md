@@ -33,6 +33,8 @@ Windows and Android. There are no releases and no support: if you want it, build
   Ongoing games tab lists your correspondence games; play them on the board,
   every move confirmed, with no engine or other help while a game runs. Lichess seeks, under More,
   posts new seeks and lists your open ones.
+- **Move sounds:** a move, a capture and a check each have their own; off at first, turned on and off in
+  the ☰ of any board.
 - **Explorer:** for the current position, the moves people played, from a book you make out of any
   PGN collection (see Opening books): each with its games and results.
 - **Wikibook** (Android): what Wikibooks' "Chess Opening Theory" says about the current position,

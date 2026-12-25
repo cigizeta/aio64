@@ -58,6 +58,9 @@ with its plan (to move to `done/` once the developer confirms it):
 - Open on Lichess or Chess.com in ☰, and no greyed items there: approved and
   written (2026-12-25, open-on-site-plan.md), not yet built or tried. Open:
   the engine's chip, an empty box on TV with a person playing.
+- Move sounds, turned on and off in every board's ☰: approved and written
+  (2026-12-25, move-sounds-plan.md), not yet built or tried. The sounds
+  were chosen by ear on a trial page; to be heard on the phone.
 - Aborted games noticed on TV and on the playing board, and notified: approved
   and written (2026-12-25, aborted-games-plan.md), not yet built. To be seen
   when one happens, which cannot be arranged (developer): it holds up nothing.

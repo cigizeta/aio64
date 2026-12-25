@@ -1189,9 +1189,9 @@ private fun PlayMenu(state: AnalysisState, enabled: Boolean) {
 /**
  * The play screen's ☰, centered on the screen as the other dialogs (it
  * outgrew the space over the moves, developer): Offer draw and Resign, each
- * confirmed in the dialog before it is sent. Nothing that More has (Sync
- * games, Settings, About; developer, 2026-12-23). A tap outside closes the
- * menu; the question is modal, closed by its Cancel (developer, 2026-12-24).
+ * confirmed in the dialog before it is sent, and the move sounds. Nothing
+ * that More has (Sync games, Settings, About; developer, 2026-12-23). A tap
+ * outside closes the menu; the question is modal, closed by its Cancel (developer, 2026-12-24).
  */
 @Composable
 private fun PlayCard(state: AnalysisState) {
@@ -1241,6 +1241,11 @@ private fun PlayCard(state: AnalysisState) {
                 enabled = canPlay,
                 onClick = { state.ask(AnalysisState.PlayAction.RESIGN) },
             )
+            MenuRule()
+            SoundItem(state) {
+                state.closePlayCard()
+                state.toggleSound()
+            }
         }
     }
 }
@@ -1262,8 +1267,9 @@ internal val MENU_PADDING = PaddingValues(horizontal = 20.dp)
 /**
  * ☰: on a finished game, its mark as studied; on one from a site, its page
  * there; the clipboard (copy PGN, copy FEN); on the Analysis board, paste and
- * clear analysis. What is not allowed is left out, never greyed, and the
- * menu is never empty (developer, 2026-12-25).
+ * clear analysis; on every board, the move sounds. What is not allowed is
+ * left out, never greyed, and the menu is never empty (developer,
+ * 2026-12-25).
  */
 @Composable
 private fun PortraitMenu(state: AnalysisState) {
@@ -1296,7 +1302,7 @@ private fun PortraitMenu(state: AnalysisState) {
                 )
                 MenuRule()
             }
-            // The one item that TV with a human playing has.
+            // With the sound, all that TV with a human playing has.
             val page = state.gamePage()
             page?.let { (site, address) ->
                 DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING,
@@ -1339,6 +1345,12 @@ private fun PortraitMenu(state: AnalysisState) {
                     leadingIcon = { PasteIcon() },
                     onClick = { pick { if (state.canPaste()) paste = true } },
                 )
+            }
+            // Last, a preference and no action on the game; but Clear stays
+            // apart below it (developer, 2026-12-25).
+            MenuRule()
+            SoundItem(state) { pick(state::toggleSound) }
+            if (state.onAnalysisBoard) {
                 MenuRule()
                 DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING,
                     text = { Text("Clear analysis") },
@@ -1351,6 +1363,17 @@ private fun PortraitMenu(state: AnalysisState) {
             // will be found through a repertoire slot, to be designed.
     }
     if (paste) PasteDialog(onOpen = state::paste, onClose = { paste = false })
+}
+
+/** The move sounds, in every board's ☰: the symbol and the text both say
+ * what a tap does (developer, 2026-12-25). */
+@Composable
+private fun SoundItem(state: AnalysisState, onClick: () -> Unit) {
+    DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING,
+        text = { Text(if (state.soundOn) "Turn sound off" else "Turn sound on") },
+        leadingIcon = { SoundIcon(on = !state.soundOn) },
+        onClick = onClick,
+    )
 }
 
 /** "Sync games": two arcs, each ending in an arrowhead, chasing each other

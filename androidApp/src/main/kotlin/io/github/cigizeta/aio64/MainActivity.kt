@@ -296,6 +296,9 @@ internal object AppState {
         val app = context.applicationContext
         it.onAiAppChosen = { id -> updateSettings(app, settings.copy(aiApp = id)) }
         it.onSeekChoices = { choices -> updateSettings(app, settings.copy(seek = choices)) }
+        it.soundOn = settings.sound
+        it.onSound = { on -> updateSettings(app, settings.copy(sound = on)) }
+        it.playSound = ::playMoveSound
         it.book = { ResourceBook.book }
         it.openings = ResourceOpenings
         it.wikibook = WikiReader(StoredWikibook(WikiStore(File(context.filesDir, "wikibook"))))

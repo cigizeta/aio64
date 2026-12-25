@@ -30,6 +30,8 @@ data class Settings(
      * 2026-12-25: the file keeps the old name, so the list is not lost. */
     @SerialName("watchedBots")
     val watchedAccounts: List<String> = emptyList(),
+    /** Whether moves make a sound, on every board (☰). */
+    val sound: Boolean = false,
 ) {
     /** The options the engine runs with: the saved ones, or the defaults,
      * within the allowed ranges. */

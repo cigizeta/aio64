@@ -50,6 +50,10 @@ expect val appVersion: String
 /** Puts [text] on the system clipboard. */
 expect fun copyToClipboard(text: String)
 
+/** Plays [sound] and returns at once; silent when the machine cannot play it,
+ * and on a phone set to silent or vibrate. */
+expect fun playMoveSound(sound: MoveSound)
+
 /** Whether a text can be handed to an AI app (Android) or website (the
  * desktop), rather than only copied. True on both since the desktop
  * became the tablet (developer, 2026-12-22). */

@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import io.github.cigizeta.aio64.MoveSound
 import io.github.cigizeta.aio64.prompt.Prompt
 import io.github.cigizeta.aio64.games.GameRecord
 import io.github.cigizeta.aio64.games.GamesService
@@ -337,6 +338,33 @@ class AnalysisState(val trees: Trees = Trees()) {
     fun rememberSeek(choices: SeekChoices) {
         seekChoices = choices
         onSeekChoices(choices)
+    }
+
+    /** Whether moves make a sound, on every board; set by the app at startup,
+     * from the settings, then by ☰ ([toggleSound]). */
+    var soundOn by mutableStateOf(false)
+
+    /** Saves [soundOn]; set by the app at startup. */
+    var onSound: (Boolean) -> Unit = {}
+
+    /** Plays a sound; set by the app at startup. */
+    var playSound: (MoveSound) -> Unit = {}
+
+    /** Turned on, it is heard once, so that its volume is known. */
+    fun toggleSound() {
+        soundOn = !soundOn
+        onSound(soundOn)
+        if (soundOn) playSound(MoveSound.Move)
+    }
+
+    /** The sound of [node]'s move, made just now. */
+    private fun sound(node: Node) {
+        node.san?.let { sound(MoveSound.of(it)) }
+    }
+
+    /** Heard only from a board in sight. */
+    private fun sound(sound: MoveSound) {
+        if (soundOn && inSight && !boardHidden) playSound(sound)
     }
 
     /** Reads the Explorer's book of games, null when this build has none; set
@@ -1311,8 +1339,18 @@ class AnalysisState(val trees: Trees = Trees()) {
         checkOutgoing(gameId, state)
         checkAsking(gameId, state)
         val start = if (update is GameUpdate.Full) Position.fromFen(initialFen ?: START_FEN)?.fen else tree.root.position.fen
+        val before = realPly[gameId]
         applyMoves(index, gameId, start, state.moves)
         changed()
+        // The opponent's move, made now. Never from a Full, told on every
+        // connection: its moves were made before, or while it was down. Nor
+        // your own coming back: it sounded when it was put on the board.
+        val now = this.tree
+        if (update is GameUpdate.State && before != null && state.moves.size > before &&
+            now.live?.gameId == gameId && now.current === now.end && now.end.position.sideToMove == now.live?.myColor
+        ) {
+            sound(now.end)
+        }
     }
 
     /** Brings live tree [index] up to the game's [moves] from [start]:
@@ -1439,6 +1477,7 @@ class AnalysisState(val trees: Trees = Trees()) {
         // A live game in play mode: shown, but sent only once confirmed.
         if (inPlayMode) pendingMove = node
         changed()
+        sound(node)
     }
 
     fun cancelPromotion() {
@@ -1450,8 +1489,23 @@ class AnalysisState(val trees: Trees = Trees()) {
     // what is confirmed is always the move on the board.
     fun goTo(node: Node) { cancelMove(); tree.goTo(node); changed() }
     fun first() { cancelMove(); tree.first(); changed() }
-    fun back() { cancelMove(); tree.back(); changed() }
-    fun forward() { cancelMove(); tree.forward(); changed() }
+    /** One step sounds, the jumps are silent: forward as the move made again,
+     * back always as a plain move, whatever is undone (developer,
+     * 2026-12-25). */
+    fun back() {
+        cancelMove()
+        val before = tree.current
+        tree.back()
+        changed()
+        if (tree.current !== before) sound(MoveSound.Move)
+    }
+    fun forward() {
+        cancelMove()
+        val before = tree.current
+        tree.forward()
+        changed()
+        if (tree.current !== before) sound(tree.current)
+    }
     fun last() { cancelMove(); tree.last(); changed() }
     fun flip() { tree.flipped = !tree.flipped; changed() }
 
@@ -1674,10 +1728,16 @@ class AnalysisState(val trees: Trees = Trees()) {
     private var watchedArriving = false
 
     /** [applyWatched] while more may follow at once; [watchedSettled] is to
-     * be called when nothing has for a moment. */
+     * be called when nothing has for a moment. A move sounds only after such a
+     * pause: a stream joined, or opened again, tells at once all the moves
+     * made before. */
     fun watchedArrived(update: WatchedState) {
+        val madeNow = !watchedArriving && watchedState?.gameId == update.gameId
+        val before = tree.end.ply
         watchedArriving = true
         applyWatched(update)
+        val now = tree
+        if (madeNow && now.watched?.gameId == update.gameId && now.end.ply > before && now.current === now.end) sound(now.end)
     }
 
     /** The moves stopped coming: the position shown is searched. */

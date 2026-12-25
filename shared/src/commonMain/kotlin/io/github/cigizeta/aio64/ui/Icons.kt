@@ -17,8 +17,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -177,6 +180,38 @@ internal fun OpenIcon() {
         drawLine(color, Offset(u * 7.5f, u * 8.5f), tip, stroke, StrokeCap.Round)
         drawLine(color, tip, Offset(u * 10, u * 1.5f), stroke, StrokeCap.Round)
         drawLine(color, tip, Offset(u * 14.5f, u * 6), stroke, StrokeCap.Round)
+    }
+}
+
+/** The move sounds: a loudspeaker with two waves for [on], the same crossed
+ * out for off, the bar set off by a gap. On a grid of 16, same size, stroke
+ * and color as [PasteIcon]. */
+@Composable
+internal fun SoundIcon(on: Boolean) {
+    val color = LocalContentColor.current
+    Canvas(Modifier.size(16.dp)) {
+        val u = size.width / 16
+        fun shape(vararg points: Pair<Float, Float>) = androidx.compose.ui.graphics.Path().apply {
+            points.forEachIndexed { i, (x, y) -> if (i == 0) moveTo(x * u, y * u) else lineTo(x * u, y * u) }
+            close()
+        }
+        fun DrawScope.speaker() {
+            drawPath(shape(0.8f to 5.6f, 3.8f to 5.6f, 7.8f to 2f, 7.8f to 14f, 3.8f to 10.4f, 0.8f to 10.4f), color)
+            listOf(3f, 6.4f).forEach { r ->
+                drawArc(
+                    color, -50f, 100f, useCenter = false,
+                    topLeft = Offset(u * (8 - r), u * (8 - r)),
+                    size = Size(u * r * 2, u * r * 2),
+                    style = Stroke(1.6.dp.toPx(), cap = StrokeCap.Round),
+                )
+            }
+        }
+        if (on) {
+            speaker()
+        } else {
+            clipPath(shape(-1f to 2f, 2f to -1f, 17f to 14f, 14f to 17f), ClipOp.Difference) { speaker() }
+            drawLine(color, Offset(u * 1.8f, u * 1.8f), Offset(u * 14.2f, u * 14.2f), 2.dp.toPx(), StrokeCap.Round)
+        }
     }
 }
 
