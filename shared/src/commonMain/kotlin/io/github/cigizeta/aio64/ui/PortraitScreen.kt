@@ -315,9 +315,9 @@ fun PortraitScreen(
             Box(area) {
                 val content = Modifier.fillMaxSize()
                 // A move made on the playing board: the tab's area empties to
-                // Take back and Send alone, one of them must be pressed
+                // Take back and Play alone, one of them must be pressed
                 // (developer).
-                // Sent, they stay until Lichess answers, Send reading
+                // Sent, they stay until Lichess answers, Play reading
                 // "Sending…", and through a failure's dialog until Close
                 // (developer, 2026-12-23).
                 val pending = (state.pendingMove ?: state.sendingMove()).takeIf { live }
@@ -1106,7 +1106,7 @@ private val PLAY_PADDING = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
 
 /**
  * A move waiting on the playing board: the tab's area holds only Take back
- * and Send, so it is never sent by mistake (every move is confirmed,
+ * and Play, so it is never sent by mistake (every move is confirmed,
  * developer) and never left unanswered.
  */
 @Composable
@@ -1116,11 +1116,11 @@ private fun PendingMove(state: AnalysisState, san: String, modifier: Modifier) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        // Sent: both off, Send reading "Sending…" until Lichess answers.
+        // Sent: both off, Play reading "Sending…" until Lichess answers.
         val sending = state.sendingMove() != null
         OutlinedButton(onClick = state::cancelMove, enabled = !sending, modifier = Modifier.weight(1f).height(48.dp)) { Text("Take back") }
         Button(onClick = state::confirmMove, enabled = !sending && state.canPlay(), modifier = Modifier.weight(1f).height(48.dp)) {
-            Text(if (sending) "Sending…" else "Send $san")
+            Text(if (sending) "Sending…" else "Play $san")
         }
     }
 }

@@ -1151,7 +1151,7 @@ class AnalysisState(val trees: Trees = Trees()) {
     }
 
     /** Whose turn it is in the board's live game, for Lichess: still yours
-     * while your move waits for Send, or is on its way. Null without one. */
+     * while your move waits for Play, or is on its way. Null without one. */
     fun liveTurn(): Color? {
         revision
         val live = tree.live ?: return null
@@ -1227,7 +1227,7 @@ class AnalysisState(val trees: Trees = Trees()) {
     }
 
     /** The board's live game's move sent and not yet acknowledged, failed
-     * or not (until Close): Take back and Send stay for it. */
+     * or not (until Close): Take back and Play stay for it. */
     fun sendingMove(): Node? {
         revision
         val id = tree.live?.gameId ?: return null
