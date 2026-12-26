@@ -27,7 +27,9 @@ and, in position-notes-desiderata-v1.md, the notes server on the LAN.
   dialog asks which text to keep. No merged text.
 - **A new note is an empty page.** No template.
 - **Markdown, typed by hand**, shown formatted when reading. Version 2: a rich
-  editor for a subset of it, the files unchanged.
+  editor for a subset of it, the files unchanged; designed for the desktop
+  first, where the book is written, the phone getting the actions that fit
+  (developer, 2026-12-26).
 - **Draft or Fair copy:** every new note is a draft; a fair copy is ready for the
   book. The word stands at the left of the row below the note and opens a menu
   with the two. Not a switch: neither is the other turned off. Not two halves

@@ -231,13 +231,21 @@ fun PortraitScreen(
         // Lines setting (developer, 2026-12-23); none on the play board, where
         // they collapse: one more way to tell the two boards apart; none
         // either on a watched game with a human.
-        val engineRows = if (withEngine) ENGINE_ROW * state.engineLines + ENGINE_GAP else 0.dp
+        val engineRoom = if (withEngine) ENGINE_ROW * state.engineLines + ENGINE_GAP else 0.dp
+        // Paused, they go, as on Lichess (developer, 2026-12-26); a waiting
+        // question that wakes the engine does not bring them back. In
+        // portrait the tab gets their height. In landscape the tab is beside
+        // the board and would gain nothing: their room stays empty, or the
+        // board would change size at every pause.
+        val linesShown = withEngine && !state.enginePaused
+        val engineRows = if (linesShown || landscape) engineRoom else 0.dp
         val withStrips = tree.hasPlayerStrips
         val strips = if (withStrips) PLAYER_STRIP * 2 else 0.dp
         // Portrait: between the board and the symbols line; the lower strip
         // is room enough (developer, 2026-12-24).
         val underBoard = if (withStrips) 0.dp else SIDE
-        val fixed = TOP_BAR + SIDE + engineRows + strips + underBoard + TAB_ROW + BOTTOM_BAR + MIN_CONTENT
+        // With the lines' room, shown or not: pausing never resizes the board.
+        val fixed = TOP_BAR + SIDE + engineRoom + strips + underBoard + TAB_ROW + BOTTOM_BAR + MIN_CONTENT
         // As wide a share of the screen as the board in Lichess's mobile
         // analysis; the bar, its gap and the margins fit in the rest.
         // Landscape: as tall as the room between the bars, leaving the
@@ -309,7 +317,7 @@ fun PortraitScreen(
         val engineLines: @Composable () -> Unit = {
             if (withEngine) {
                 Box(boardRow.height(engineRows)) {
-                    EngineLines(state, Modifier.padding(start = BAR_SPACE, bottom = ENGINE_GAP).fillMaxWidth())
+                    if (linesShown) EngineLines(state, Modifier.padding(start = BAR_SPACE, bottom = ENGINE_GAP).fillMaxWidth())
                 }
             }
         }

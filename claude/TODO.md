@@ -3,7 +3,9 @@
 **Resume here (2026-12-26), branch `geronimo`:** notes by position, saved on
 GitHub (notes-by-position-plan.md, which replaces game-notes-plan.md). Steps 1
 and 2, the notes on the device, are on the phone; step 3, Markdown, and step 4,
-GitHub, are written and their tests pass: to be tried. Step 4 needs a GitHub
+GitHub, are written, their tests pass, and they work on the phone. To check on
+Windows: connecting, a note both ways, the editor's buttons, and the engine's
+lines hidden while it is paused. Step 4 needs a GitHub
 token pasted in Settings on each device. Next: step 5, the first real note.
 
 **Earlier (2026-12-23), branch `flavio`.** The dog-fooding list of
