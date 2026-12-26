@@ -9,16 +9,21 @@ import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 
 /**
- * The notes in [dir]: saved/<key in hex>.json for each note, and
- * unsaved/<key in hex>.json for each text not saved yet. Each file is written
- * whole to a temporary file, then renamed over the old one. A file that cannot
- * be read counts as absent; one that cannot be written fails with an
- * [IOException]: a note must not be lost unseen. Not thread-safe: called from
- * one thread at a time.
+ * The notes in [dir]: saved/<key in hex>.json for each note,
+ * unsaved/<key in hex>.json for each text not saved yet,
+ * trash/<key in hex>-<when>.json for each note deleted, and sync.json. Each
+ * file is written whole to a temporary file, then renamed over the old one. A
+ * file that cannot be read counts as absent; one that cannot be written fails
+ * with an [IOException]: a note must not be lost unseen. Not thread-safe:
+ * called from one thread at a time.
  */
-class NoteStore(dir: File, private val now: () -> Long = System::currentTimeMillis) : Notes {
+class NoteStore(dir: File, private val clock: () -> Long = System::currentTimeMillis) : Notes {
     private val saved = File(dir, "saved")
     private val unsaved = File(dir, "unsaved")
+    private val trash = File(dir, "trash")
+    private val sync = File(dir, "sync.json")
+
+    override fun now(): Long = clock()
 
     // A field added later must not make the notes unreadable to an older app.
     private val json = Json { ignoreUnknownKeys = true }
@@ -40,7 +45,7 @@ class NoteStore(dir: File, private val now: () -> Long = System::currentTimeMill
     override fun save(key: String, text: String, draft: Boolean, base: Long): Note? {
         val file = file(saved, key)
         val stored = read(file, Note.serializer())
-        if ((stored?.version ?: 0) != base) throw StaleNoteException(stored)
+        if (stored != null && stored.version != base) throw StaleNoteException(stored)
         val clean = noteText(text)
         val note = when {
             clean.isEmpty() -> null
@@ -57,10 +62,29 @@ class NoteStore(dir: File, private val now: () -> Long = System::currentTimeMill
         return note
     }
 
+    override fun put(note: Note) = write(file(saved, note.key), json.encodeToString(Note.serializer(), note))
+
+    override fun remove(key: String) {
+        Files.deleteIfExists(file(saved, key).toPath())
+    }
+
+    override fun deleted(): List<DeletedNote> = readAll(trash, DeletedNote.serializer())
+
+    override fun bury(note: DeletedNote) =
+        write(file(trash, note.key, "-${note.deleted}"), json.encodeToString(DeletedNote.serializer(), note))
+
+    override fun unbury(note: DeletedNote) {
+        Files.deleteIfExists(file(trash, note.key, "-${note.deleted}").toPath())
+    }
+
+    override fun syncRecord(): SyncRecord? = read(sync, SyncRecord.serializer())
+
+    override fun keepSyncRecord(record: SyncRecord) = write(sync, json.encodeToString(SyncRecord.serializer(), record))
+
     /** The key in hex: Windows ignores the case of file names, and "N" and
      * "n" are different pieces. */
-    private fun file(dir: File, key: String) =
-        File(dir, key.encodeToByteArray().joinToString("", postfix = ".json") { "%02x".format(it) })
+    private fun file(dir: File, key: String, suffix: String = "") =
+        File(dir, key.encodeToByteArray().joinToString("", postfix = "$suffix.json") { "%02x".format(it) })
 
     private fun <T> readAll(dir: File, serializer: KSerializer<T>): List<T> =
         dir.listFiles { f -> f.name.endsWith(".json") }.orEmpty().mapNotNull { read(it, serializer) }

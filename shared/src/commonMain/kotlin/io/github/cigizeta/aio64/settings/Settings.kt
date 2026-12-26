@@ -32,6 +32,9 @@ data class Settings(
     val watchedAccounts: List<String> = emptyList(),
     /** Whether moves make a sound, on every board (☰). */
     val sound: Boolean = false,
+    /** The GitHub repository the notes are saved in, as "owner/name", or
+     * null: on this device alone. */
+    val notesRepository: String? = null,
 ) {
     /** The options the engine runs with: the saved ones, or the defaults,
      * within the allowed ranges. */

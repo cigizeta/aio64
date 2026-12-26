@@ -41,6 +41,7 @@ import io.github.cigizeta.aio64.lichess.LichessOAuth
 import io.github.cigizeta.aio64.lichess.LichessToken
 import io.github.cigizeta.aio64.lichess.TvGames
 import io.github.cigizeta.aio64.lichess.lichessAccount
+import io.github.cigizeta.aio64.notes.HttpGitHub
 import io.github.cigizeta.aio64.notes.NoteStore
 import io.github.cigizeta.aio64.toast.registerStartup
 import io.github.cigizeta.aio64.settings.CredentialStore
@@ -50,6 +51,7 @@ import io.github.cigizeta.aio64.settings.SessionStore
 import io.github.cigizeta.aio64.settings.Settings
 import io.github.cigizeta.aio64.settings.SettingsStore
 import io.github.cigizeta.aio64.ui.AnalysisState
+import io.github.cigizeta.aio64.ui.GitHubState
 import io.github.cigizeta.aio64.ui.NotesState
 import io.github.cigizeta.aio64.ui.PortraitSettings
 import io.github.cigizeta.aio64.ui.PortraitTab
@@ -211,7 +213,6 @@ fun main(args: Array<String>) {
     state.book = { ResourceBook.book }
     state.openings = ResourceOpenings
     state.wikibook = WikiReader(StoredWikibook(WikiStore(DataDir.path.resolve("wikibook").toFile())))
-    state.notes = NotesState(NoteStore(DataDir.path.resolve("position-notes").toFile()))
 
     // The latest only, for us to reproduce it (the installed app has no
     // console); never sent anywhere.
@@ -228,6 +229,8 @@ fun main(args: Array<String>) {
     // Dispatchers.Main would need kotlinx-coroutines-swing, which the app
     // does not include.
     val appScope = CoroutineScope(SupervisorJob() + UiDispatcher)
+    val notes = NotesState(NoteStore(DataDir.path.resolve("position-notes").toFile()), appScope, Dispatchers.IO)
+    state.notes = notes
     appScope.launch { state.loadStudied() }
     // Game reviews, with the window open or hidden in the tray.
     appScope.launch { state.runReviewQueue() }
@@ -368,6 +371,18 @@ fun main(args: Array<String>) {
             settings = new
             currentSettings = new
             settingsStore.save(new)
+        }
+        // The notes on GitHub, with a token of their own (Settings).
+        val github = remember {
+            GitHubState(
+                HttpGitHub(CredentialStore(DataDir.credential("GitHubToken"))),
+                currentSettings.notesRepository, notes, appScope, Dispatchers.IO,
+                onRepository = { name -> updateSettings(settings.copy(notesRepository = name)) },
+            )
+        }
+        // At the start, and at each return to the window.
+        LaunchedEffect(Unit) {
+            snapshotFlow { shown && !windowState.isMinimized }.collect { if (it) github.appShown() }
         }
         state.onAiAppChosen = { id -> updateSettings(settings.copy(aiApp = id)) }
         state.onSeekChoices = { choices -> updateSettings(settings.copy(seek = choices)) }
@@ -618,6 +633,7 @@ fun main(args: Array<String>) {
                     tokenStatus = tokenStatus,
                     tokenBusy = tokenBusy,
                     tv = tv,
+                    github = github,
                     onGetToken = ::getToken,
                     onRemoveToken = {
                         dropToken()

@@ -1,7 +1,8 @@
 # Notes by position, saved on GitHub -- Plan
 
 Status: approved (developer, 2026-12-26). Steps 1 and 2 are written
-and on the phone; step 3 is written, not yet compiled or tested. The repository
+and on the phone; step 3 is written and pushed; step 4 is written and
+its tests pass, not yet tried with GitHub itself. The repository
 `chess-notes` is created: private, `main` with a README, squash merges only,
 branches deleted after a merge. It starts
 from aio64-notes-sync.md, a spec written in a Claude.ai chat, and replaces it
@@ -164,41 +165,30 @@ text still holds no numbers; whoever shows it adds them.
 Settings, a section of its own: the repository (`owner/name`), "Connect to
 GitHub", the last sync or error, and "Sync notes".
 
-**The token** (developer, 2026-12-26) is never typed: Aio64 is a GitHub App,
-registered once by the developer, with Contents: read and write, for any account
-to install: whoever clones Aio64 uses the same client ID with a GitHub account
-and a repository of their own, and nobody reaches anybody else's. Each installs
-it on the notes' repository alone. So nothing is taken for granted in the code:
-the repository comes from Settings and its default branch is asked of GitHub
-(wherever this plan says `main`). If the app is not installed on the
-repository, Settings says so and opens the page that installs it.
+**The token** (developer, 2026-12-26) is a fine-grained one, made on GitHub for
+the notes' repository alone, with Contents: read and write, and pasted in
+Settings on each device. A GitHub App, whose device flow needs no pasted token,
+was written first and dropped: the developer does not want to register one.
+Nothing is taken for granted in the code, so that whoever clones Aio64 can use
+an account of their own: the repository comes from Settings and its default
+branch is asked of GitHub (wherever this plan says `main`).
 
 The section itself holds the instructions (developer, 2026-12-26), until
 connected:
 1. Create a private repository on GitHub for your notes, with a README.
 2. Type its name here, as `owner/name`.
-3. Install Aio64 on that repository only. (Button: opens the page.)
-4. Connect, and enter on GitHub the code shown here. (Button.) Never enter a
-   code that somebody sent you.
+3. Create a token for that repository only. (Button: opens the page.)
+4. Paste it here. (Hidden as a password; "Connect" checks it with GitHub.)
 
 Once connected: the account, the repository, the last sync or error, "Sync
-notes" and "Disconnect". Each device connects by GitHub's device flow: Aio64 shows
-a short code and opens GitHub's page, where it is entered. That needs the app's
-client ID only, which is public and committed; no client secret is ever made.
-The token lasts 8 hours and is renewed with a refresh token (6 months, a new
-one at each renewal: both stored before the new token is used); when that
-fails, Settings asks to connect again. Both are stored encrypted as the
-Lichess token is (Android Keystore, Windows Credential Manager), never logged
-nor shown.
+notes" and "Remove token". The token is stored encrypted as the Lichess token is
+(Android Keystore, Windows Credential Manager), never logged nor shown. One that
+GitHub refuses, expired or revoked, is forgotten, and Settings asks for a new
+one.
 
-From GitHub's documentation (read 2026-12-26): `POST
-https://github.com/login/device/code` with `client_id`; then
-`POST https://github.com/login/oauth/access_token` every `interval` seconds
-until the code expires (15 minutes): `authorization_pending`, `slow_down`,
-`expired_token`, `access_denied`. A token from the device flow is renewed
-without the client secret.
- Without a repository, Save keeps the note on the device only,
-as "Not saved".
+Until a repository is chosen in Settings, Save keeps the note on the
+device, as in step 2, and it counts as saved. Once one is chosen, such notes
+read "Not saved" until each is saved there: Edit, then Save.
 
 **What the device remembers** for each note: the text last seen on GitHub with
 its blob SHA, and the text not saved yet with the SHA it started from.

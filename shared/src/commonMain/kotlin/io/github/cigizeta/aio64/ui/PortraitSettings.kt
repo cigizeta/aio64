@@ -29,6 +29,7 @@ enum class SettingsSection(val title: String) {
     LichessToken("Lichess token"),
     MonitoredAccounts("Monitored accounts"),
     WatchedAccounts("Watched accounts"),
+    GitHubNotes("Notes on GitHub"),
 }
 
 /**
@@ -60,6 +61,8 @@ fun PortraitSettings(
     onRemoveToken: () -> Unit,
     /** Holds the watched accounts, and saves them itself. */
     tv: TvGames?,
+    /** Where the notes are saved. */
+    github: GitHubState?,
     /** Notifications are not allowed while there is a token: a line at
      * the end of the list tells so, and opens Android's settings. */
     notificationsOff: Boolean = false,
@@ -81,6 +84,7 @@ fun PortraitSettings(
                                 else -> tokenOwner
                             }
                             SettingsSection.WatchedAccounts -> accountCount(tv?.accounts?.size ?: 0)
+                            SettingsSection.GitHubNotes -> if (github?.login == null) "Not connected" else github.repository ?: "No repository"
                         }
                         Column(Modifier.fillMaxWidth().clickable { onSection(it) }.padding(horizontal = 16.dp, vertical = 12.dp)) {
                             Text(it.title, style = MaterialTheme.typography.bodyLarge)
@@ -119,6 +123,10 @@ fun PortraitSettings(
 
                 SettingsSection.WatchedAccounts -> ScrollColumn(Modifier.fillMaxSize(), Modifier.padding(16.dp)) {
                     if (tv != null) WatchedAccountSettings(tv)
+                }
+
+                SettingsSection.GitHubNotes -> ScrollColumn(Modifier.fillMaxSize(), Modifier.padding(16.dp)) {
+                    if (github != null) GitHubSettings(github)
                 }
             }
         }

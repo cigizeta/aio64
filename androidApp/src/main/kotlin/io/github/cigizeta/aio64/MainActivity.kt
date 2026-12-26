@@ -55,8 +55,10 @@ import io.github.cigizeta.aio64.settings.SessionStore
 import io.github.cigizeta.aio64.settings.Settings
 import io.github.cigizeta.aio64.settings.SettingsStore
 import io.github.cigizeta.aio64.settings.Site
+import io.github.cigizeta.aio64.notes.HttpGitHub
 import io.github.cigizeta.aio64.notes.NoteStore
 import io.github.cigizeta.aio64.ui.AnalysisState
+import io.github.cigizeta.aio64.ui.GitHubState
 import io.github.cigizeta.aio64.ui.NotesState
 import io.github.cigizeta.aio64.ui.PortraitSettings
 import io.github.cigizeta.aio64.ui.SettingsSection
@@ -163,6 +165,7 @@ class MainActivity : ComponentActivity() {
                     tokenStatus = AppState.tokenStatus,
                     tokenBusy = AppState.tokenBusy,
                     tv = state.tv,
+                    github = AppState.github,
                     onGetToken = { AppState.getToken(this@MainActivity) },
                     onRemoveToken = { AppState.removeToken(this@MainActivity) },
                     notificationsOff = AppState.settings.lichessTokenOwner != null && !AppState.notificationsOn,
@@ -273,6 +276,10 @@ internal object AppState {
     var settings by mutableStateOf(Settings())
         private set
 
+    /** The notes on GitHub; null before [analysis]. */
+    var github: GitHubState? = null
+        private set
+
     /** The state, with the saved trees and settings when the process has
      * just started. */
     fun analysis(context: Context): AnalysisState = state ?: AnalysisState(savedTrees(context) ?: freshTrees()).also {
@@ -307,7 +314,14 @@ internal object AppState {
         // Never in "notes", which held the first version's and is still
         // deleted here (developer, 2026-12-22).
         File(context.filesDir, "notes").deleteRecursively()
-        it.notes = NotesState(NoteStore(File(context.filesDir, "position-notes")))
+        val notes = NotesState(NoteStore(File(context.filesDir, "position-notes")), scope, Dispatchers.IO)
+        it.notes = notes
+        // Saved on GitHub, with a token of their own (Settings).
+        github = GitHubState(
+            HttpGitHub(TokenStore(app.filesDir, "github-token")),
+            settings.notesRepository, notes, scope, Dispatchers.IO,
+            onRepository = { name -> updateSettings(app, settings.copy(notesRepository = name)) },
+        )
         // The followed accounts' finished games, read from Settings each
         // time; synced from ☰ and once a day in the background.
         val localGames = LocalGames(accounts = { settings.accounts }, gamesFile(context)).also { games -> it.games = games }
@@ -474,6 +488,7 @@ internal object AppState {
         shown = visible
         shownState = visible
         MovesWorker.appInFront = visible
+        if (visible) github?.appShown()
         val service = correspondence ?: return
         if (visible) {
             service.restart()

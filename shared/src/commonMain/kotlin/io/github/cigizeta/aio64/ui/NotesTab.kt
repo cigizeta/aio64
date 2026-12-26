@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.selection.toggleable
@@ -76,6 +77,9 @@ internal const val NOT_SAVED = "Not saved"
 /** In place of a note's text emptied and not saved yet. */
 internal const val EMPTIED = "Emptied: saving it deletes the note."
 
+/** While GitHub has not answered yet. */
+private const val SAVING = "Saving..."
+
 /**
  * The Notes tab, reading: the note on the board's position in a frame like
  * Ask AI's, its text scrolling and deaf to taps (scrolling never starts the
@@ -100,10 +104,13 @@ internal fun NotesTab(state: AnalysisState, modifier: Modifier) {
         modifier,
         "Edit",
         state::editNote,
+        // Left while it was being sent: not again until GitHub answers.
+        enabled = notes.saving == null || notes.saving != state.noteHere,
         left = {
             when {
                 note == null -> {}
                 !note.isSaved -> Text(NOT_SAVED, Modifier.padding(start = 10.dp), style = MaterialTheme.typography.bodyMedium)
+                notes.saving == note.key -> Text(SAVING, Modifier.padding(start = 10.dp), style = MaterialTheme.typography.bodyMedium)
                 else -> DraftSwitch(note.draft, onChange = { notes.setDraft(note.key, it) })
             }
         },
@@ -150,6 +157,7 @@ private fun NoteFrame(
     modifier: Modifier,
     button: String,
     onClick: () -> Unit,
+    enabled: Boolean,
     left: @Composable () -> Unit,
     content: @Composable () -> Unit,
 ) {
@@ -164,7 +172,7 @@ private fun NoteFrame(
         ) {
             left()
             Spacer(Modifier.weight(1f))
-            Button(onClick = onClick) { Text(button) }
+            Button(onClick = onClick, enabled = enabled) { Text(button) }
         }
     }
 }
@@ -175,7 +183,8 @@ private fun NoteFrame(
  * position written about, Save and a back arrow, then the text. In
  * landscape, under the tab row: no bar, which would repeat the screen's title
  * and back arrow (developer), but the frame of the note read, Save where Edit
- * was. The cursor starts at the text's start, what is in view, then goes
+ * was. Delete asks nothing: the note goes to the trash. The cursor starts at
+ * the text's start, what is in view, then goes
  * where tapped. Kept a second after the last keystroke. Only Save saves; the
  * back arrow, the keyboard closing (Android's Back closes it first), or this
  * screen going, leave the text unsaved, as it is.
@@ -205,12 +214,24 @@ internal fun NoteEditor(notes: NotesState, keyboardOpen: Boolean, modifier: Modi
     }
     DisposableEffect(session) { onDispose { notes.leave() } }
 
+    // What is sent is what is shown: nothing is typed meanwhile. The field
+    // stays enabled, or the keyboard would close, which leaves the editor.
+    val saving = notes.saving != null
+    // An empty page on a position without a note: nothing to delete.
+    val canDelete = !saving && (value.text.isNotBlank() || notes.has(session.key))
+    val delete = @Composable {
+        TextButton(onClick = notes::delete, enabled = canDelete) {
+            Text("Delete", color = if (canDelete) colors.error else colors.outline)
+        }
+    }
     val field = @Composable { fieldModifier: Modifier ->
         BasicTextField(
             value = value,
             onValueChange = {
-                value = it
-                notes.type(it.text)
+                if (!saving) {
+                    value = it
+                    notes.type(it.text)
+                }
             },
             modifier = fieldModifier.focusRequester(focus),
             textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.onSurface),
@@ -222,11 +243,14 @@ internal fun NoteEditor(notes: NotesState, keyboardOpen: Boolean, modifier: Modi
         // made editable.
         NoteFrame(
             modifier,
-            "Save",
+            if (saving) SAVING else "Save",
             { notes.save() },
+            enabled = !saving,
             left = {
+                delete()
+                Spacer(Modifier.width(8.dp))
                 // As the question's Clear (AskTab).
-                val canClear = value.text.isNotEmpty()
+                val canClear = !saving && value.text.isNotEmpty()
                 OutlinedButton(
                     onClick = {
                         value = TextFieldValue("")
@@ -246,7 +270,10 @@ internal fun NoteEditor(notes: NotesState, keyboardOpen: Boolean, modifier: Modi
         TopBar(
             session.title,
             { NoteIcon() },
-            action = { Button(onClick = { notes.save() }, Modifier.height(36.dp)) { Text("Save") } },
+            action = {
+                delete()
+                Button(onClick = { notes.save() }, Modifier.height(36.dp), enabled = !saving) { Text(if (saving) SAVING else "Save") }
+            },
             onBack = notes::leave,
         )
         field(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp, vertical = 12.dp))

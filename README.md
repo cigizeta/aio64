@@ -39,6 +39,8 @@ Windows and Android. There are no releases and no support: if you want it, build
   PGN collection (see Opening books): each with its games and results.
 - **Wikibook** (Android): what Wikibooks' "Chess Opening Theory" says about the current position,
   read online and kept on the device.
+- **Notes:** one for each position, in Markdown, found again however the position is reached; saved, if
+  you like, in a GitHub repository of yours (see Notes on GitHub).
 
 ## Requirements
 
@@ -114,6 +116,14 @@ aio64.book=<name>-n10.a64
 Without it, Aio64 still builds and runs, without the book's moves. When the book's format changes,
 the app ignores a book made before, and the Explorer says "No book in this build": make the book
 again, then build the app again.
+
+## Notes on GitHub
+
+Notes, one for each position, are kept on the device. They can also be saved in a private GitHub
+repository of yours, and so be the same on all your devices, with a GitHub token that gives access to
+that repository alone. Settings, Notes on GitHub, has the steps. The token is stored encrypted, on
+the device only. Aio64 writes only to the repository's branch
+`notes`, which it makes when missing; merge it into your main branch when you like.
 
 ## Stockfish
 
