@@ -33,6 +33,19 @@ class NoteFileTest {
     }
 
     @Test
+    fun aFenReachesTheSameNoteAsTheMoves() {
+        val played = noteKey(after("e2e4", "e7e5"))
+        val board = "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR"
+        // Other clocks, and an en passant square no pawn can take on.
+        assertEquals(played, noteKey(Position.fromFen("$board w KQkq e6 0 2")!!))
+        assertEquals(played, noteKey(Position.fromFen("$board w KQkq - 7 30")!!))
+        // Castling rights without their rooks.
+        val wrong = noteKey(Position.fromFen("4k3/8/8/8/8/8/8/4K2R w KQkq - 0 1")!!)
+        assertEquals("4k3-8-8-8-8-8-8-4K2R_w_K_-", wrong)
+        assertNotNull(notePosition(wrong))
+    }
+
+    @Test
     fun noCastlingLeftIsNotASlash() {
         val key = "4k3-8-8-8-8-8-8-4K3_w_-_-"
         assertEquals("4k3/8/8/8/8/8/8/4K3 w - -", notePosition(key)?.noteFen)

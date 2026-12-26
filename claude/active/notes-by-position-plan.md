@@ -102,8 +102,12 @@ and `N` and `n` are different pieces.
 
   ```markdown
   The main line is `Bd3 Bd6 | O-O O-O | Bg5`, while `c4` attacks the centre at
-  once. After `...Nf6 | O-O`, White's knight reaches e5.
+  once.
   ```
+
+- **Every line starts from the note's position** (developer, 2026-12-26):
+  `Bc4 Bc5 | c3`, never `c3` alone for the move after them, which would mean
+  c3 at once. So a line can always be numbered, checked and played.
 
 - **Backticks mean moves, always:** notes have no other use for code. So `e4`
   in backticks is the move, and e4 without them the square. Bold is only
@@ -112,6 +116,29 @@ and `N` and `n` are different pieces.
 - It is how the developer writes: Aio64 neither checks nor corrects it, and a
   box shows whatever is between the backticks. Later, perhaps: a tap on a box
   plays its line on the board.
+
+### Later: move numbers when shown (developer, 2026-12-26)
+
+Not for version 1; the algorithm is to be worked out in a later version. The
+text still holds no numbers; whoever shows it adds them.
+
+- **On a board in Aio64:** from the moves played there.
+- **In the book:** from the most played path to the position, the same one that
+  gives the title. Not the shortest: always legal, but it can be another
+  opening (the Petroff above would be numbered as the French) or go through a
+  blunder.
+- **Perhaps also:** the path must appear whole in one real game. Then no graph
+  is needed: of the games that reach the position, take the most common order of
+  moves. Open: ties, frequent deep in a game, where each order was played
+  once; and a position no game reached.
+- **The games are Lumbra's,** or another PGN the user brings, not the
+  developer's. So a thematic game is no trouble: Chess.com gives it as a FEN
+  and the moves after it, without the opening's, but its start is a common
+  position.
+- **A position those games do not have** (proposed, not settled): first the
+  lines in the other notes, each playable from its note's position, join the
+  graph; if still not reached, the exporter asks for the moves once and records
+  them in `chess-notes`, as it does a title.
 
 ## Markdown
 

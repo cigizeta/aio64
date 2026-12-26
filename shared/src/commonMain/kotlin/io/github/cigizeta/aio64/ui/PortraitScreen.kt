@@ -194,7 +194,11 @@ fun PortraitScreen(
     // In Ask AI the keyboard covers the screen's lower part and nothing moves
     // (it jumped, developer) but the question's field, which rises on it. The
     // other tabs make room: the finished games' filter would be covered.
-    val room = if (tab == PortraitTab.AskAi) Modifier else Modifier.imePadding()
+    // Nor in Notes, where only the editor stands on the keyboard: saving
+    // closes the editor before the keyboard is gone, and the board under it
+    // was seen small, then growing (developer, 2026-12-26).
+    val still = tab == PortraitTab.AskAi || tab == PortraitTab.Notes
+    val room = if (still) Modifier else Modifier.imePadding()
     val density = LocalDensity.current
     val keyboard = with(density) {
         (WindowInsets.ime.getBottom(density) - WindowInsets.navigationBars.getBottom(density)).coerceAtLeast(0).toDp()
@@ -449,7 +453,7 @@ fun PortraitScreen(
         // note is written.
         val notes = state.notes
         if (tab == PortraitTab.Notes && notes?.editing != null) {
-            NoteEditor(notes, keyboardOpen, Modifier.fillMaxSize())
+            NoteEditor(notes, keyboardOpen, Modifier.fillMaxSize().imePadding())
         }
     }
 

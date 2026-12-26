@@ -453,7 +453,13 @@ class AnalysisState(val trees: Trees = Trees()) {
         val key = noteHere ?: return
         val node = tree.current
         positionShown = key
-        notes?.startEditing(key, if (node.parent == null) "Note on this position" else "Note after ${moveLabel(node)}")
+        val title = when {
+            node.parent != null -> "Note after ${moveLabel(node)}"
+            key == noteKey(Position.start()) -> "Starting position"
+            // A pasted position, or one opened from the Notes page.
+            else -> "Note on this position"
+        }
+        notes?.startEditing(key, title)
     }
 
     /** [noteHere] at the last change, to know when the position changes. */

@@ -11,8 +11,10 @@ import io.github.cigizeta.aio64.chess.Position
 
 /** A position's note key, which is its file's name without ".md": the
  * position's FEN without the move clocks, "/" written as "-" and spaces as
- * "_". However the position was reached, the key is the same. */
-fun noteKey(position: Position): String = position.noteFen.replace('/', '-').replace(' ', '_')
+ * "_". However the position was reached, the key is the same: also from a FEN
+ * (a thematic game's, a PGN's) that claims a castling right the board
+ * contradicts, its king or rook being elsewhere. */
+fun noteKey(position: Position): String = position.sanitized().noteFen.replace('/', '-').replace(' ', '_')
 
 /** The position of [key], or null when it is not a note's key. */
 fun notePosition(key: String): Position? {
