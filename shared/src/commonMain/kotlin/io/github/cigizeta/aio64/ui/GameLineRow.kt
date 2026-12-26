@@ -31,6 +31,8 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.cigizeta.aio64.games.GameLine
 import io.github.cigizeta.aio64.games.Outcome
@@ -45,8 +47,8 @@ private val DRAWN = Color(0xFF9E9E9E)
  * smaller and muted: the date and where the game was played, after your
  * result as a colored square (only on your games; the space stays
  * otherwise). Lines 2 and 3: White, then Black, with ratings (your name in
- * bold), always one each: the rows all alike, the names lined up
- * (developer). No result text: every listed game is yours, and the square
+ * bold; on TV, the watched accounts'), always one each: the rows all alike,
+ * the names lined up (developer). No result text: every listed game is yours, and the square
  * already says how it went.
  *
  * A tap anywhere on the row opens the game ([onOpen]); names included
@@ -60,6 +62,12 @@ fun GameLineRow(
      * Ongoing puts its turn marker there). */
     marker: (@Composable () -> Unit)? = null,
     onOpen: (() -> Unit)? = null,
+    /** Drawn right of the two player lines, centered on them (Finished
+     * games: the review's state). */
+    trailing: (@Composable () -> Unit)? = null,
+    /** With [trailing]: a checkmark right of it, for a game marked as
+     * studied; its room stays blank otherwise. */
+    studied: Boolean = false,
 ) {
     val small = MaterialTheme.typography.bodySmall
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -96,19 +104,35 @@ fun GameLineRow(
         // Lines 2 and 3: White above, Black below, as on a board diagram; no
         // dash, the place says the color. Aligned past the square's column.
         val names = Modifier.padding(start = 24.dp, end = 8.dp)
-        Text(buildAnnotatedString { player(line.white, line.whiteElo, line.whiteIsYou) }, names, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(
-            buildAnnotatedString { player(line.black, line.blackElo, line.blackIsYou) },
-            names.padding(bottom = 6.dp),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Row(Modifier.padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            // With a trailing mark: names in a column at most NAMES_MAX wide,
+            // the mark right after it, so on a wide window the marks line up
+            // near the names, not at the far edge (developer); narrower
+            // screens shrink the column and the mark stays at the edge.
+            Column(if (trailing == null) Modifier.weight(1f) else Modifier.weight(1f, fill = false).width(NAMES_MAX)) {
+                Text(buildAnnotatedString { player(line.whiteTitle, line.white, line.whiteElo, line.whiteIsYou) }, names, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(buildAnnotatedString { player(line.blackTitle, line.black, line.blackElo, line.blackIsYou) }, names, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            // A fixed box, so a bulb and the accuracies start at the same x.
+            if (trailing != null) {
+                Box(Modifier.width(TRAILING_WIDTH), contentAlignment = Alignment.Center) { trailing() }
+                Box(Modifier.width(STUDIED_WIDTH), contentAlignment = Alignment.Center) {
+                    if (studied) CheckIcon(Modifier.semantics { contentDescription = "Studied" })
+                }
+            }
+        }
         HorizontalDivider(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 
-/** One player: the name and the rating, bold for a followed account. */
-private fun androidx.compose.ui.text.AnnotatedString.Builder.player(name: String, elo: Int?, you: Boolean) {
+private val NAMES_MAX = 320.dp
+private val TRAILING_WIDTH = 64.dp
+private val STUDIED_WIDTH = 24.dp
+
+/** One player: the title in its color, as above a board's moves; the name
+ * and the rating, bold for a monitored account or, on TV, a watched one. */
+private fun androidx.compose.ui.text.AnnotatedString.Builder.player(title: String?, name: String, elo: Int?, you: Boolean) {
+    append(titledName(title, ""))
     val style = if (you) SpanStyle(fontWeight = FontWeight.Bold) else SpanStyle()
     // A non-breaking space: a long line wraps between the players, never
     // between a name and its rating.

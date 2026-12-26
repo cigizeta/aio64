@@ -80,6 +80,7 @@ class UciTest {
     fun goCommand() {
         assertEquals("go depth 30", Uci.goCommand(30))
         assertEquals("go infinite", Uci.goCommand(null))
+        assertEquals("go depth 20 searchmoves e2e4 d2d4", Uci.goCommand(20, listOf("e2e4", "d2d4")))
     }
 
     @Test

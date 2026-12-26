@@ -1,6 +1,7 @@
 package io.github.cigizeta.aio64.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -47,13 +49,11 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathOperation
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -68,12 +68,12 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -86,6 +86,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.cigizeta.aio64.chess.Pgn
 import io.github.cigizeta.aio64.copyToClipboard
+import io.github.cigizeta.aio64.games.SiteSync
+import io.github.cigizeta.aio64.games.title
+import io.github.cigizeta.aio64.localDateTime
 import io.github.cigizeta.aio64.softKeyboard
 import io.github.cigizeta.aio64.supportsDrag
 import io.github.cigizeta.aio64.ui.board.Board
@@ -103,18 +106,26 @@ import kotlin.math.sin
  * are tidied together.
  */
 
-private val TOP_BAR = 48.dp
 /** The board's share of the screen width: 87.5%, measured on a screenshot
  * of Lichess's mobile analysis board (807 of 923 pixels). */
 private const val BOARD_SHARE = 0.875f
 
 /** The vertical evaluation bar left of the board, as on the desktop. */
-private val BAR_WIDTH = 12.dp
+internal val BAR_WIDTH = 12.dp
 private val BAR_GAP = 10.dp
 private val BAR_SPACE = BAR_WIDTH + BAR_GAP
 private val TAB_ROW = 48.dp
-internal val BOTTOM_BAR = 56.dp
+// Material's minimum touch target, as the top bar and tab row (developer).
+internal val BOTTOM_BAR = 48.dp
 private val SIDE = 8.dp
+/** One engine line above the board: a score badge and the moves, one text
+ * row of the small style with a little space between lines. */
+private val ENGINE_ROW = 22.dp
+/** Between the last engine line and the board (developer). */
+private val ENGINE_GAP = 4.dp
+
+/** A game's strip above the board, and the one below: a player and the time. */
+private val PLAYER_STRIP = 22.dp
 
 /** Landscape: the least width left right of the board, for the symbols
  * line and its panel. */
@@ -128,7 +139,8 @@ private val MIN_CONTENT = 160.dp
  * tab, with their own screen. Nor are the games at the board's position:
  * tapping one had no good default, it was dropped (developer, 2026-12-22). */
 enum class PortraitTab {
-    Moves, Engine, Explorer, Wikibook, Notes, AskAi;
+    // Review: Game review, moved from ☰ (developer, 2026-12-23).
+    Moves, Explorer, Wikibook, Notes, AskAi, Review;
 
     /** Kept on the play screen: books and your own notes are fair in
      * correspondence; the engine and AI are not shown there. */
@@ -136,11 +148,11 @@ enum class PortraitTab {
 
     fun title() = when (this) {
         Moves -> "Moves"
-        Engine -> "Engine"
         Explorer -> "Explorer"
         Wikibook -> "Wikibook"
         Notes -> "Notes"
         AskAi -> "Ask AI"
+        Review -> "Game review"
     }
 }
 
@@ -158,15 +170,20 @@ fun PortraitScreen(
     val node = tree.current
     val live = state.isLive
     val ongoing = state.ongoingShown
+    // A watched game, running or over; and whether the board has the
+    // engine: not in your own games, nor in a watched one against a human.
+    val watched = tree.watched != null
+    val withEngine = state.engineAllowed
     // Saveable: kept while Settings is shown in place of this screen. The
     // analysis boards keep their last tab; the playing board always opens on
-    // the moves, where the game's status and a draw offer are (developer).
+    // the moves (developer).
     // Starts from the state's, which the desktop's session restores.
     var analysisTab by rememberSaveable { mutableStateOf(state.analysisTab) }
     SideEffect { state.analysisTab = analysisTab }
     var playTab by remember(live, ongoing, state.finishedShown) { mutableStateOf(PortraitTab.Moves) }
+    // A watched game has only its moves.
     // Notes left open on a game shows Moves on an analysis, which has none.
-    val tab = (if (live) playTab else analysisTab)
+    val tab = (if (live) playTab else if (watched) PortraitTab.Moves else analysisTab)
         .let { if (it == PortraitTab.Notes && state.noteGame == null) PortraitTab.Moves else it }
     // In Ask AI the keyboard covers the screen's lower part and nothing moves
     // (it jumped, developer) but the question's field, which rises on it. The
@@ -185,13 +202,6 @@ fun PortraitScreen(
     val keyboardOpen = !softKeyboard || keyboard > 0.dp
     LaunchedEffect(keyboardOpen) { if (!keyboardOpen && state.typing) focus.clearFocus() }
 
-    // A tinted strip, so the top bar reads as a bar.
-    val topBar = Modifier
-        .fillMaxWidth()
-        .height(TOP_BAR)
-        .background(MaterialTheme.colorScheme.surfaceVariant)
-        .padding(horizontal = 4.dp)
-
     // A bottom tab (Finished, Ongoing, More) in place of the board, the
     // tabs at the bottom; the board, its own bottom bar, has none.
     if (!state.boardShown) {
@@ -202,49 +212,95 @@ fun PortraitScreen(
         ScreenDialogs(state)
         return
     }
+    WatchGame(state)
 
     BoxWithConstraints(modifier.fillMaxSize().then(room)) {
         // The play screen keeps the analysis layout, so the board and the
         // symbols line stay where they are on an analysis board.
-        val fixed = TOP_BAR + SIDE * 2 + TAB_ROW + BOTTOM_BAR + MIN_CONTENT
+        // The engine's lines above the board, one row each, as many as the
+        // Lines setting (developer, 2026-12-23); none on the play board, where
+        // they collapse: one more way to tell the two boards apart; none
+        // either on a watched game with a human.
+        val engineRows = if (withEngine) ENGINE_ROW * state.engineLines + ENGINE_GAP else 0.dp
+        val withStrips = tree.hasPlayerStrips
+        val strips = if (withStrips) PLAYER_STRIP * 2 else 0.dp
+        // Portrait: between the board and the symbols line; the lower strip
+        // is room enough (developer, 2026-12-24).
+        val underBoard = if (withStrips) 0.dp else SIDE
+        val fixed = TOP_BAR + SIDE + engineRows + strips + underBoard + TAB_ROW + BOTTOM_BAR + MIN_CONTENT
         // As wide a share of the screen as the board in Lichess's mobile
         // analysis; the bar, its gap and the margins fit in the rest.
         // Landscape: as tall as the room between the bars, leaving the
         // symbols line and its panel at least RIGHT_MIN on the right.
         val boardSize = if (landscape) {
             // Margins above and below the board, and below the bar under it.
-            minOf(maxHeight - TOP_BAR - BOTTOM_BAR - SIDE * 3, maxWidth - SIDE * 2 - BAR_SPACE - RIGHT_MIN)
+            minOf(maxHeight - TOP_BAR - BOTTOM_BAR - SIDE * 3 - engineRows - strips, maxWidth - SIDE * 2 - BAR_SPACE - RIGHT_MIN)
         } else {
             minOf(maxWidth * BOARD_SHARE, maxWidth - SIDE * 2 - BAR_SPACE, maxHeight - fixed)
         }.coerceAtLeast(200.dp)
-        // The play screen has no evaluation bar: its place stays empty.
+        // The play screen has no evaluation bar, nor has any board while the
+        // engine is off or paused, but at checkmate and stalemate: its place
+        // stays empty.
         val boardRow = Modifier.width(boardSize + BAR_SPACE)
         val title = when {
-            live -> state.trees.label(state.trees.currentIndex)
-            // A finished game: its players (developer, 2026-12-22).
-            state.noteGame != null -> playersTitle(tree.headers)
+            live -> playTitle(state)
+            // A finished game: its players are in the strips, its result
+            // below the moves (developer, 2026-12-24).
+            state.noteGame != null -> "Post-game analysis"
+            // A watched game, once over too: its result is in the strips and
+            // below the moves (developer, 2026-12-25). Named as the page it
+            // was opened from; not "Playing", only for your own games.
+            watched -> "TV"
             else -> "Analysis"
         }
+        // The symbol of the place the board was opened from; the boards for
+        // analysis, a finished game's too, that of the Analysis board in
+        // More (developer, 2026-12-25).
+        val titleIcon: @Composable () -> Unit = {
+            when {
+                live -> PostcardIcon()
+                watched -> TvIcon()
+                else -> AnalysisIcon()
+            }
+        }
+        // As wide as the board, its corner the evaluation bar's width.
+        val player: @Composable (Boolean) -> Unit = { white ->
+            val color = if (white) io.github.cigizeta.aio64.chess.Color.WHITE else io.github.cigizeta.aio64.chess.Color.BLACK
+            PlayerStrip(state, color, corner = BAR_SPACE, boardRow.height(PLAYER_STRIP))
+        }
         val boardWithBar: @Composable () -> Unit = {
-            Row(boardRow) {
-                if (live) {
-                    Spacer(Modifier.width(BAR_SPACE))
-                } else {
-                    EvalBar(state, Modifier.width(BAR_WIDTH).height(boardSize), dimWhenPaused = false)
-                    Spacer(Modifier.width(BAR_GAP))
+            Column {
+                if (withStrips) player(tree.flipped)
+                Row(boardRow) {
+                    // Its place stays empty without it: the board never moves.
+                    if (state.evalBarShown) {
+                        EvalBar(state, Modifier.width(BAR_WIDTH).height(boardSize))
+                        Spacer(Modifier.width(BAR_GAP))
+                    } else {
+                        Spacer(Modifier.width(BAR_SPACE))
+                    }
+                    Board(
+                        position = node.position,
+                        flipped = tree.flipped,
+                        lastMove = node.move,
+                        selected = state.selected,
+                        targets = state.targets(),
+                        dragEnabled = supportsDrag && state.canMoveHere(),
+                        onPress = state::press,
+                        onRelease = state::release,
+                        modifier = Modifier.size(boardSize),
+                        colors = if (state.inPlayMode) BoardColors.Play else BoardColors.Analysis,
+                    )
                 }
-                Board(
-                    position = node.position,
-                    flipped = tree.flipped,
-                    lastMove = node.move,
-                    selected = state.selected,
-                    targets = state.targets(),
-                    dragEnabled = supportsDrag && state.canMoveHere(),
-                    onPress = state::press,
-                    onRelease = state::release,
-                    modifier = Modifier.size(boardSize),
-                    colors = if (state.inPlayMode) BoardColors.Play else BoardColors.Analysis,
-                )
+                if (withStrips) player(!tree.flipped)
+            }
+        }
+        // Over the board, lined up with it (past the evaluation bar).
+        val engineLines: @Composable () -> Unit = {
+            if (withEngine) {
+                Box(boardRow.height(engineRows)) {
+                    EngineLines(state, Modifier.padding(start = BAR_SPACE, bottom = ENGINE_GAP).fillMaxWidth())
+                }
             }
         }
         // Under the risen field only their tops would show.
@@ -259,9 +315,12 @@ fun PortraitScreen(
             Box(area) {
                 val content = Modifier.fillMaxSize()
                 // A move made on the playing board: the tab's area empties to
-                // Take back and Send alone, one of them must be pressed
+                // Take back and Play alone, one of them must be pressed
                 // (developer).
-                val pending = state.pendingMove.takeIf { live }
+                // Sent, they stay until Lichess answers, Play reading
+                // "Sending…", and through a failure's dialog until Close
+                // (developer, 2026-12-23).
+                val pending = (state.pendingMove ?: state.sendingMove()).takeIf { live }
                 // The opponent's draw offer, the same way: Decline and Accept
                 // alone, one of them must be pressed.
                 val offer = live && pending == null && !state.liveIsOver() && state.opponentOffersDraw()
@@ -270,28 +329,25 @@ fun PortraitScreen(
                 } else if (offer) {
                     DrawOffer(state, content)
                 } else when (tab) {
-                    // The play screen: the game's status (and a draw offer)
-                    // heads the moves.
-                    PortraitTab.Moves -> PgnText(
-                        state,
-                        content,
-                        players = true,
-                        copyButton = false,
-                        header = { if (live) PlayStatus(state, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) },
-                    )
+                    PortraitTab.Moves -> Column(content) {
+                        // Above the moves, not scrolling with them: Live
+                        // stays within reach.
+                        if (tree.isWatching) WatchedStatus(state, Modifier.fillMaxWidth())
+                        PgnText(
+                            state,
+                            Modifier.fillMaxWidth().weight(1f),
+                            players = true,
+                            copyButton = false,
+                        )
+                    }
                     PortraitTab.Notes -> NotesTab(state, content)
-                    PortraitTab.Engine -> EngineTab(state, content)
                     PortraitTab.Explorer -> ExplorerTab(state, content)
                     PortraitTab.Wikibook -> WikibookTab(state, content)
                     PortraitTab.AskAi -> AskMessage(state, content)
+                    PortraitTab.Review -> ReviewTab(state, content)
                 }
                 // The play screen's ☰: a centered dialog.
-                // Its dialogs are kept here: the card closes as they open.
-                var sync by remember { mutableStateOf(false) }
-                if (live && state.playCardOpen && pending == null && !offer) {
-                    PlayCard(state, onSync = { sync = true }, onAbout = { state.aboutOpen = true })
-                }
-                if (sync) SyncGamesDialog(state, onClose = { sync = false })
+                if (live && state.playCardOpen && pending == null && !offer) PlayCard(state)
             }
         }
         // Tinted like the top bar, so both read as bars.
@@ -302,13 +358,14 @@ fun PortraitScreen(
             // (developer, 2026-12-22).
             val rightWidth = maxWidth - SIDE * 2 - boardSize - BAR_SPACE
             Column(Modifier.fillMaxSize()) {
-                PortraitTitle(topBar, title, icon = if (live) ({ PlayingIcon() }) else null, onBack = { state.portraitBack() })
+                TopBar(title, titleIcon, studied = state.isStudied() == true, onBack = { state.portraitBack() })
                 Row(Modifier.fillMaxWidth().weight(1f)) {
                     // The bottom bar's buttons act on the board: they stay
                     // under it, the panel runs down to the bottom
                     // (developer, 2026-12-22).
                     Column(Modifier.width(boardSize + BAR_SPACE + SIDE * 2).fillMaxHeight()) {
-                        Box(Modifier.padding(SIDE).weight(1f)) { boardWithBar() }
+                        if (withEngine) Box(Modifier.padding(start = SIDE, end = SIDE, top = SIDE)) { engineLines() }
+                        Box(Modifier.padding(start = SIDE, end = SIDE, bottom = SIDE, top = if (withEngine) 0.dp else SIDE).weight(1f)) { boardWithBar() }
                         // Inset as the board: its edges line up with the
                         // evaluation bar's left and the board's right.
                         val under = Modifier.padding(start = SIDE, end = SIDE, bottom = SIDE)
@@ -353,13 +410,14 @@ fun PortraitScreen(
         }
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             // The way back to its list, as the system's Back, and the
-            // board's name: a finished game's players, the Analysis board
-            // "Analysis", the play board "vs opponent (rating)", seen from
-            // every tab (developer).
-            PortraitTitle(topBar, title, icon = if (live) ({ PlayingIcon() }) else null, onBack = { state.portraitBack() })
+            // board's name: a finished game "Post-game analysis", the Analysis
+            // board "Analysis", the play board whose turn it is, seen from every
+            // tab (developer).
+            TopBar(title, titleIcon, studied = state.isStudied() == true, onBack = { state.portraitBack() })
             Spacer(Modifier.height(SIDE))
+            engineLines()
             boardWithBar()
-            Spacer(Modifier.height(SIDE))
+            Spacer(Modifier.height(underBoard))
             PortraitTabs(state, tab, live, onSelect = select, tabs)
             // The tab's area always takes the rest of the height, so the
             // bottom bar stays at the bottom even when a tab draws nothing.
@@ -368,7 +426,7 @@ fun PortraitScreen(
         }
         // Over the rest: it fills the tab's area, or stands on the keyboard.
         if (tab == PortraitTab.AskAi) {
-            val area = maxHeight - TOP_BAR - SIDE * 2 - boardSize - TAB_ROW - BOTTOM_BAR
+            val area = maxHeight - TOP_BAR - SIDE - engineRows - strips - boardSize - underBoard - TAB_ROW - BOTTOM_BAR
             // As tall on the keyboard (developer: the same lines in view), at
             // the price of the board's lower part.
             AskField(
@@ -393,58 +451,18 @@ fun PortraitScreen(
     ScreenDialogs(state)
 }
 
-/**
- * Portrait's title row: a back arrow when there is somewhere to go back
- * to ([onBack]: the board, as Settings and About), the screen's symbol,
- * its [title] ending in "…" when too long, and [badge] (Ongoing's games on
- * your turn) right after it.
- */
-@Composable
-private fun PortraitTitle(
-    modifier: Modifier,
-    title: String,
-    badge: Int = 0,
-    icon: (@Composable () -> Unit)? = null,
-    onBack: (() -> Unit)? = null,
-) {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        if (onBack != null) {
-            TextButton(onClick = onBack, modifier = Modifier.semantics { contentDescription = "Back" }) { BackIcon() }
-        } else {
-            Spacer(Modifier.width(12.dp))
-        }
-        if (icon != null) {
-            icon()
-            Spacer(Modifier.width(10.dp))
-        }
-        Text(
-            title,
-            Modifier.weight(1f, fill = false),
-            style = MaterialTheme.typography.titleMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            softWrap = false,
-        )
-        if (badge > 0) CircledCount(badge, Modifier.padding(start = 8.dp))
-        Spacer(Modifier.width(8.dp))
-    }
-}
-
-/** A finished game's title: "White (1850) vs Black (1987)", without the
- * result, which the Moves tab gives at the end. */
-private fun playersTitle(headers: Map<String, String>): String {
-    fun side(name: String, elo: String) =
-        (headers[name] ?: "?") + (headers[elo]?.takeIf { it.isNotBlank() && it != "?" }?.let { " ($it)" } ?: "")
-    return "${side("White", "WhiteElo")} vs ${side("Black", "BlackElo")}"
-}
-
 /** The portrait dialogs' frame: centered, rounded, tinted, [DIALOG_SHARE]
- * of the screen's width, its content scrolling when too tall. */
+ * of the screen's width up to [DIALOG_MAX_WIDTH] (a desktop window is far
+ * wider than a phone), as tall as its content, scrolling when too tall.
+ *
+ * For menus: a tap outside, Back or Esc calls [onDismiss]. The dialogs that
+ * ask or tell something are modal instead, closed by their buttons alone
+ * (developer, 2026-12-24). */
 @Composable
 internal fun PortraitDialog(onDismiss: () -> Unit, content: @Composable () -> Unit) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
-            Modifier.fillMaxWidth(DIALOG_SHARE),
+            Modifier.widthIn(max = DIALOG_MAX_WIDTH).fillMaxWidth(DIALOG_SHARE),
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
@@ -465,36 +483,34 @@ private fun PortraitTabs(
     onSelect: (PortraitTab) -> Unit,
     modifier: Modifier,
 ) {
-    // Six symbols fit, so no overflow. The play screen keeps all six
-    // places, so the symbols do not move; the two it lacks stay blank.
-    val slots = PortraitTab.entries
-    val selected = slots.indexOf(tab).coerceAtLeast(0)
+    // No Engine tab: its lines are above the board, its chip in the bottom
+    // bar (developer, 2026-12-23). The same six symbols on every board, each
+    // in its place; those the board lacks, for now or for good, are greyed
+    // out, never left blank (developer, 2026-12-24).
     // Material's own indicator did not show on the phone: ours is drawn with
     // the symbol, below it.
-    PrimaryTabRow(selectedTabIndex = selected, modifier = modifier, indicator = {}) {
-        slots.forEach {
-            // An analysis has no game to write a note on: its place stays
-            // blank too (developer, 2026-12-22).
-            if (live && !it.inPlay || it == PortraitTab.Notes && state.noteGame == null) {
-                Box(Modifier.height(TAB_ROW))
-                return@forEach
+    PrimaryTabRow(selectedTabIndex = tab.ordinal, modifier = modifier, indicator = {}) {
+        PortraitTab.entries.forEach {
+            val enabled = when {
+                it == PortraitTab.Moves -> true
+                // A watched game has only its moves, once over too.
+                state.tree.watched != null -> false
+                live && !it.inPlay -> false
+                // An analysis has no game to write a note on.
+                else -> it != PortraitTab.Notes || state.noteGame != null
             }
             // The names stay, for screen readers.
             Tab(
                 selected = tab == it,
-                // The Engine tab, tapped again once shown, pauses or resumes
-                // the engine (its chip shows which).
-                onClick = {
-                    if (it == PortraitTab.Engine && tab == it && !live) state.toggleEnginePause() else onSelect(it)
-                },
+                onClick = { onSelect(it) },
+                enabled = enabled,
                 modifier = Modifier.semantics { contentDescription = it.title() },
                 icon = {
                     val color = LocalContentColor.current
-                    Box(if (tab == it) Modifier.drawBehind { underline(color) } else Modifier) {
+                    Box((if (tab == it) Modifier.drawBehind { underline(color) } else Modifier).alpha(if (enabled) 1f else 0.38f)) {
                         when {
-                            it == PortraitTab.Engine && !live -> EngineTabIcon(state)
                             it == PortraitTab.Notes -> NotesTabIcon(state)
-                            else -> TabIcon(it, live)
+                            else -> TabIcon(it, lit = it == PortraitTab.Review && state.boardReview() != null)
                         }
                     }
                 },
@@ -528,16 +544,26 @@ private fun DrawScope.underline(color: Color) {
 }
 
 /**
- * The Engine tab's chip, showing the engine at work from any tab (as
- * Lichess's app does): the depth reached for the board's position inside
- * it, pause bars while paused, empty with no result or no engine.
+ * The engine's chip, in the bottom bar between < and > (developer,
+ * 2026-12-23), showing the engine at work (as Lichess's app does): the depth
+ * reached for the board's position inside it (0 at mate and stalemate),
+ * pause bars while paused, empty for the moment before the first result.
+ * [blank] (the engine is off, or the play board): the box alone, never a
+ * depth or a pause; greyed out by the caller.
  */
 @Composable
-private fun EngineTabIcon(state: AnalysisState) {
+private fun EngineChip(state: AnalysisState, blank: Boolean = false) {
     // The board's move is not observable by itself.
     state.revision
-    val depth = state.resultFor(state.tree.current.position.fen)?.depth
-    val paused = state.enginePaused
+    val position = state.tree.current.position
+    val depth = when {
+        blank -> null
+        // No legal moves, nothing to search: 0, as Stockfish itself says, or
+        // the engine would look off (developer, 2026-12-25).
+        gameOver(position) != null -> 0
+        else -> state.resultFor(position.fen)?.depth
+    }
+    val paused = !blank && state.enginePaused
     val color = LocalContentColor.current
     Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
@@ -558,7 +584,7 @@ private fun EngineTabIcon(state: AnalysisState) {
         }
         if (!paused && depth != null) {
             Text(
-                // Three digits do not fit; the Engine tab shows the real depth.
+                // Three digits do not fit.
                 minOf(depth, 99).toString(),
                 color = color,
                 fontSize = 13.sp,
@@ -570,7 +596,7 @@ private fun EngineTabIcon(state: AnalysisState) {
 }
 
 @Composable
-private fun TabIcon(tab: PortraitTab, live: Boolean) {
+private fun TabIcon(tab: PortraitTab, lit: Boolean = false) {
     val color = LocalContentColor.current
     Canvas(Modifier.size(24.dp)) {
         val w = size.width
@@ -604,18 +630,6 @@ private fun TabIcon(tab: PortraitTab, live: Boolean) {
                     translate(along * 0.77f, -along * 0.64f) { drawPath(letters, color, style = thin) }
                 }
             }
-            PortraitTab.Engine -> if (live) {
-                // Play: a triangle in a circle.
-                drawCircle(color, w * 0.42f, Offset(w / 2, w / 2), style = line)
-                val play = Path().apply {
-                    moveTo(w * 0.4f, w * 0.3f)
-                    lineTo(w * 0.72f, w * 0.5f)
-                    lineTo(w * 0.4f, w * 0.7f)
-                    close()
-                }
-                drawPath(play, color)
-            }
-            // (Not live: the chip with the depth, EngineTabIcon.)
             // An open book, as book moves are marked: two pages from the
             // spine, their outer edges sagging a little, as an opened book's do.
             PortraitTab.Explorer -> {
@@ -649,19 +663,69 @@ private fun TabIcon(tab: PortraitTab, live: Boolean) {
                     drawLine(color, Offset(w * (x - 0.09f), top), Offset(w * (x + 0.09f), top), stroke, StrokeCap.Round)
                 }
             }
-            // A robot's head: antenna, ears, eyes. (A speech bubble looked
-            // like a chat, sparkles like Gemini's logo.) Wide and round, not
-            // to be taken for the engine's chip.
+            // One large star and two small, as Material's "auto awesome": three,
+            // not to be taken for Gemini's logo (developer, 2026-12-24).
             PortraitTab.AskAi -> {
-                drawRoundRect(color, Offset(w * 0.15f, w * 0.32f), Size(w * 0.7f, w * 0.54f), CornerRadius(w * 0.18f), style = line)
-                drawLine(color, Offset(w * 0.5f, w * 0.32f), Offset(w * 0.5f, w * 0.16f), stroke)
-                drawCircle(color, w * 0.08f, Offset(w * 0.5f, w * 0.12f))
-                listOf(0.03f, 0.97f).forEach { x ->
-                    drawLine(color, Offset(w * x, w * 0.52f), Offset(w * x, w * 0.68f), stroke, StrokeCap.Round)
+                // Four points [r] from the center, the sides meeting at
+                // [waist] from it; on Material's grid of 24.
+                fun star(cx: Float, cy: Float, r: Float, waist: Float) {
+                    val points = listOf(
+                        0f to -r, waist to -waist, r to 0f, waist to waist,
+                        0f to r, -waist to waist, -r to 0f, -waist to -waist,
+                    )
+                    val star = Path()
+                    points.forEachIndexed { i, (dx, dy) ->
+                        val x = (cx + dx) * w / 24
+                        val y = (cy + dy) * w / 24
+                        if (i == 0) star.moveTo(x, y) else star.lineTo(x, y)
+                    }
+                    star.close()
+                    drawPath(star, color)
                 }
-                listOf(0.36f, 0.64f).forEach { x -> drawCircle(color, w * 0.075f, Offset(w * x, w * 0.58f)) }
+                star(9f, 12f, 8f, 2.5f)
+                star(19f, 5f, 4f, 1.25f)
+                star(19f, 19f, 4f, 1.25f)
+            }
+            // A lightbulb, as ☰'s Game review had, at the tabs' size and
+            // stroke: a ring for the glass, two short bars for the base. Lit,
+            // with rays, once the board's game has a review (developer).
+            PortraitTab.Review -> {
+                val glass = Offset(w / 2, w * 0.42f)
+                drawCircle(color, radius = w * 0.22f, center = glass, style = line)
+                if (lit) {
+                    // Left, upper left, up, upper right, right.
+                    for (deg in listOf(180.0, 225.0, 270.0, 315.0, 0.0)) {
+                        val a = deg * PI / 180
+                        val dx = cos(a).toFloat()
+                        val dy = sin(a).toFloat()
+                        drawLine(color, glass + Offset(dx, dy) * (w * 0.31f), glass + Offset(dx, dy) * (w * 0.42f), stroke, StrokeCap.Round)
+                    }
+                }
+                drawLine(color, Offset(w * 0.38f, w * 0.76f), Offset(w * 0.62f, w * 0.76f), stroke, StrokeCap.Round)
+                drawLine(color, Offset(w * 0.42f, w * 0.9f), Offset(w * 0.58f, w * 0.9f), stroke, StrokeCap.Round)
             }
         }
+    }
+}
+
+/** TV, and the board of a watched game: an old TV set, on a grid of 24. The
+ * screen on the left, two knobs beside it, feet, and two antennas: without
+ * the knobs and the feet, it looked like a devil's head (developer,
+ * 2026-12-25). */
+@Composable
+internal fun TvIcon() {
+    val color = LocalContentColor.current
+    Canvas(Modifier.size(24.dp)) {
+        val u = size.width / 24
+        val stroke = u * 2
+        drawRoundRect(color, Offset(u * 2, u * 7.75f), Size(u * 20, u * 12.25f), CornerRadius(u * 1.5f), style = Stroke(stroke))
+        // Between the screen and the knobs.
+        drawLine(color, Offset(u * 15.5f, u * 7.75f), Offset(u * 15.5f, u * 20), stroke)
+        listOf(12f, 15.8f).forEach { y -> drawCircle(color, u * 1.2f, Offset(u * 18.75f, u * y)) }
+        listOf(8.2f, 15.8f).forEach { x ->
+            drawLine(color, Offset(u * 12, u * 7.25f), Offset(u * x, u * 2.2f), u * 1.6f, StrokeCap.Round)
+        }
+        listOf(6f, 18f).forEach { x -> drawLine(color, Offset(u * x, u * 20), Offset(u * x, u * 22.2f), stroke, StrokeCap.Round) }
     }
 }
 
@@ -708,73 +772,9 @@ private fun PostcardIcon() {
     }
 }
 
-/**
- * Two pawns, white (outlined) then black (filled): the playing board's symbol (you
- * against an opponent), in its title row. Not one pawn,
- * nor a knight: those read as other sites' logos (developer).
- */
-@Composable
-private fun PlayingIcon() {
-    val color = LocalContentColor.current
-    Canvas(Modifier.size(24.dp)) {
-        val w = size.width
-        // Each pawn is 10 units wide on a 16-unit grid: a stocky shape, a
-        // big head, readable at this size.
-        val s = w * 0.044f
-        val oy = w * 0.19f - 0.9f * s
-        // White first, as in a game's heading. Its outline is drawn half
-        // outside the shape, so the shape shrinks by the stroke: both pawns
-        // then take the same room, standing on the same line.
-        val stroke = w * 0.06f
-        val ws = s - stroke / 10
-        val wy = oy + 15 * s - stroke / 2 - 15 * ws
-        val white = pawnPath(w * 0.04f + stroke / 2 - 3 * ws, wy, ws)
-        drawPath(white, color, style = Stroke(stroke, join = StrokeJoin.Round))
-        drawPath(pawnPath(w * 0.52f - 3 * s, oy, s), color)
-    }
-}
-
-/** A stocky pawn on a 16-unit grid (x 3 to 13, y 0.9 to 15), scaled by [s]
- * from ([ox], [oy]): head, collar, curved body and base as one outline. */
-private fun pawnPath(ox: Float, oy: Float, s: Float): Path {
-    fun x(u: Float) = ox + u * s
-    fun y(u: Float) = oy + u * s
-    val head = Path().apply { addOval(Rect(Offset(x(8f), y(3.9f)), 3 * s)) }
-    val collar = Path().apply {
-        addRoundRect(RoundRect(x(5f), y(6.4f), x(11f), y(7.8f), CornerRadius(0.5f * s)))
-    }
-    val body = Path().apply {
-        moveTo(x(6.3f), y(7f))
-        lineTo(x(9.7f), y(7f))
-        cubicTo(x(9.9f), y(9.8f), x(11f), y(11.3f), x(12.5f), y(12.8f))
-        lineTo(x(3.5f), y(12.8f))
-        cubicTo(x(5f), y(11.3f), x(6.1f), y(9.8f), x(6.3f), y(7f))
-        close()
-    }
-    val base = Path().apply {
-        addRoundRect(RoundRect(x(3f), y(12.5f), x(13f), y(15f), CornerRadius(0.6f * s)))
-    }
-    return listOf(collar, body, base).fold(head) { acc, p -> Path.combine(PathOperation.Union, acc, p) }
-}
-
-/** All the engine's lines, two rows each; on a live game, the game's
- * controls instead. */
-@Composable
-private fun EngineTab(state: AnalysisState, modifier: Modifier) {
-    ScrollColumn(modifier, Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-        // The depth and the pause are on the tab's chip.
-        if (state.isLive) {
-            // Play: the clocks first, seen while deciding the move.
-            LiveClocks(state, Modifier.fillMaxWidth())
-            Spacer(Modifier.height(8.dp))
-        }
-        EngineLines(state, Modifier.fillMaxWidth(), full = true)
-    }
-}
-
-/** Exactly six buttons: Flip, |<, <, >, >|, ☰, each a sixth of the width:
- * the arrows together, a board action on either side; ☰ on the right
- * (developer). */
+/** Exactly seven buttons: Flip, |<, <, chip, >, >|, ☰, each a seventh of
+ * the width: the arrows around the engine's chip, a board action on either
+ * side; ☰ on the right (developer). */
 @Composable
 private fun BottomBar(state: AnalysisState, modifier: Modifier) {
     // Read so that every move redraws the bar: which arrows are enabled
@@ -790,6 +790,24 @@ private fun BottomBar(state: AnalysisState, modifier: Modifier) {
         }
         TextButton(onClick = state::back, enabled = node.parent != null, modifier = fill.weight(1f), contentPadding = NO_PADDING) {
             ArrowIcon(forward = false, toEnd = false)
+        }
+        // Pauses or resumes the engine; the chip shows which, and the depth.
+        // Greyed out whenever the engine is off, whatever the reason: one
+        // look for it on every board (developer, 2026-12-25).
+        val off = state.engineOff
+        TextButton(
+            onClick = state::toggleEnginePause,
+            enabled = !off,
+            modifier = fill.weight(1f).semantics {
+                contentDescription = when {
+                    off -> "The engine is off"
+                    state.enginePaused -> "Resume the engine"
+                    else -> "Pause the engine"
+                }
+            },
+            contentPadding = NO_PADDING,
+        ) {
+            EngineChip(state, blank = off)
         }
         TextButton(onClick = state::forward, enabled = node.children.isNotEmpty(), modifier = fill.weight(1f), contentPadding = NO_PADDING) {
             ArrowIcon(forward = true, toEnd = false)
@@ -809,11 +827,6 @@ private val NO_PADDING = PaddingValues(0.dp)
  * the count, and the height is short (developer, 2026-12-22). */
 @Composable
 internal fun HomeContent(state: AnalysisState, modifier: Modifier = Modifier, titleBar: Boolean = true) {
-    val topBar = Modifier
-        .fillMaxWidth()
-        .height(TOP_BAR)
-        .background(MaterialTheme.colorScheme.surfaceVariant)
-        .padding(horizontal = 4.dp)
     Column(modifier) {
         val (ongoingText, myTurn) = ongoingTitle(state)
         // Landscape: the bar's text as a header, larger, on the page's own
@@ -829,21 +842,43 @@ internal fun HomeContent(state: AnalysisState, modifier: Modifier = Modifier, ti
                 if (count > 0) CircledCount(count, Modifier.padding(start = 10.dp))
             }
         }
+        // When each list last came from the sites, below its title
+        // (developer, 2026-12-23): the last sync of the finished games, a
+        // line per site, always both (developer, 2026-12-24); the last update
+        // of the ongoing ones (they are not synced). Re-read after every sync.
+        val finishedSynced by produceState<List<SiteSync>?>(null, state.gamesRevision) { value = state.games?.lastSyncs() }
+        val ongoingSynced = state.correspondence?.lastRead
+            ?.takeIf { state.lichessOwner() != null }
+            ?.let(::localDateTime)
         when (state.homeTab) {
             HomeTab.Finished -> {
-                if (titleBar) PortraitTitle(topBar, "Finished games", icon = { DatabaseIcon() })
-                FinishedGames(state, Modifier.fillMaxWidth().weight(1f))
+                if (titleBar) TopBar("Finished games", { DatabaseIcon() })
+                FinishedGames(state, Modifier.fillMaxWidth().weight(1f), header = finishedSynced?.let { sites -> { Column { sites.forEach { ListTime(it.line) } } } })
             }
             HomeTab.Ongoing -> {
-                if (titleBar) PortraitTitle(topBar, ongoingText, badge = myTurn, icon = { PostcardIcon() })
-                OngoingTab(state, Modifier.fillMaxWidth().weight(1f), gamesOnly = true)
+                if (titleBar) TopBar(ongoingText, { PostcardIcon() }, badge = myTurn)
+                OngoingTab(state, Modifier.fillMaxWidth().weight(1f), header = ongoingSynced?.let { { ListTime("Last updated at $it") } })
             }
             HomeTab.More -> {
-                if (titleBar) PortraitTitle(topBar, "More", icon = { MoreIcon() })
+                if (titleBar) TopBar("More", { MoreIcon() })
                 MoreScreen(state, Modifier.fillMaxWidth().weight(1f))
             }
         }
     }
+}
+
+/** "Lichess last synced at 2026-12-23 15:42:07" (local time, no zone), small
+ * and muted, in the first item of a list, scrolling with it. Finished games
+ * are synced; ongoing ones are "updated" (developer). The lists already have
+ * their side margins. */
+@Composable
+private fun ListTime(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(bottom = 4.dp),
+    )
 }
 
 /** A bottom tab's icon, Ongoing with the red count of games where it is
@@ -853,7 +888,9 @@ internal fun HomeTabIcon(tab: HomeTab, myTurn: Int) {
     when (tab) {
         HomeTab.Finished -> DatabaseIcon()
         // Red, as the title's count: urgent, and one count.
-        HomeTab.Ongoing -> BadgedBox(badge = { if (myTurn > 0) Badge { Text("$myTurn") } }) { PostcardIcon() }
+        // Further right than usual, clear of the postcard's stamp (developer,
+        // 2026-12-25).
+        HomeTab.Ongoing -> BadgedBox(badge = { if (myTurn > 0) Badge(Modifier.offset(x = 8.dp)) { Text("$myTurn") } }) { PostcardIcon() }
         HomeTab.More -> MoreIcon()
     }
 }
@@ -899,47 +936,81 @@ private fun MoreIcon() {
     }
 }
 
-/** The Analysis board: a small board, two by two squares, two of them
- * filled, drawn at the other symbols' size and stroke. */
+/** The Analysis board: a magnifying glass over a board of two by two
+ * squares, the two dark ones cut by its rim (the developer's drawing,
+ * 2026-12-25, on a grid of 24). */
 @Composable
 private fun AnalysisIcon() {
     val color = LocalContentColor.current
     Canvas(Modifier.size(24.dp)) {
-        val w = size.width
-        val stroke = w * 0.085f
-        val a = w * 0.17f
-        val b = w * 0.83f
-        val half = (b - a) / 2
-        drawRect(color, Offset(a, a), androidx.compose.ui.geometry.Size(b - a, b - a), style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
-        drawRect(color, Offset(a, a), androidx.compose.ui.geometry.Size(half, half))
-        drawRect(color, Offset(a + half, a + half), androidx.compose.ui.geometry.Size(half, half))
+        val u = size.width / 24
+        val stroke = u * 2
+        val lens = Offset(u * 10, u * 10)
+        drawCircle(color, radius = u * 7.5f, center = lens, style = Stroke(stroke))
+        drawLine(color, Offset(u * 15.5f, u * 15.5f), Offset(u * 21, u * 21), stroke, StrokeCap.Round)
+        // The upper right quarter and the lower left one.
+        for (start in listOf(-90f, 90f)) {
+            drawArc(
+                color, start, 90f, useCenter = true,
+                topLeft = Offset(u * 3, u * 3),
+                size = Size(u * 14, u * 14),
+            )
+        }
     }
 }
 
-/** A plus, drawn at the other menu symbols' size and stroke. */
+/** The Lichess seeks: a megaphone, a call to anyone who wants to play
+ * (developer, 2026-12-25; crossed swords would be a challenge, to one
+ * player). Tilted up, with straight rays: level, with curved waves, it is a
+ * loudspeaker. On a grid of 24, at the other symbols' stroke. */
 @Composable
-private fun NewAnalysisIcon() {
+internal fun SeeksIcon() {
     val color = LocalContentColor.current
     Canvas(Modifier.size(24.dp)) {
-        val w = size.width
-        val stroke = w * 0.085f
-        drawLine(color, Offset(w * 0.5f, w * 0.2f), Offset(w * 0.5f, w * 0.8f), stroke, StrokeCap.Round)
-        drawLine(color, Offset(w * 0.2f, w * 0.5f), Offset(w * 0.8f, w * 0.5f), stroke, StrokeCap.Round)
+        val u = size.width / 24
+        val stroke = size.width * 0.085f
+        val line = Stroke(stroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val horn = Path().apply {
+            moveTo(u * 3, u * 10)
+            lineTo(u * 3, u * 14)
+            lineTo(u * 6.5f, u * 14)
+            lineTo(u * 15.5f, u * 18)
+            lineTo(u * 15.5f, u * 6)
+            lineTo(u * 6.5f, u * 10)
+            close()
+        }
+        val handle = Path().apply {
+            moveTo(u * 7, u * 14.5f)
+            lineTo(u * 8.2f, u * 19.5f)
+            lineTo(u * 11, u * 19.5f)
+            lineTo(u * 10, u * 16)
+        }
+        rotate(-20f) {
+            drawPath(horn, color, style = line)
+            drawPath(handle, color, style = line)
+            drawLine(color, Offset(u * 18.6f, u * 7.8f), Offset(u * 21, u * 6.2f), stroke, StrokeCap.Round)
+            drawLine(color, Offset(u * 19, u * 12), Offset(u * 22, u * 12), stroke, StrokeCap.Round)
+            drawLine(color, Offset(u * 18.6f, u * 16.2f), Offset(u * 21, u * 17.8f), stroke, StrokeCap.Round)
+        }
     }
 }
 
-/** More: what belongs to no list. Analysis board, Sync games, Settings,
- * About; New analysis and Paste are on the Analysis board's ☰. */
+/** More: what belongs to no list, in pairs (developer, 2026-12-24): boards
+ * (Analysis board, TV), exchanges with the sites (Lichess seeks, Sync
+ * games), the app (Settings, About). Paste and Clear analysis are on the
+ * Analysis board's ☰. */
 @Composable
 private fun MoreScreen(state: AnalysisState, modifier: Modifier) {
     var sync by remember { mutableStateOf(false) }
     Column(modifier.padding(vertical = 8.dp)) {
         // The Analysis board as left; Back returns here (developer,
         // 2026-12-22).
-        DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING, text = { Text("Analysis board") }, leadingIcon = { AnalysisIcon() }, onClick = state::showAnalysis)
+        DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING, text = { Text("Analysis") }, leadingIcon = { AnalysisIcon() }, onClick = state::showAnalysis)
+        DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING, text = { Text("TV") }, leadingIcon = { TvIcon() }, onClick = { state.tvOpen = true })
+        DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING, text = { Text("Lichess seeks") }, leadingIcon = { SeeksIcon() }, onClick = { state.seeksOpen = true })
         DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING, text = { Text("Sync games") }, leadingIcon = { SyncIcon() }, onClick = { sync = true })
-        DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING, text = { Text("Settings") }, leadingIcon = { GearIcon() }, onClick = { state.settingsOpen = true })
-        DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING, text = { Text("About") }, leadingIcon = { InfoIcon() }, onClick = { state.aboutOpen = true })
+        DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING, text = { Text("Settings") }, leadingIcon = { GearIcon(TOP_BAR_ICON) }, onClick = { state.settingsOpen = true })
+        DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING, text = { Text("About") }, leadingIcon = { InfoIcon(TOP_BAR_ICON) }, onClick = { state.aboutOpen = true })
     }
     if (sync) SyncGamesDialog(state, onClose = { sync = false })
 }
@@ -979,73 +1050,42 @@ internal fun ArrowIcon(forward: Boolean, toEnd: Boolean) {
 }
 
 /**
- * The play screen's status, at the head of the moves: the opponent's draw
- * offer (Decline, Accept) above, while it stands; then the game over (the
- * result, and Analyse), a move or an action being sent, a move to send, or
- * whose turn it is. The connection, while not connected, below them as
- * everywhere. Offer draw and Resign are confirmed in ☰'s card.
+ * The play board's title: whose turn it is, seen from every tab (developer,
+ * 2026-12-24); the players and the time left are in the strips. Once over,
+ * it is nobody's turn: just "Game over", the result being in the dialog in
+ * front (developer, 2026-12-26), whose OK turns the board to analysis
+ * (developer, 2026-12-23). Never the connection: a send without one says so
+ * in its dialog.
  */
-@Composable
-private fun PlayStatus(state: AnalysisState, modifier: Modifier) {
-    state.revision
-    val live = state.tree.live ?: return
-    val small = MaterialTheme.typography.bodySmall
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    val canPlay = state.canPlay()
-    val scope = rememberCoroutineScope()
-    val sendingAction = state.sendingAction?.takeIf { it.gameId == live.gameId }
-    val sendingMove = state.sending?.takeIf { it.isMainLine && state.tree.end === it }
-    // The time left counts down: redrawn every 15 seconds; the text may lag
-    // by that much (the developer does not mind).
-    var tick by remember { mutableStateOf(0) }
-    LaunchedEffect(live.gameId) {
-        while (true) {
-            delay(15_000)
-            tick++
-        }
-    }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            when {
-                state.liveIsOver() -> {
-                    Text(resultLine(state), Modifier.weight(1f), style = small)
-                    // A copy on an analysis board; the playing board stays
-                    // as it is, ended (developer).
-                    Button(onClick = { scope.launch { state.analyseEnded() } }, modifier = PLAY_BUTTON, contentPadding = PLAY_PADDING) {
-                        Text("Analyse")
-                    }
-                }
-                sendingMove != null -> Text("Sending ${moveLabel(sendingMove)}…", style = small, color = muted)
-                sendingAction != null -> Text(sendingAction.action.sending, style = small, color = muted)
-                else -> {
-                    val yours = state.tree.end.position.sideToMove == live.myColor
-                    val turn = if (yours) "Your turn" else "Waiting for your opponent"
-                    // The side to move's time left, as in the Ongoing list;
-                    // left out while the list is a move behind the board.
-                    tick
-                    val service = state.correspondence
-                    val game = service?.games?.firstOrNull { it.gameId == live.gameId }?.takeIf { it.isMyTurn == yours }
-                    val left = game?.let { service.secondsLeft(it) }?.let { " · ${leftText(it)}" }.orEmpty()
-                    // Your own draw offer is not added: the line would wrap
-                    // (☰'s card says "Draw offered").
-                    Text(turn + left, style = small, color = muted)
-                }
-            }
-        }
-        ConnectionLine(state, small, muted)
-    }
+private fun playTitle(state: AnalysisState): String = when {
+    state.liveIsOver() -> "Game over"
+    state.liveTurn() == state.tree.live?.myColor -> "Your turn"
+    else -> "Waiting for your opponent"
 }
 
-/** "You won · 1-0", "You lost · 0-1", "Draw · ½-½", from your side. */
-private fun resultLine(state: AnalysisState): String {
-    val live = state.tree.live ?: return ""
-    val result = state.tree.headers["Result"] ?: "*"
-    val white = live.myColor == io.github.cigizeta.aio64.chess.Color.WHITE
-    return when (result) {
-        "1-0" -> if (white) "Game over: you won · 1-0" else "Game over: you lost · 1-0"
-        "0-1" -> if (white) "Game over: you lost · 0-1" else "Game over: you won · 0-1"
-        "1/2-1/2" -> "Game over: draw · ½-½"
-        else -> "Game over"
+/**
+ * A watched game's line above its moves, while it runs: that it is still
+ * connecting, or Live, back to the latest move, when an earlier one is
+ * shown. Nothing otherwise (developer, 2026-12-24).
+ */
+@Composable
+private fun WatchedStatus(state: AnalysisState, modifier: Modifier) {
+    state.revision
+    val tree = state.tree
+    val connecting = state.watchedClocks() == null
+    if (!connecting && tree.current === tree.end) return
+    Row(modifier.height(36.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            if (connecting) "Connecting to Lichess..." else "",
+            Modifier.weight(1f),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (tree.current !== tree.end) {
+            OutlinedButton(onClick = state::last, modifier = PLAY_BUTTON, contentPadding = PLAY_PADDING) { Text("Live") }
+        }
     }
 }
 
@@ -1054,7 +1094,7 @@ private val PLAY_PADDING = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
 
 /**
  * A move waiting on the playing board: the tab's area holds only Take back
- * and Send, so it is never sent by mistake (every move is confirmed,
+ * and Play, so it is never sent by mistake (every move is confirmed,
  * developer) and never left unanswered.
  */
 @Composable
@@ -1064,9 +1104,11 @@ private fun PendingMove(state: AnalysisState, san: String, modifier: Modifier) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        OutlinedButton(onClick = state::cancelMove, modifier = Modifier.weight(1f).height(48.dp)) { Text("Take back") }
-        Button(onClick = state::confirmMove, enabled = state.canPlay(), modifier = Modifier.weight(1f).height(48.dp)) {
-            Text("Send $san")
+        // Sent: both off, Play reading "Sending…" until Lichess answers.
+        val sending = state.sendingMove() != null
+        OutlinedButton(onClick = state::cancelMove, enabled = !sending, modifier = Modifier.weight(1f).height(48.dp)) { Text("Take back") }
+        Button(onClick = state::confirmMove, enabled = !sending && state.canPlay(), modifier = Modifier.weight(1f).height(48.dp)) {
+            Text(if (sending) "Sending…" else "Play $san")
         }
     }
 }
@@ -1076,6 +1118,8 @@ private fun PendingMove(state: AnalysisState, san: String, modifier: Modifier) {
 @Composable
 private fun DrawOffer(state: AnalysisState, modifier: Modifier) {
     val canPlay = state.canPlay()
+    // The pressed one reads "Accepting…" or "Declining…" until Lichess answers.
+    val waiting = state.waiting()?.action
     Column(
         modifier.padding(horizontal = 24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
@@ -1084,10 +1128,10 @@ private fun DrawOffer(state: AnalysisState, modifier: Modifier) {
         Text("Your opponent offers a draw.", style = MaterialTheme.typography.titleMedium)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             OutlinedButton(onClick = { state.answerDraw(false) }, enabled = canPlay, modifier = Modifier.weight(1f).height(48.dp)) {
-                Text("Decline")
+                Text(if (waiting == AnalysisState.PlayAction.DECLINE_DRAW) "Declining…" else "Decline")
             }
             Button(onClick = { state.answerDraw(true) }, enabled = canPlay, modifier = Modifier.weight(1f).height(48.dp)) {
-                Text("Accept")
+                Text(if (waiting == AnalysisState.PlayAction.ACCEPT_DRAW) "Accepting…" else "Accept")
             }
         }
     }
@@ -1112,6 +1156,11 @@ private fun PlayBottomBar(state: AnalysisState, modifier: Modifier) {
         }
         TextButton(onClick = state::back, enabled = free && node.parent != null, modifier = fill.weight(1f), contentPadding = NO_PADDING) {
             ArrowIcon(forward = false, toEnd = false)
+        }
+        // The chip's place, as on the analysis board: the box alone, no
+        // engine in a live game (fair play).
+        Box(fill.weight(1f), contentAlignment = Alignment.Center) {
+            CompositionLocalProvider(LocalContentColor provides LocalContentColor.current.copy(alpha = 0.38f)) { EngineChip(state, blank = true) }
         }
         TextButton(onClick = state::forward, enabled = free && node.children.isNotEmpty(), modifier = fill.weight(1f), contentPadding = NO_PADDING) {
             ArrowIcon(forward = true, toEnd = false)
@@ -1139,29 +1188,35 @@ private fun PlayMenu(state: AnalysisState, enabled: Boolean) {
 /**
  * The play screen's ☰, centered on the screen as the other dialogs (it
  * outgrew the space over the moves, developer): Offer draw and Resign, each
- * confirmed in the dialog before it is sent; then Sync games, Settings,
- * About. A tap outside closes it.
+ * confirmed in the dialog before it is sent, and the move sounds. Nothing
+ * that More has (Sync games, Settings, About; developer, 2026-12-23). A tap
+ * outside closes the menu; the question is modal, closed by its Cancel (developer, 2026-12-24).
  */
 @Composable
-private fun PlayCard(state: AnalysisState, onSync: () -> Unit, onAbout: () -> Unit) {
+private fun PlayCard(state: AnalysisState) {
     state.revision
     val live = state.tree.live ?: return
-    val asking = state.asking?.takeIf { it.gameId == live.gameId }
-    PortraitDialog(onDismiss = state::closePlayCard) {
+    // Confirmed: the question stays, its button reading "Resigning…" or
+    // "Offering a draw…", until Lichess answers; then the card closes.
+    val sent = state.waiting()?.action?.takeIf {
+        it == AnalysisState.PlayAction.OFFER_DRAW || it == AnalysisState.PlayAction.RESIGN
+    }
+    val asking = state.asking?.takeIf { it.gameId == live.gameId }?.action ?: sent
+    PortraitDialog(onDismiss = { if (asking == null) state.closePlayCard() }) {
         val canPlay = state.canPlay()
         if (asking != null) {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text(asking.action.asking, style = MaterialTheme.typography.titleMedium)
+                Text(asking.asking, style = MaterialTheme.typography.titleMedium)
                 Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = state::closePlayCard) { Text("Cancel") }
-                    Button(
-                        onClick = {
-                            state.confirmAction()
-                            state.closePlayCard()
-                        },
-                        enabled = canPlay,
-                    ) {
-                        Text(if (asking.action == AnalysisState.PlayAction.RESIGN) "Resign" else "Offer draw")
+                    TextButton(onClick = state::closePlayCard, enabled = sent == null) { Text("Cancel") }
+                    Button(onClick = state::confirmAction, enabled = sent == null && canPlay) {
+                        Text(
+                            when {
+                                sent != null -> sent.sending
+                                asking == AnalysisState.PlayAction.RESIGN -> "Resign"
+                                else -> "Offer draw"
+                            },
+                        )
                     }
                 }
             }
@@ -1186,20 +1241,10 @@ private fun PlayCard(state: AnalysisState, onSync: () -> Unit, onAbout: () -> Un
                 onClick = { state.ask(AnalysisState.PlayAction.RESIGN) },
             )
             MenuRule()
-            // What harms no game: no copying (one tap from an outside
-            // engine), no editing of the moves. Notes are allowed in
-            // correspondence, as books are (developer).
-            fun pick(action: () -> Unit) {
+            SoundItem(state) {
                 state.closePlayCard()
-                action()
+                state.toggleSound()
             }
-            DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING,
-                text = { Text("Sync games") },
-                leadingIcon = { SyncIcon() },
-                onClick = { pick(onSync) },
-            )
-            DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING, text = { Text("Settings") }, leadingIcon = { GearIcon() }, onClick = { pick { state.settingsOpen = true } })
-            DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING, text = { Text("About") }, leadingIcon = { InfoIcon() }, onClick = { pick(onAbout) })
         }
     }
 }
@@ -1208,6 +1253,10 @@ private fun PlayCard(state: AnalysisState, onSync: () -> Unit, onAbout: () -> Un
  * screen's: one width for all (developer). */
 private const val DIALOG_SHARE = 0.75f
 
+/** Portrait dialogs' widest: a phone's 75% stays below it, so only wide
+ * windows (the desktop, a tablet) are capped (developer, 2026-12-23). */
+private val DIALOG_MAX_WIDTH = 400.dp
+
 /** The ☰ dialog's items: all as wide as the dialog. */
 internal val MENU_ITEM = Modifier.fillMaxWidth()
 
@@ -1215,18 +1264,18 @@ internal val MENU_ITEM = Modifier.fillMaxWidth()
 internal val MENU_PADDING = PaddingValues(horizontal = 20.dp)
 
 /**
- * ☰: everything that is not stepping through the moves or flipping, in
- * groups: game review; line (raise, delete); clipboard (copy PGN, copy
- * FEN, paste); then sync games, settings, about. Every planned item is
- * listed (developer): those not done yet say so when tapped.
+ * ☰: on a finished game, its mark as studied; on one from a site, its page
+ * there; the clipboard (copy PGN, copy FEN); on the Analysis board, paste and
+ * clear analysis; on every board, the move sounds. What is not allowed is
+ * left out, never greyed, and the menu is never empty (developer,
+ * 2026-12-25).
  */
 @Composable
 private fun PortraitMenu(state: AnalysisState) {
-    val live = state.isLive
+    val scope = rememberCoroutineScope()
+    val uri = LocalUriHandler.current
     var open by remember { mutableStateOf(false) }
-    var confirmDelete by remember { mutableStateOf(false) }
     var paste by remember { mutableStateOf(false) }
-    var sync by remember { mutableStateOf(false) }
     fun pick(action: () -> Unit) {
         open = false
         action()
@@ -1238,84 +1287,100 @@ private fun PortraitMenu(state: AnalysisState) {
     }
     // A centered dialog with rounded corners (developer), not a dropdown.
     if (open) PortraitDialog(onDismiss = { open = false }) {
-            // Flip board is in the bottom bar, first.
-            // No review while a live game runs.
-            DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING,
-                text = { Text("Game review") },
-                leadingIcon = { ReviewIcon() },
-                enabled = !live,
-                onClick = { pick { state.notice = "Game review is not implemented yet." } },
-            )
-            MenuRule()
-            // Line: both change the tree; neither on a live game, neither
-            // touching a played game's own moves.
-            DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING,
-                text = { Text("Raise line") },
-                leadingIcon = { RaiseIcon() },
-                enabled = state.canRaiseHere(),
-                onClick = { pick(state::raiseHere) },
-            )
-            DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING,
-                text = { Text("Delete from here") },
-                leadingIcon = { TrashIcon() },
-                enabled = state.canDeleteHere(),
-                onClick = { pick { confirmDelete = true } },
-            )
-            MenuRule()
+            // Flip board is in the bottom bar, first. Game review is a symbol
+            // of its own, after Ask AI. No Raise line nor Delete from here:
+            // they edited a board's tree, which opening the game again
+            // rebuilds (developer, 2026-12-23).
+            // One entry, saying what it will do; no confirmation, the same
+            // entry undoes it (developer, 2026-12-25).
+            state.isStudied()?.let { studied ->
+                DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING,
+                    text = { Text(if (studied) "Mark as not studied" else "Mark as studied") },
+                    leadingIcon = { CheckIcon() },
+                    onClick = { pick { scope.launch { state.markStudied(!studied) } } },
+                )
+                MenuRule()
+            }
+            // With the sound, all that TV with a human playing has.
+            val page = state.gamePage()
+            page?.let { (site, address) ->
+                DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING,
+                    text = { Text("Open on ${site.title}") },
+                    leadingIcon = { OpenIcon() },
+                    onClick = {
+                        pick {
+                            try {
+                                uri.openUri(address)
+                            } catch (e: Exception) {
+                                // Nothing to open it with: each platform
+                                // fails in its own way.
+                                state.notice = "No browser to open ${site.title} with."
+                            }
+                        }
+                    },
+                )
+            }
             // Clipboard. Never in a live game: one tap from an outside engine.
-            DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING,
-                text = { Text("Copy PGN") },
-                leadingIcon = { CopyIcon() },
-                enabled = !live,
-                onClick = { pick { copyToClipboard(Pgn.write(state.tree)) } },
-            )
-            DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING,
-                text = { Text("Copy FEN") },
-                leadingIcon = { CopyIcon() },
-                enabled = !live,
-                onClick = { pick { copyToClipboard(state.tree.current.position.fen) } },
-            )
-            MenuRule()
+            if (state.copyAllowed) {
+                if (page != null) MenuRule()
+                DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING,
+                    text = { Text("Copy PGN") },
+                    leadingIcon = { CopyIcon() },
+                    onClick = { pick { copyToClipboard(Pgn.write(state.tree)) } },
+                )
+                DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING,
+                    text = { Text("Copy FEN") },
+                    leadingIcon = { CopyIcon() },
+                    onClick = { pick { copyToClipboard(state.tree.current.position.fen) } },
+                )
+            }
             // The Analysis board's alone, each replacing its content: a
             // finished game's ☰ acts on that game only (developer,
-            // 2026-12-22).
+            // 2026-12-22). Paste with the clipboard's others; Clear last,
+            // apart (developer, 2026-12-25).
             if (state.onAnalysisBoard) {
-                DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING,
-                    text = { Text("New analysis") },
-                    leadingIcon = { NewAnalysisIcon() },
-                    onClick = { pick(state::newAnalysis) },
-                )
                 DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING,
                     text = { Text("Paste PGN or FEN") },
                     leadingIcon = { PasteIcon() },
                     onClick = { pick { if (state.canPaste()) paste = true } },
                 )
-                MenuRule()
             }
-            // Games and notes.
-            DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING,
-                text = { Text("Sync games") },
-                leadingIcon = { SyncIcon() },
-                onClick = { pick { sync = true } },
-            )
-            // Searching games is Finished games' filter; notes will be
-            // found through a repertoire slot, to be designed: no search
-            // item here.
-            // App: no rule before it (developer), one group with the above.
-            DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING, text = { Text("Settings") }, leadingIcon = { GearIcon() }, onClick = { pick { state.settingsOpen = true } })
-            DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING, text = { Text("About") }, leadingIcon = { InfoIcon() }, onClick = { pick { state.aboutOpen = true } })
+            // Last, a preference and no action on the game; but Clear stays
+            // apart below it (developer, 2026-12-25).
+            MenuRule()
+            SoundItem(state) { pick(state::toggleSound) }
+            if (state.onAnalysisBoard) {
+                MenuRule()
+                DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING,
+                    text = { Text("Clear analysis") },
+                    leadingIcon = { EraserIcon() },
+                    onClick = { pick(state::clearAnalysis) },
+                )
+            }
+            // Sync games, Settings and About are More's alone (developer,
+            // 2026-12-23). Searching games is Finished games' filter; notes
+            // will be found through a repertoire slot, to be designed.
     }
-    if (confirmDelete) DeleteDialog(state, onClose = { confirmDelete = false })
     if (paste) PasteDialog(onOpen = state::paste, onClose = { paste = false })
-    if (sync) SyncGamesDialog(state, onClose = { sync = false })
+}
+
+/** The move sounds, in every board's ☰: the symbol and the text both say
+ * what a tap does (developer, 2026-12-25). */
+@Composable
+private fun SoundItem(state: AnalysisState, onClick: () -> Unit) {
+    DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING,
+        text = { Text(if (state.soundOn) "Turn sound off" else "Turn sound on") },
+        leadingIcon = { SoundIcon(on = !state.soundOn) },
+        onClick = onClick,
+    )
 }
 
 /** "Sync games": two arcs, each ending in an arrowhead, chasing each other
- * round a circle. Same size and stroke as the other menu icons. */
+ * round a circle. Same size and stroke as More's other symbols. */
 @Composable
 private fun SyncIcon() {
     val color = LocalContentColor.current
-    Canvas(Modifier.size(16.dp)) {
+    Canvas(Modifier.size(24.dp)) {
         val w = size.width
         val stroke = 2.dp.toPx()
         val r = w * 0.36f
@@ -1396,22 +1461,6 @@ private fun FlipIcon() {
             drawLine(color, Offset(x, tip), Offset(x - head, back), stroke, StrokeCap.Round)
             drawLine(color, Offset(x, tip), Offset(x + head, back), stroke, StrokeCap.Round)
         }
-    }
-}
-
-/** "Raise line": an arrow pointing up over a short bar, the line moving
- * up a place. Same size and stroke as the other menu icons. */
-@Composable
-private fun RaiseIcon() {
-    val color = LocalContentColor.current
-    Canvas(Modifier.size(16.dp)) {
-        val stroke = 2.dp.toPx()
-        val w = size.width
-        val c = w / 2
-        drawLine(color, Offset(c, w * 0.72f), Offset(c, stroke / 2), stroke, StrokeCap.Round)
-        drawLine(color, Offset(c, stroke / 2), Offset(c - w * 0.28f, w * 0.3f), stroke, StrokeCap.Round)
-        drawLine(color, Offset(c, stroke / 2), Offset(c + w * 0.28f, w * 0.3f), stroke, StrokeCap.Round)
-        drawLine(color, Offset(w * 0.15f, w - stroke / 2), Offset(w * 0.85f, w - stroke / 2), stroke, StrokeCap.Round)
     }
 }
 

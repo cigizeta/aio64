@@ -71,7 +71,7 @@ internal fun TokenSettings(
             Button(onClick = onGet, enabled = !busy) { Text("Get token from Lichess") }
             Text(
                 "Opens Lichess in the browser. Authorize Aio64 there, and you come back here. " +
-                    "The Lichess account you use is added to Accounts if missing.",
+                    "The Lichess account you use is added to Monitored accounts if missing.",
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant,
             )
@@ -86,7 +86,7 @@ internal fun TokenSettings(
 
     if (removing) {
         AlertDialog(
-            onDismissRequest = { removing = false },
+            onDismissRequest = {},
             title = { Text("Revoke the token?") },
             text = { Text("It stops working on Lichess and is deleted from this phone. You can get a new one at any time.") },
             confirmButton = {

@@ -40,6 +40,8 @@ import io.github.cigizeta.aio64.wikibook.movesTo
 @Composable
 fun WikibookTab(state: AnalysisState, modifier: Modifier) {
     state.revision
+    // A watched game would download a page every few seconds.
+    if (!state.booksAllowed) return
     val area = modifier.padding(horizontal = 12.dp, vertical = 8.dp)
     // On in a live game too: a book is fair in correspondence (developer).
     val reader = state.wikibook ?: return Message("No Wikibook in this build.", area)
@@ -51,7 +53,7 @@ fun WikibookTab(state: AnalysisState, modifier: Modifier) {
     when (val shown = reader.shown) {
         null -> {}
         WikiShown.Loading -> Message("Loading...", area)
-        WikiShown.NoPage -> Message("No page for this position.", area)
+        WikiShown.NoPage -> Message("No page in the Wikibook for this position.", area, italic = true)
         is WikiShown.Failed -> Column(area) {
             Message(shown.message, Modifier)
             TextButton(onClick = { tries++ }, contentPadding = NO_SIDES) { Text("Retry") }
@@ -62,8 +64,13 @@ fun WikibookTab(state: AnalysisState, modifier: Modifier) {
 }
 
 @Composable
-private fun Message(text: String, modifier: Modifier) {
-    Text(text, modifier, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun Message(text: String, modifier: Modifier, italic: Boolean = false) {
+    Text(
+        text,
+        modifier,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        fontStyle = if (italic) androidx.compose.ui.text.font.FontStyle.Italic else null,
+    )
 }
 
 @Composable

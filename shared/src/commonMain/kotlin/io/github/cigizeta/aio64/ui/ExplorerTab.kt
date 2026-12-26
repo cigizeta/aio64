@@ -55,7 +55,8 @@ fun ExplorerTab(state: AnalysisState, modifier: Modifier) {
     state.revision
     // On in a live game too: books were always fair in correspondence; only
     // engines and AI are help (developer, 2026-12-21).
-    // Null only for a moment, when the app has just started.
+    // Null for a moment when the app has just started, and on a watched
+    // game's board.
     val shown = state.explorer ?: return
 
     Column(modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -75,7 +76,7 @@ fun ExplorerTab(state: AnalysisState, modifier: Modifier) {
                 when {
                     shown.minGames == null -> item { Text("No book in this build.", color = muted) }
                     // Not "Out of book": ours is only one book, not theory (developer).
-                    shown.moves.isEmpty() -> item { Text("No moves in the book for this position.", color = muted) }
+                    shown.moves.isEmpty() -> item { Text("No moves in the book for this position.", color = muted, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic) }
                     else -> {
                         items(shown.moves, key = { "book/${it.move.uci}" }) { played ->
                             BookRow(
@@ -106,7 +107,13 @@ fun ExplorerTab(state: AnalysisState, modifier: Modifier) {
 fun ExplorerReader(state: AnalysisState) {
     state.revision
     val node = state.tree.current
-    LaunchedEffect(node) {
+    // Nothing is read for a watched game, running or over.
+    val allowed = state.booksAllowed
+    LaunchedEffect(node, allowed) {
+        if (!allowed) {
+            state.explorer = null
+            return@LaunchedEffect
+        }
         val position = node.position
         // Double buffering: everything about the new position is read first and
         // replaces the previous position's in one update. Clearing first, or

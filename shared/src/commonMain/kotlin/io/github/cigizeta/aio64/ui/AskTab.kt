@@ -88,7 +88,7 @@ internal fun AskTab(state: AnalysisState, modifier: Modifier) {
 @Composable
 internal fun AskMessage(state: AnalysisState, modifier: Modifier) {
     val text = when {
-        state.isLive -> "Live game on Lichess: no AI help."
+        !state.analysisAllowed -> "Live game on Lichess: no AI help."
         sharesText && rememberAiApps(state).isEmpty() ->
             "No AI app found on this phone. Install one to ask it about this position."
         else -> return
@@ -108,7 +108,7 @@ internal fun AskMessage(state: AnalysisState, modifier: Modifier) {
 internal fun AskField(state: AnalysisState, modifier: Modifier, cursor: Boolean = true) {
     state.revision
     val apps = rememberAiApps(state)
-    if (state.isLive || (sharesText && apps.isEmpty())) return
+    if (!state.analysisAllowed || (sharesText && apps.isEmpty())) return
 
     val colors = MaterialTheme.colorScheme
     val focus = LocalFocusManager.current
@@ -137,15 +137,25 @@ internal fun AskField(state: AnalysisState, modifier: Modifier, cursor: Boolean 
         message = state.askRefusal()
         if (message == null) state.questionHere()?.let(send)
     }
+    // Meanwhile the engine is the question's, even paused or reviewing games;
+    // given back however the wait ends: sent, cancelled, another position, or
+    // this field gone.
+    val waits = waiting != null
+    DisposableEffect(waits) {
+        state.waitForDepth(waits)
+        onDispose { state.waitForDepth(false) }
+    }
     // The engine's results are snapshot state: watched until the question
-    // can go, or can no longer wait (the engine stopped or was paused).
+    // can go, or can no longer wait (the engine stopped).
     LaunchedEffect(waiting) {
         val send = waiting ?: return@LaunchedEffect
         val ready = snapshotFlow { (state.askRefusal() == null) to state.askWaitsForDepth() }
             .first { (ready, waits) -> ready || !waits }
             .first
         waiting = null
-        if (ready) state.questionHere()?.let(send)
+        // Now, not when the screen is next drawn: the AI app may cover it.
+        state.waitForDepth(false)
+        if (ready) state.questionHere()?.let(send) else message = state.askRefusal()
     }
 
     DisposableEffect(Unit) { onDispose { state.typing = false } }
@@ -238,7 +248,7 @@ internal fun AskField(state: AnalysisState, modifier: Modifier, cursor: Boolean 
         // The depth reached so far, read as it grows.
         val depth = state.resultFor(state.tree.current.position.fen)?.depth ?: 0
         AlertDialog(
-            onDismissRequest = { waiting = null },
+            onDismissRequest = {},
             confirmButton = { TextButton(onClick = { waiting = null }) { Text("Cancel") } },
             title = { Text("Waiting for depth ${Prompt.MIN_DEPTH}") },
             text = { Text("The engine is at depth $depth. The question goes as soon as it reaches depth ${Prompt.MIN_DEPTH}.") },
@@ -247,7 +257,7 @@ internal fun AskField(state: AnalysisState, modifier: Modifier, cursor: Boolean 
 
     message?.let {
         AlertDialog(
-            onDismissRequest = { message = null },
+            onDismissRequest = {},
             confirmButton = { TextButton(onClick = { message = null }) { Text("OK") } },
             text = { Text(it) },
         )

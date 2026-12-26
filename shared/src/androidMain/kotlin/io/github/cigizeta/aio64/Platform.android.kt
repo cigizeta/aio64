@@ -24,8 +24,6 @@ actual val softKeyboard: Boolean = true
 
 actual val cpuCores: Int = Runtime.getRuntime().availableProcessors()
 
-actual val maxHashMb: Int = 256
-
 actual fun defaultEngineOptions(): io.github.cigizeta.aio64.settings.EngineOptions =
     io.github.cigizeta.aio64.settings.EngineOptions.phoneDefaults()
 
@@ -34,6 +32,10 @@ actual fun todayUtcMillis(): Long = java.time.LocalDate.now().toEpochDay() * 86_
 
 actual fun localDate(epochMillis: Long): String =
     java.time.Instant.ofEpochMilli(epochMillis).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString()
+
+actual fun localDateTime(epochMillis: Long): String =
+    java.time.Instant.ofEpochMilli(epochMillis).atZone(java.time.ZoneId.systemDefault())
+        .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", java.util.Locale.ENGLISH))
 
 actual fun localDayOf(epochMillis: Long): Long =
     java.time.Instant.ofEpochMilli(epochMillis).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toEpochDay() * 86_400_000L

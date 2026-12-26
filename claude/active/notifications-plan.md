@@ -19,6 +19,32 @@ moves or ends it; gone when that game is opened on the play board.
   read every time Settings shows.
 - **Sound, never vibration:** the channel plays the default sound and
   has vibration disabled.
+- **Pop up (developer, 2026-12-23, from dog fooding):** the channel is
+  `IMPORTANCE_HIGH`, so a notification shows as a heads-up banner, then
+  stays in the shade (as alfiere's "Events" channel). Importance is fixed
+  at a channel's creation, so the ID changes to `moves-popup` and the old
+  `moves` and `moves-sound` channels are deleted. No `setPriority`:
+  ignored from Android 8, and minSdk is 31.
+- **A game just started as White (developer, 2026-12-23, from dog
+  fooding):** Aio64 has no challenges, so a game accepted elsewhere (the
+  official app) first shows up in the list. A listed game not yet stored
+  and your turn notifies, moves or not: "New game. Your turn." It used to
+  need a last move, so White's new games never notified. The first-read
+  guard was "nothing stored", which also silenced a new game that was the
+  only one; it is now a per-account marker in the games database's `meta`
+  table (`ongoing-listed:<site>:<username>`), set by the save of the list
+  and removed with the account.
+- **Icon (developer, 2026-12-23, from dog fooding):** the status bar's 64
+  was barely visible (the launcher's monochrome layer, with room for the
+  launchers' masks). Its own `ic_notification.xml`: the same 6 and 4 and
+  outline, 22 of the 24 dp across (1 dp each side, per the guidelines);
+  the launcher icons untouched. Thickness unchanged: the developer judges
+  on the phone first.
+- **No category (developer, 2026-12-23, from dog fooding):** still no
+  pop-up on the phone, in Do Not Disturb, while alfiere popped up.
+  The one difference left was `CATEGORY_MESSAGE`: Do Not Disturb filters
+  messages by sender, and Aio64's come from no known person. Removed, as
+  alfiere sets none. No new channel: the category is per notification.
 - **While off:** the list is still read and saved, so the moves in between
   count as seen. Nothing catches up when notifications come back.
 

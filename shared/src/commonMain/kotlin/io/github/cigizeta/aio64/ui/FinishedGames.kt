@@ -64,7 +64,7 @@ private const val PAGE_NUMBERS = 3
  * the game on the one board, at its end, in place of what it held.
  */
 @Composable
-fun FinishedGames(state: AnalysisState, modifier: Modifier) {
+fun FinishedGames(state: AnalysisState, modifier: Modifier, header: (@Composable () -> Unit)? = null) {
     val games = state.games
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val scope = rememberCoroutineScope()
@@ -90,7 +90,7 @@ fun FinishedGames(state: AnalysisState, modifier: Modifier) {
     // instead of "Reading..." for ever.
     var problem by remember { mutableStateOf<String?>(null) }
     var attempt by remember { mutableStateOf(0) }
-    LaunchedEffect(games, page, state.gamesRevision, account, attempt) {
+    LaunchedEffect(games, page, state.gamesRevision, state.reviewsRevision, account, attempt) {
         if (games == null) return@LaunchedEffect
         // Another page or account: "Reading..." until it is read. The same
         // one (back on the tab, a sync) stays in view meanwhile.
@@ -144,6 +144,8 @@ fun FinishedGames(state: AnalysisState, modifier: Modifier) {
     // The scroll bar (the desktop only) in the list's right margin.
     Box(modifier) {
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp), state = listState) {
+        // The "Last synced" line scrolls with the list (developer).
+        if (header != null) item { header() }
         // The one filter: which followed account; only when there is a choice.
         if (accounts != null && accounts.size >= 2) {
             item { AccountLine(account, onClick = { choosing = true }) }
@@ -157,15 +159,16 @@ fun FinishedGames(state: AnalysisState, modifier: Modifier) {
                 }
             }
             accounts == null || list == null -> item { Text("Reading...", color = muted) }
-            accounts.isEmpty() -> item { Text("No accounts: add them in Settings.", color = muted) }
+            accounts.isEmpty() -> item { Text("No monitored accounts: add them in Settings.", color = muted) }
             list.isEmpty() && page == 0 -> item { Text("No games yet: Sync games is in More.", color = muted) }
             else -> {
                 // The pager both above and below the page, as on a forum.
                 val pages = maxOf((total + PAGE - 1) / PAGE, page + if (hasNext) 2 else 1)
                 item { Pager(page, pages, hasNext, onPage = { page = it }) }
                 items(list, key = ::key) { game ->
+                    val line = game.toLine(accounts)
                     GameLineRow(
-                        game.toLine(accounts),
+                        line,
                         Modifier.fillMaxWidth(),
                         onOpen = {
                             scope.launch {
@@ -173,6 +176,8 @@ fun FinishedGames(state: AnalysisState, modifier: Modifier) {
                                 if (record == null) state.notice = "This game is no longer stored." else state.openPlayed(record)
                             }
                         },
+                        trailing = { ReviewMark(state, game, line.whiteIsYou, line.blackIsYou) },
+                        studied = (game.account.site to game.siteId) in state.studiedGames,
                     )
                 }
                 item { Pager(page, pages, hasNext, onPage = { page = it }) }

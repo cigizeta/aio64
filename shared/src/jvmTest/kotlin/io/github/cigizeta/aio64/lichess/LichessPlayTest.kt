@@ -3,7 +3,6 @@ package io.github.cigizeta.aio64.lichess
 import io.github.cigizeta.aio64.chess.Color
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
@@ -12,16 +11,25 @@ import kotlin.test.assertTrue
 class LichessPlayTest {
 
     @Test
-    fun deadlinesAreTheLastMovePlusTheDaysPerMove() {
+    fun theExportGivesDeadlinesAndRatings() {
         val day = 86_400_000L
         val text = """
-            {"id":"a","daysPerTurn":3,"lastMoveAt":1000,"createdAt":1}
+            {"id":"a","daysPerTurn":3,"lastMoveAt":1000,"createdAt":1,"players":{"white":{"rating":2200},"black":{"rating":2100}}}
             {"id":"b","daysPerTurn":1,"createdAt":500}
             {"id":"c","lastMoveAt":1000}
             not json
         """.trimIndent()
-        assertEquals(mapOf("a" to 1000 + 3 * day, "b" to 500 + day), LichessPlay.deadlines(text))
+        assertEquals(
+            mapOf(
+                "a" to ExportInfo(1000 + 3 * day, 2200, 2100),
+                "b" to ExportInfo(500 + day, null, null),
+                // No days per move: no clock.
+                "c" to ExportInfo(null, null, null),
+            ),
+            LichessPlay.exportInfo(text),
+        )
     }
+
     private fun oneLine(s: String) = s.trimIndent().replace("\n", "")
 
     @Test
@@ -60,56 +68,29 @@ class LichessPlayTest {
     }
 
     @Test
-    fun challengesKeepCorrespondenceAndUnlimitedStandard() {
-        val text = oneLine(
-            """
-            {"in":[
-              {"id":"c1","direction":"in","status":"created","rated":true,"color":"random",
-               "challenger":{"id":"bob","name":"Bob","rating":1800,"title":"FM"},"destUser":{"id":"me","name":"Me","rating":1700},
-               "variant":{"key":"standard"},"speed":"correspondence",
-               "timeControl":{"type":"correspondence","daysPerTurn":3}},
-              {"id":"c2","status":"created","rated":false,"color":"white",
-               "challenger":{"name":"Carol"},"destUser":{"name":"Me"},
-               "variant":{"key":"standard"},"speed":"correspondence","timeControl":{"type":"unlimited"}},
-              {"id":"c3","rated":false,"color":"white","challenger":{"name":"D"},"destUser":{"name":"Me"},
-               "variant":{"key":"standard"},"speed":"blitz","timeControl":{"type":"clock","limit":180,"increment":2}},
-              {"id":"c4","rated":false,"color":"white","challenger":{"name":"E"},"destUser":{"name":"Me"},
-               "variant":{"key":"atomic"},"speed":"correspondence","timeControl":{"type":"correspondence","daysPerTurn":2}}
-            ],"out":[
-              {"id":"o1","rated":false,"color":"black","challenger":{"name":"Me"},"destUser":{"name":"Frank","rating":2000},
-               "variant":{"key":"standard"},"speed":"correspondence","timeControl":{"type":"correspondence","daysPerTurn":7}}
-            ]}
-            """,
-        )
-        val lists = LichessPlay.challenges(text)
-        assertEquals(listOf("c1", "c2"), lists.incoming.map { it.id })
-        assertEquals(Player("Bob", 1800, "FM"), lists.incoming[0].challenger)
-        assertEquals(3, lists.incoming[0].daysPerTurn)
-        assertNull(lists.incoming[1].daysPerTurn)
-        assertTrue(lists.incoming[1].incoming, "no direction: taken from the list")
-        val out = lists.outgoing.single()
-        assertFalse(out.incoming)
-        assertEquals("Frank", out.destination.name)
-        assertEquals("black", out.color)
-        assertEquals(7, out.daysPerTurn)
-    }
-
-    @Test
     fun seeksReadWhatTheMobileAppReads() {
         val text = oneLine(
             """
-            [{"id":"s1","username":"Me","rating":1700,"variant":"standard","perf":"correspondence","mode":1,"days":3,"color":""},
-             {"id":"s2","username":"Bob","rating":1500,"variant":{"key":"standard"},"perf":"correspondence","mode":0,"days":7,"color":"white"},
-             {"id":"s3","username":"Carol","rating":1500,"variant":"chess960","perf":"chess960","mode":0,"days":2}]
+            [{"id":"s1","username":"Me","rating":1700,"variant":{"key":"standard"},"perf":{"key":"correspondence"},"mode":1,"days":3},
+             {"id":"s2","username":"Bob","rating":1500,"variant":"standard","perf":"correspondence","mode":0,"provisional":true},
+             {"id":"s3","username":"Carol","rating":1500,"variant":{"key":"chess960"},"perf":{"key":"chess960"},"mode":0,"days":2}]
             """,
         )
-        val seeks = LichessPlay.seeks(text)
-        assertEquals(listOf("s1", "s2"), seeks.map { it.id })
-        assertTrue(seeks[0].rated)
-        assertNull(seeks[0].color)
-        assertFalse(seeks[1].rated)
-        assertEquals("white", seeks[1].color)
-        assertTrue(LichessPlay.seeks("""{"not":"a list"}""").isEmpty())
+        assertEquals(
+            listOf(Seek("s1", "Me", 3, rated = true), Seek("s2", "Bob", null, rated = false)),
+            LichessPlay.seeks(text),
+        )
+        assertEquals(emptyList(), LichessPlay.seeks("[]"))
+        // Undocumented, so it may change: not to be taken for "no seeks".
+        assertNull(LichessPlay.seeks("""{"not":"a list"}"""))
+    }
+
+    @Test
+    fun myCorrespondenceRating() {
+        fun account(perf: String) = """{"id":"me","username":"Me","perfs":{"blitz":{"rating":1500},"correspondence":$perf}}"""
+        assertEquals(MyRating(1924, provisional = false), LichessPlay.myRating(account("""{"games":80,"rating":1924,"rd":50,"prog":3}""")))
+        assertEquals(MyRating(1500, provisional = true), LichessPlay.myRating(account("""{"games":0,"rating":1500,"rd":500,"prog":0,"prov":true}""")))
+        assertNull(LichessPlay.myRating("""{"id":"me","username":"Me"}"""))
     }
 
     @Test
@@ -163,6 +144,17 @@ class LichessPlayTest {
     }
 
     @Test
+    fun theTimeControlIsTheWaitingSidesClock() {
+        fun days(white: Long?, black: Long?) = GameState(emptyList(), white, black, "started", null, false, false).daysPerMove
+        assertEquals(3, days(259_200_000, 250_000_000))
+        assertEquals(1, days(5_000, 86_400_000))
+        assertEquals(14, days(1_209_600_000, 1_209_600_000))
+        // Unlimited: no clocks, or a huge number.
+        assertNull(days(null, null))
+        assertNull(days(2_147_483_647, 2_147_483_647))
+    }
+
+    @Test
     fun tokenAndAccount() {
         // A placeholder key, not shaped like a real token.
         val token = "TOKEN"
@@ -177,12 +169,5 @@ class LichessPlayTest {
         assertNull(LichessPlay.tokenInfo("""{"$token":null}""", token))
         assertEquals("Me", LichessPlay.accountName("""{"id":"me","username":"Me"}"""))
         assertEquals("s1", LichessPlay.seekId("""{"id":"s1"}"""))
-    }
-
-    @Test
-    fun requestsAlwaysHaveDaysPerMove() {
-        GameRequest(days = 3, rated = true, color = "random")
-        assertFailsWith<IllegalArgumentException> { GameRequest(days = 4, rated = true, color = "random") }
-        assertFailsWith<IllegalArgumentException> { GameRequest(days = 3, rated = true, color = "green") }
     }
 }

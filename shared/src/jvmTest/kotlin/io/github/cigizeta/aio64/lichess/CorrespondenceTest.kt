@@ -23,7 +23,12 @@ class CorrespondenceTest {
         val ongoing = mutableMapOf<String, OngoingGame>()
         val finished = mutableListOf<GameRecord>()
         override suspend fun ongoing(owner: Account) = ongoing.values.toList()
-        override suspend fun saveOngoing(owner: Account, games: List<OngoingGame>) = games.forEach { ongoing[it.gameId] = it }
+        var listed = false
+        override suspend fun saveOngoing(owner: Account, games: List<OngoingGame>) {
+            games.forEach { ongoing[it.gameId] = it }
+            listed = true
+        }
+        override suspend fun listedBefore(owner: Account) = listed
         override suspend fun deleteOngoing(owner: Account, gameId: String) { ongoing.remove(gameId) }
         override suspend fun finish(owner: Account, record: GameRecord) {
             ongoing.remove(record.siteId)
@@ -58,6 +63,21 @@ class CorrespondenceTest {
         service.readAll()
         assertTrue(service.listRead)
         assertTrue(service.games.isEmpty())
+    }
+
+    @Test
+    fun myRatingComesFromTheExportAndIsKeptWhenItFails() = runBlocking {
+        val api = FakeLichessApi()
+        val service = service(api, MemoryStore())
+        api.ongoingGames = listOf(game("w"), game("b").copy(myColor = Color.BLACK))
+        api.infos = mapOf("w" to ExportInfo(null, 2200, 1900), "b" to ExportInfo(null, 1900, 2210))
+        service.readAll()
+        val ratings = mapOf<String, Int?>("w" to 2200, "b" to 2210)
+        assertEquals(ratings, service.games.associate { it.gameId to it.myRating })
+
+        api.infos = null
+        service.readAll()
+        assertEquals(ratings, service.games.associate { it.gameId to it.myRating })
     }
 
     @Test
@@ -103,6 +123,22 @@ class CorrespondenceTest {
     }
 
     @Test
+    fun aGameLichessHasDeletedIsForgotten() = runBlocking {
+        val api = FakeLichessApi()
+        val store = MemoryStore()
+        val service = service(api, store)
+        api.ongoingGames = listOf(game("g1"))
+        service.readAll()
+
+        api.ongoingGames = emptyList()
+        api.deleted = setOf("g1")
+        service.readAll()
+        assertTrue(store.ongoing.isEmpty())
+        assertTrue(store.finished.isEmpty())
+        assertNull(service.problem)
+    }
+
+    @Test
     fun aFailedDownloadKeepsTheGameForTheNextRead() = runBlocking {
         val api = FakeLichessApi()
         val store = MemoryStore()
@@ -125,17 +161,60 @@ class CorrespondenceTest {
     fun onlyMySeeksAndNoneWhenTheyCannotBeRead() = runBlocking {
         val api = FakeLichessApi()
         val service = service(api, MemoryStore())
-        api.seeks = listOf(
-            Seek("s1", "alice", 1700, 3, rated = true, color = null),
-            Seek("s2", "Bob", 1500, 7, rated = false, color = "white"),
-        )
-        service.readAll()
+        api.seeks = listOf(Seek("s1", "alice", 3, rated = true), Seek("s2", "Bob", 7, rated = false))
+        service.readSeeks()
         assertEquals(listOf("s1"), service.seeks!!.map { it.id })
+        assertNull(service.seeksProblem)
 
         api.seeksFail = true
-        service.readAll()
-        assertNull(service.seeks)
-        assertNull(service.problem, "an unreadable seek list is not a problem to report")
+        service.readSeeks()
+        assertNull(service.seeks, "unreadable is not none")
+        assertNotNull(service.seeksProblem)
+        assertNull(service.problem, "not the Ongoing tab's business")
+    }
+
+    @Test
+    fun readingTheGamesAsksForNoSeeks() = runBlocking {
+        val api = FakeLichessApi()
+        service(api, MemoryStore()).readAll()
+        assertEquals(listOf("ongoing"), api.calls.toList())
+    }
+
+    @Test
+    fun aPostedSeekIsFollowedByAReadARefusedOneIsNot() = runBlocking {
+        val api = FakeLichessApi()
+        val service = service(api, MemoryStore())
+        api.seeks = listOf(Seek("s1", "Alice", 3, rated = true))
+        assertNull(service.postSeek(SeekRequest(3, rated = true, ratings = null)))
+        assertEquals(listOf("postSeek 3", "seeks"), api.calls.toList())
+        assertEquals(listOf("s1"), service.seeks!!.map { it.id })
+
+        api.calls.clear()
+        api.postRefused = "refused"
+        assertEquals("refused", service.postSeek(SeekRequest(5, rated = true, ratings = null)))
+        assertEquals(listOf("postSeek 5"), api.calls.toList())
+    }
+
+    @Test
+    fun anotherAccountsSeeksAndRatingAreForgotten() = runBlocking {
+        val api = FakeLichessApi()
+        var owner = me
+        val service = Correspondence(
+            api = api, store = MemoryStore(), owner = { owner },
+            scope = CoroutineScope(Dispatchers.Unconfined), io = Dispatchers.Unconfined,
+        )
+        api.rating = MyRating(1900, provisional = false)
+        service.readMyRating()
+        assertEquals(1900, service.myRating?.rating)
+
+        owner = Account(Site.Lichess, "Carol")
+        service.readSeeks()
+        assertNull(service.myRating)
+
+        api.rating = null
+        service.readMyRating()
+        assertNull(service.myRating)
+        assertTrue(service.myRatingProblem != null)
     }
 
     @Test

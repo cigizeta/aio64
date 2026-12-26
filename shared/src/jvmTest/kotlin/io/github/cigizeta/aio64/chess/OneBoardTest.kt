@@ -71,7 +71,7 @@ class OneBoardTest {
     }
 
     @Test
-    fun pasteAndNewAnalysisAreTheAnalysisBoardsAlone() {
+    fun pasteAndClearAnalysisAreTheAnalysisBoardsAlone() {
         val state = AnalysisState(Trees(played("a")))
         state.useOneBoard()
         assertFalse(state.canPaste(), "never on a finished game's board")
@@ -80,7 +80,7 @@ class OneBoardTest {
         assertEquals(null, state.paste("8/8/8/4k3/8/8/8/4K3 w - - 0 1"))
         assertEquals(GameTree.Origin.FEN, state.tree.origin)
         assertEquals(2, state.trees.list.size, "the finished game stays")
-        state.newAnalysis()
+        state.clearAnalysis()
         assertEquals(GameTree.Origin.NEW, state.tree.origin)
         assertEquals(2, state.trees.list.size)
     }

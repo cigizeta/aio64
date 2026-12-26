@@ -54,8 +54,31 @@ fun registerScheme(exe: String) {
     writeKey("$SCHEME_KEY\\shell\\open\\command", mapOf(null to "\"$exe\" \"%1\""))
 }
 
+/**
+ * Starts [exe] hidden in the tray at sign-in (developer, 2026-12-23): a value named after the
+ * channel under HKCU's Run key; harmless to repeat, and it follows a moved exe. Windows Settings'
+ * Startup switch records "off" under its own StartupApproved key, which Aio64 never touches, so
+ * rewriting this value does not turn a user's "off" back on.
+ */
+fun registerStartup(exe: String) = writeKey(RUN_KEY, mapOf(Channel.name to "\"$exe\" --tray"))
+
 /** Removes everything Aio64 wrote to the registry. */
-fun unregisterAll() = deleteKeys(IDENTITY_KEY, SCHEME_KEY)
+fun unregisterAll() {
+    deleteKeys(IDENTITY_KEY, SCHEME_KEY)
+    deleteValue(RUN_KEY, Channel.name)
+}
+
+private const val RUN_KEY = "Software\\Microsoft\\Windows\\CurrentVersion\\Run"
+
+private val regDeleteKeyValue = advapi32.function("RegDeleteKeyValueW", INT, PTR, PTR, PTR)
+
+/** Deletes one value of an HKCU key; a missing value is fine. */
+private fun deleteValue(key: String, name: String) {
+    Arena.ofConfined().use { arena ->
+        val status = regDeleteKeyValue.invokeWithArguments(HKEY_CURRENT_USER, arena.wide(key), arena.wide(name)) as Int
+        if (status != ERROR_FILE_NOT_FOUND) check("RegDeleteKeyValueW", status, hresult = false)
+    }
+}
 
 /** Deletes HKCU keys with their subkeys; a missing key is fine. */
 private fun deleteKeys(vararg keys: String) {

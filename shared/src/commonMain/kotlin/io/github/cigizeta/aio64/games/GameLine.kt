@@ -22,6 +22,9 @@ data class GameLine(
     val blackIsYou: Boolean,
     /** Where the game was played. Null when unknown. */
     val site: io.github.cigizeta.aio64.settings.Site? = null,
+    /** "GM", "BOT"...; null for none, or not known (stored games). */
+    val whiteTitle: String? = null,
+    val blackTitle: String? = null,
 )
 
 /**
@@ -43,7 +46,7 @@ fun GameSummary.toLine(followed: List<Account> = listOf(account)): GameLine {
         black = black,
         blackElo = blackRating,
         result = result,
-        where = "${account.site.title} · ${speed.title}",
+        where = "${account.site.title} · ${speed.title(account.site)}",
         mine = when {
             whiteIsYou && blackIsYou -> null
             whiteIsYou -> outcomeFor(result, white = true)

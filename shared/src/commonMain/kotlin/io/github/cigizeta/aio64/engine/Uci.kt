@@ -25,9 +25,21 @@ interface Analyzer {
     /** The name the engine reports, e.g. "Stockfish 19". */
     val name: String
 
+    /** False once the engine's process has ended, by itself or closed: it
+     * answers nothing any more. */
+    val alive: Boolean get() = true
+
+    /** The last lines the engine wrote, oldest first: what it was doing when
+     * something went wrong. */
+    val lastLines: List<String> get() = emptyList()
+
     /** Analyzes [fen] until told otherwise, or until the depth limit; the
      * same FEN again (searching or finished) is a no-op. */
     fun analyze(fen: String)
+
+    /** [analyze], but where the user set no depth limit, no deeper than
+     * [infiniteDepth]. */
+    fun analyze(fen: String, infiniteDepth: Int) = analyze(fen)
     fun stop()
     fun close()
 
@@ -37,6 +49,10 @@ interface Analyzer {
 
     /** Continues after [freeze]; nothing otherwise. */
     fun thaw() {}
+
+    /** A game review's engine on this same process (one Stockfish at a
+     * time), or null when this engine cannot review (the fake one). */
+    fun reviewEngine(): io.github.cigizeta.aio64.review.ReviewEngine? = null
 }
 
 class EngineException(message: String) : Exception(message)
@@ -56,8 +72,14 @@ fun interface EngineLauncher {
 }
 
 object Uci {
-    /** The `go` command: to a fixed depth, or until stopped when null. */
-    fun goCommand(depth: Int?): String = if (depth == null) "go infinite" else "go depth $depth"
+    /** The `go` command: to a fixed depth, or until stopped when null; among
+     * [searchmoves] only, if any. */
+    fun goCommand(depth: Int?, searchmoves: List<String>? = null): String {
+        val limit = if (depth == null) "infinite" else "depth $depth"
+        // `searchmoves` takes every word after it, so it comes last.
+        val restrict = if (searchmoves.isNullOrEmpty()) "" else " searchmoves ${searchmoves.joinToString(" ")}"
+        return "go $limit$restrict"
+    }
 
     /** The `info` line's PV data, or null for lines without a usable PV,
      * bound scores (lowerbound/upperbound), or `info string`. */
@@ -120,13 +142,18 @@ object Uci {
      * so +400 cp scores like a 400-point rating gap (odds of 10 to 1). */
     val ELO_SCALE_CP = 400.0 / ln(10.0)
 
-    /** White's expected score for [line], 0 to 1, by Elo's formula with the
-     * centipawns as the rating difference; a mate is 1 or 0. */
+    /** The expected score, 0 to 1, of the side [cp] centipawns ahead: Elo's
+     * formula with the centipawns as the rating difference. The evaluation
+     * bar and the game review share it. Not Stockfish's own win/draw/loss
+     * figures: too steep (developer, 2026-12-25). */
+    fun expectedScore(cp: Int): Double = 1.0 / (1.0 + exp(-cp / ELO_SCALE_CP))
+
+    /** White's expected score for [line], 0 to 1 (see [expectedScore]). A
+     * mate is 1 or 0. */
     fun whiteExpected(line: InfoLine, sideToMove: Color): Double {
         if (line.mate != null) return if (whiteAhead(line, sideToMove)) 1.0 else 0.0
         val sign = if (sideToMove == Color.WHITE) 1 else -1
-        val cp = (line.cp ?: 0) * sign
-        return 1.0 / (1.0 + exp(-cp / ELO_SCALE_CP))
+        return expectedScore((line.cp ?: 0) * sign)
     }
 
     /** The PV in numbered SAN from [position] ("12... Nf6 13. Bd3"), at most

@@ -28,8 +28,7 @@ import kotlinx.coroutines.launch
  * each site's new games counted one by one as they are stored; then "Sync
  * finished" with the counts and the problems, if any (no time: the dialog
  * is seen as it ends). While it runs, Stop ends it and closes the dialog
- * (the games stored so far stay); a tap outside does nothing, as the sync
- * lives with the dialog.
+ * (the games stored so far stay): the sync lives with the dialog.
  */
 @Composable
 fun SyncGamesDialog(state: AnalysisState, onClose: () -> Unit) {
@@ -47,7 +46,7 @@ fun SyncGamesDialog(state: AnalysisState, onClose: () -> Unit) {
     val small = MaterialTheme.typography.bodySmall
 
     AlertDialog(
-        onDismissRequest = { if (phase != Phase.Running) onClose() },
+        onDismissRequest = {},
         title = {
             when (phase) {
                 Phase.Confirm -> Text("Sync games?")
@@ -60,14 +59,15 @@ fun SyncGamesDialog(state: AnalysisState, onClose: () -> Unit) {
                 val list = summaries
                 when {
                     games == null -> Text("Games are not available here.")
-                    list != null && list.isEmpty() -> Text("No accounts: add them in Settings.")
+                    list != null && list.isEmpty() -> Text("No monitored accounts: add them in Settings.")
                     phase == Phase.Confirm -> Text(
-                        "Aio64 downloads the finished games of every account in Settings from Lichess and Chess.com. " +
+                        "Aio64 downloads the finished games of every monitored account from Chess.com and Lichess. " +
                             "It also does so once a day by itself.",
                     )
                 }
                 if (phase != Phase.Confirm && list != null) {
-                    list.groupBy { it.account.site }.forEach { (site, accounts) ->
+                    // Sites in alphabetical order (developer): Chess.com, then Lichess.
+                    list.groupBy { it.account.site }.toList().sortedBy { it.first.title.lowercase() }.forEach { (site, accounts) ->
                         // Only the games this sync added (developer): totals
                         // would climb past the limit, then drop at the end.
                         val new = accounts.sumOf { extra[it.account] ?: 0 }

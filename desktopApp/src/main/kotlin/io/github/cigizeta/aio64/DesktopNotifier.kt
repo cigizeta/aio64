@@ -3,6 +3,7 @@ package io.github.cigizeta.aio64
 import io.github.cigizeta.aio64.games.GameRecord
 import io.github.cigizeta.aio64.lichess.MoveNotifier
 import io.github.cigizeta.aio64.lichess.OngoingGame
+import io.github.cigizeta.aio64.lichess.abortedText
 import io.github.cigizeta.aio64.lichess.endedText
 import io.github.cigizeta.aio64.lichess.movedText
 import io.github.cigizeta.aio64.settings.DataDir
@@ -22,8 +23,8 @@ import java.util.concurrent.Executors
 class DesktopNotifier(private val launch: (gameId: String, ended: Boolean) -> String) : MoveNotifier {
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "toasts").apply { isDaemon = true } }
 
-    override fun moved(game: OngoingGame) {
-        val (title, text) = movedText(game)
+    override fun moved(game: OngoingGame, before: OngoingGame?) {
+        val (title, text) = movedText(game, before)
         post(game.gameId, title, text, ended = false)
     }
 
@@ -32,6 +33,13 @@ class DesktopNotifier(private val launch: (gameId: String, ended: Boolean) -> St
         post(record.siteId, title, text, ended = true)
     }
 
+    // Clicked, the app says that the game is no longer being played.
+    override fun aborted(game: OngoingGame) {
+        val (title, text) = abortedText(game)
+        post(game.gameId, title, text, ended = false)
+    }
+
+    /** Removes the toast tagged [gameId] (or any other tag given to [show]). */
     override fun cancel(gameId: String) {
         worker.execute { runCatching { removeToast(gameId) }.onFailure { it.printStackTrace() } }
     }
@@ -43,11 +51,13 @@ class DesktopNotifier(private val launch: (gameId: String, ended: Boolean) -> St
         worker.awaitTermination(30, java.util.concurrent.TimeUnit.SECONDS)
     }
 
-    private fun post(gameId: String, title: String, text: String, ended: Boolean) {
-        worker.execute {
-            runCatching { showToast(gameId, title, text, launch(gameId, ended)) }.onFailure { it.printStackTrace() }
-        }
+    /** Any other toast, tagged [tag] (so [cancel] with it removes it), opening [link]: a finished
+     * review's. */
+    fun show(tag: String, title: String, text: String, link: String) {
+        worker.execute { runCatching { showToast(tag, title, text, link) }.onFailure { it.printStackTrace() } }
     }
+
+    private fun post(gameId: String, title: String, text: String, ended: Boolean) = show(gameId, title, text, launch(gameId, ended))
 }
 
 /**

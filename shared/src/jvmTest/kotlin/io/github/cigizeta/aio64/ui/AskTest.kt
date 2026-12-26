@@ -4,6 +4,7 @@ import io.github.cigizeta.aio64.chess.Color
 import io.github.cigizeta.aio64.chess.GameTree
 import io.github.cigizeta.aio64.chess.LiveGame
 import io.github.cigizeta.aio64.chess.Trees
+import io.github.cigizeta.aio64.engine.Analyzer
 import io.github.cigizeta.aio64.engine.InfoLine
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -39,6 +40,29 @@ class AskTest {
         assertNull(state.questionHere())
         state.reach(20)
         assertTrue("depth 20" in assertNotNull(state.questionHere()))
+    }
+
+    @Test
+    fun aPausedEngineSearchesForTheQuestionAndStaysPaused() {
+        val calls = mutableListOf<String>()
+        val state = AnalysisState(Trees(GameTree()))
+        state.attachEngine(object : Analyzer {
+            override val name = "Fake"
+            override fun analyze(fen: String) { calls += "analyze" }
+            override fun stop() { calls += "stop" }
+            override fun close() {}
+        })
+        state.toggleEnginePause()
+        calls.clear()
+
+        assertTrue(state.askWaitsForDepth())
+        state.waitForDepth(true)
+        assertTrue(state.enginePaused)
+        state.reach(20)
+        assertNotNull(state.questionHere())
+        state.waitForDepth(false)
+        assertTrue(state.enginePaused)
+        assertEquals(listOf("analyze", "stop"), calls.toList())
     }
 
     @Test

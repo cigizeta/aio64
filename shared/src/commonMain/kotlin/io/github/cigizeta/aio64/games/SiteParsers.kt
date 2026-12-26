@@ -35,6 +35,14 @@ object Lichess {
         "timeout" to "abandonment",
     )
 
+    /** How a game ended, as stored: from Lichess's [status], whether someone
+     * [won], and the moves [replayed]. */
+    internal fun termination(status: String, won: Boolean, replayed: Replayed): String = when (status) {
+        "draw" -> inferDraw(replayed)
+        "outoftime" -> if (won) "time" else "time-insufficient"
+        else -> TERMINATIONS[status] ?: "other"
+    }
+
     private fun playerName(player: JsonObject?): String {
         player?.obj("user")?.str("name")?.let { return it }
         return player?.int("aiLevel")?.let { "Stockfish level $it" } ?: "Anonymous"
@@ -49,7 +57,8 @@ object Lichess {
         // Checked first: nothing of a game in progress is kept but its ID.
         if (status in ONGOING) return Parsed.Ongoing(id, createdAt)
         val variant = game.str("variant") ?: "standard"
-        if (status in UNPLAYED || variant !in STANDARD) return Parsed.Skipped(id)
+        if (status in UNPLAYED) return Parsed.Skipped(id, aborted = true)
+        if (variant !in STANDARD) return Parsed.Skipped(id)
         val endedAt = game.long("lastMoveAt") ?: return Parsed.Rejected("$id: no end time")
 
         val initialFen = if (variant == "fromPosition") game.str("initialFen") else null
@@ -60,11 +69,7 @@ object Lichess {
             return Parsed.Rejected("$id: ${e.message}")
         }
         val winner = game.str("winner")
-        val termination = when (status) {
-            "draw" -> inferDraw(replayed)
-            "outoftime" -> if (winner != null) "time" else "time-insufficient"
-            else -> TERMINATIONS[status] ?: "other"
-        }
+        val termination = termination(status, won = winner != null, replayed)
         val clock = game.obj("clock")
         val timeControl = when {
             clock != null -> "${clock.int("initial") ?: 0}+${clock.int("increment") ?: 0}"
@@ -138,6 +143,9 @@ object ChessCom {
         val black = game.obj("black") ?: return Parsed.Rejected("$siteId: no black player")
         val whiteResult = white.str("result")
         val blackResult = black.str("result")
+        // Aborted: no result, nothing to keep, nothing to report, as Lichess's
+        // aborted games (developer, 2026-12-23).
+        if (whiteResult == "aborted" && blackResult == "aborted") return Parsed.Skipped(siteId, aborted = true)
         if (pgn == null || endTime == null || whiteResult == null || blackResult == null) {
             return Parsed.Rejected("$siteId: missing PGN, end time or result")
         }

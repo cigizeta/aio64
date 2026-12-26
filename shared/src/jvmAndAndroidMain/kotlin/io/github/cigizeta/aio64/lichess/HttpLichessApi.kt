@@ -7,8 +7,8 @@ import java.net.URI
 import java.net.URLEncoder
 
 /**
- * [LichessApi] over HTTP. Ordinary requests go one at a time, as Lichess
- * asks; the two streams run beside them. The token is read through [token]
+ * [LichessApi] and [TvApi] over HTTP. Ordinary requests go one at a time, as Lichess
+ * asks; the streams run beside them. The token is read through [token]
  * at each request, so setting or removing it takes effect at once. The
  * User-Agent names the app only, never the user. Through HttpURLConnection,
  * which the phone has too (java.net.http it has not).
@@ -16,7 +16,7 @@ import java.net.URLEncoder
 class HttpLichessApi(
     private val token: () -> String?,
     private val base: String = "https://lichess.org",
-) : LichessApi {
+) : LichessApi, TvApi {
     private companion object {
         const val USER_AGENT = "Aio64 (chess analysis app)"
         const val SITE = "Lichess"
@@ -40,7 +40,7 @@ class HttpLichessApi(
 
     /** A connection to [path], not yet sent. */
     private fun open(path: String, auth: Boolean, accept: String): HttpURLConnection {
-        val t = if (auth) token() ?: throw LichessException("No Lichess token: set one in Settings, Lichess Token.") else null
+        val t = if (auth) token() ?: throw LichessException("No Lichess token: set one in Settings, Lichess token.") else null
         val conn = try {
             URI.create(base + path).toURL().openConnection() as HttpURLConnection
         } catch (e: IOException) {
@@ -59,7 +59,7 @@ class HttpLichessApi(
         when {
             status == 401 -> throw LichessException("Lichess refused the token: it may have been revoked.")
             status == 403 -> throw LichessException("Lichess refused the request: the token may lack a scope.")
-            status == 404 -> throw LichessException(notFound)
+            status == 404 -> throw LichessException(notFound, notFound = true)
             status == 429 -> throw LichessException("Lichess asks to slow down: trying again in a minute.", RETRY_AFTER_MILLIS)
             status !in 200..299 -> throw LichessException("Lichess answered HTTP $status.")
         }
@@ -107,50 +107,56 @@ class HttpLichessApi(
             form = form.entries.joinToString("&") { (k, v) -> "${enc(k)}=${enc(v)}" },
         )
 
-    private fun form(request: GameRequest): Map<String, String> = mapOf(
-        "days" to request.days.toString(),
-        "rated" to request.rated.toString(),
-        "color" to request.color,
-        "variant" to "standard",
-    )
-
     override fun ongoing(): List<OngoingGame> = LichessPlay.ongoing(get("/api/account/playing?nb=50"))
 
     // The playing list's own secondsLeft is not the clock (your full time on
     // the opponent's turn, off on yours): the export's last move time is.
+    // Nor does that list have your own rating; the export has both players'.
     // No moves, no PGN: only the game's fields. Up to 300 IDs a request.
-    override fun deadlines(gameIds: List<String>): Map<String, Long> {
+    override fun exportInfo(gameIds: List<String>): Map<String, ExportInfo> =
+        exportFields(gameIds, auth = true, LichessPlay::exportInfo)
+
+    private fun <T> exportFields(gameIds: List<String>, auth: Boolean, parse: (String) -> Map<String, T>): Map<String, T> {
         if (gameIds.isEmpty()) return emptyMap()
         return gameIds.chunked(300).flatMap { ids ->
-            val conn = open("/api/games/export/_ids?moves=false&pgnInJson=false", auth = true, accept = "application/x-ndjson")
+            val conn = open("/api/games/export/_ids?moves=false&pgnInJson=false", auth, accept = "application/x-ndjson")
             val body = synchronized(lock) {
                 val (status, text) = exchange(conn, ids.joinToString(","), contentType = "text/plain")
                 check(status)
                 text
             }
-            LichessPlay.deadlines(body).entries
+            parse(body).entries
         }.associate { it.key to it.value }
     }
 
-    override fun challenges(): ChallengeLists = LichessPlay.challenges(get("/api/challenge"))
+    // TV, the watched accounts: public data, so no token goes with these.
+
+    override fun user(username: String): LichessUser {
+        val conn = open("/api/user/${enc(username)}", auth = false, accept = "application/json")
+        return LichessPlay.user(call(conn, notFound = "No Lichess player \"$username\"."))
+            ?: throw LichessException("Lichess's answer could not be understood.")
+    }
+
+    // Never with withGameIds too: Lichess then leaves the details out.
+    override fun nowPlaying(usernames: List<String>): List<NowPlaying> =
+        LichessPlay.nowPlaying(get("/api/users/status?ids=${usernames.joinToString(",") { enc(it) }}&withGameMetas=true", auth = false))
+            ?: throw LichessException("Lichess's answer could not be understood.")
+
+    override fun gamePlayers(gameIds: List<String>): Map<String, GamePlayers> =
+        exportFields(gameIds, auth = false, LichessPlay::gamePlayers)
+
+    override fun watchStream(gameId: String): LineStream = stream("/api/stream/game/${enc(gameId)}", auth = false)
 
     // The Accept header the official mobile app sends for this endpoint.
-    override fun lobbySeeks(): List<Seek> = LichessPlay.seeks(get("/lobby/seeks", accept = "application/vnd.lichess.v5+json"))
+    override fun lobbySeeks(): List<Seek> =
+        LichessPlay.seeks(get("/lobby/seeks", accept = "application/vnd.lichess.v5+json"))
+            ?: throw LichessException("Lichess's list of seeks could not be understood.")
 
-    override fun postSeek(request: GameRequest): String =
-        LichessPlay.seekId(post("/api/board/seek", form(request))) ?: throw LichessException("Lichess did not confirm the seek.")
+    override fun postSeek(request: SeekRequest): String =
+        LichessPlay.seekId(post("/api/board/seek", request.form())) ?: throw LichessException("Lichess did not confirm the seek.")
 
-    override fun acceptChallenge(id: String) {
-        post("/api/challenge/${enc(id)}/accept")
-    }
-
-    override fun declineChallenge(id: String) {
-        post("/api/challenge/${enc(id)}/decline")
-    }
-
-    override fun cancelChallenge(id: String) {
-        post("/api/challenge/${enc(id)}/cancel")
-    }
+    override fun myRating(): MyRating =
+        LichessPlay.myRating(get("/api/account")) ?: throw LichessException("Lichess did not give your correspondence rating.")
 
     override fun move(gameId: String, uci: String) {
         post("/api/board/game/${enc(gameId)}/move/${enc(uci)}")
@@ -179,8 +185,8 @@ class HttpLichessApi(
      * the body is read with no timeout: silence is the caller's watchdog's
      * business, and closing the stream ends a read in progress.
      */
-    private fun stream(path: String): LineStream {
-        val conn = open(path, auth = true, accept = "application/x-ndjson")
+    private fun stream(path: String, auth: Boolean = true): LineStream {
+        val conn = open(path, auth, accept = "application/x-ndjson")
         conn.readTimeout = STREAM_HEADERS_MILLIS
         val status = try {
             conn.responseCode
@@ -221,8 +227,13 @@ class HttpLichessApi(
 
         override fun close() {
             closed = true
-            runCatching { conn.inputStream.close() }
+            // Disconnect first: it closes the socket at once, ending a read
+            // blocked in another thread. Closing the input stream first waits
+            // for that read to let go of it, until Lichess's next line.
             runCatching { conn.disconnect() }
+            // The reader, not conn.inputStream: asked again after a
+            // disconnect, the connection might try to reconnect.
+            runCatching { reader.close() }
         }
     }
 }

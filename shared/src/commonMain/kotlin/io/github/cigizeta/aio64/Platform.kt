@@ -16,10 +16,6 @@ expect val softKeyboard: Boolean
 /** The CPU cores available, the upper bound of the engine's threads. */
 expect val cpuCores: Int
 
-/** The most memory the engine's hash may take, in MB: lower on the phone,
- * where Android kills apps that use too much. */
-expect val maxHashMb: Int
-
 /** The engine options used until the user changes them: per platform,
  * lower on the phone for heat and battery. */
 expect fun defaultEngineOptions(): io.github.cigizeta.aio64.settings.EngineOptions
@@ -31,6 +27,10 @@ expect fun todayUtcMillis(): Long
 /** The date of the moment [epochMillis] in this machine's time zone, as
  * "2026-11-24": how game dates are shown. */
 expect fun localDate(epochMillis: Long): String
+
+/** The moment [epochMillis] in this machine's time zone, as
+ * "2026-12-23 15:42:07", the zone left unsaid (developer). */
+expect fun localDateTime(epochMillis: Long): String
 
 /** The local date of the moment [epochMillis], as that date's UTC midnight
  * (a date picker's day). */
@@ -49,6 +49,10 @@ expect val appVersion: String
 
 /** Puts [text] on the system clipboard. */
 expect fun copyToClipboard(text: String)
+
+/** Plays [sound] and returns at once; silent when the machine cannot play it,
+ * and on a phone set to silent or vibrate. */
+expect fun playMoveSound(sound: MoveSound)
 
 /** Whether a text can be handed to an AI app (Android) or website (the
  * desktop), rather than only copied. True on both since the desktop

@@ -55,7 +55,7 @@ abstract class FetchStockfish : DefaultTask() {
 
 // The pinned engine: official Stockfish 19 (tag sf_19, commit edb0d9db6731067ec50ce619ff372b463bc4dd5d),
 // GPLv3, source at https://github.com/official-stockfish/Stockfish/tree/sf_19. Changing the
-// version means a new Aio64 release. The file lands where Compose's app resources expect a
+// version means a new Aio64 release, and About's STOCKFISH_TAG. The file lands where Compose's app resources expect a
 // Windows-only file (<root>/windows/), so `run` and the installer both carry it.
 val stockfishAppResources = layout.buildDirectory.dir("stockfish/appResources")
 tasks.register<FetchStockfish>("fetchStockfish") {

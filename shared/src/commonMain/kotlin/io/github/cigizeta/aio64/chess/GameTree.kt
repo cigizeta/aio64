@@ -37,15 +37,6 @@ class Node internal constructor(
         _children.remove(child)
     }
 
-    /** Moves [child] one place earlier among the children. */
-    internal fun raise(child: Node) {
-        val i = _children.indexOf(child)
-        if (i > 0) {
-            _children.removeAt(i)
-            _children.add(i - 1, child)
-        }
-    }
-
     /** Moves from the root to this node, in order. */
     fun path(): List<Node> = generateSequence(this) { it.parent }.toList().asReversed().drop(1)
 
@@ -59,6 +50,15 @@ data class GameRef(val site: String, val id: String)
 /** A Lichess correspondence game still being played, and your color in it.
  * While a tree has one, nothing that could help is allowed on it. */
 data class LiveGame(val gameId: String, val myColor: Color)
+
+/**
+ * A watched account's real-time game on Lichess, only looked at. Never a
+ * [LiveGame], which is the user's own correspondence. [betweenBots]: both
+ * players are known to be bots; otherwise someone may be helped, perhaps the
+ * user, playing this very game elsewhere. Stays on the tree after the end,
+ * with [over] set.
+ */
+data class WatchedGame(val gameId: String, val betweenBots: Boolean, val over: Boolean = false)
 
 /**
  * One tree: a game (played, with players and result) or an analysis, plus
@@ -79,6 +79,40 @@ class GameTree(
     var live: LiveGame? = live
 
     val isLive: Boolean get() = live != null
+
+    /** Set when the tree is a watched account's game, running or over. */
+    var watched: WatchedGame? = null
+
+    /** A watched game still being played: the board only follows it. */
+    val isWatching: Boolean get() = watched?.over == false
+
+    /*
+     * What a game's board allows, in one place (developer, 2026-12-24). On
+     * every other board, all of it is.
+     *
+     *                          engine   copying     books   AI, own analysis
+     *   your own game          no       no          yes     no
+     *   watched, two bots      yes      yes         no      no
+     *   watched, a human       no       once over   no      no
+     *
+     * Books are fair in your own correspondence games. In a watched one the
+     * position changes before anything can be read or asked. A watched game's
+     * end changes nothing else, for simplicity: it is only looked at, and can
+     * be copied to the Analysis board.
+     */
+
+    /** Stockfish. */
+    val engineAllowed: Boolean get() = !isLive && watched?.betweenBots != false
+
+    /** Copying the game or the position: while a human plays, one step from
+     * an engine elsewhere. */
+    val copyAllowed: Boolean get() = !isLive && (!isWatching || watched?.betweenBots == true)
+
+    /** The Explorer and the Wikibook. */
+    val booksAllowed: Boolean get() = watched == null
+
+    /** Asking an AI, pasting, trying moves on the board. */
+    val analysisAllowed: Boolean get() = !isLive && watched == null
 
     val root: Node = Node(null, null, null, Position.fromFen(startFen) ?: error("bad FEN: $startFen"))
 
@@ -119,32 +153,6 @@ class GameTree(
         val currentGone = generateSequence(current) { it.parent }.any { it === node }
         parent.remove(node)
         if (currentGone) current = parent
-    }
-
-    /** Where the variation through [node] branches off: the nearest node,
-     * [node] or before it, that is not its parent's first child. Null on
-     * the main line. */
-    private fun variationStart(node: Node): Node? =
-        generateSequence(node) { it.parent }.firstOrNull { n -> n.parent?.let { it.children.first() !== n } == true }
-
-    /**
-     * Whether the variation through [node] can be raised: there is one, and
-     * in a played game it would not take the place of the moves played (the
-     * main line of a played game is always the game).
-     */
-    fun canRaise(node: Node): Boolean {
-        val start = variationStart(node) ?: return false
-        val parent = start.parent ?: return false
-        return !(isPlayedGame && parent.isMainLine && parent.children.indexOf(start) == 1)
-    }
-
-    /** Raises the variation through [node] one place among its siblings;
-     * raised from second place, it becomes the main continuation there. */
-    fun raise(node: Node) {
-        require(node.root() === root) { "node from another tree" }
-        if (!canRaise(node)) return
-        val start = variationStart(node) ?: return
-        start.parent?.raise(start)
     }
 
     /** The main line's last node (the game's final position). */

@@ -19,6 +19,25 @@ class GamesTest {
     """.trimIndent().replace("\n", "")
 
     @Test
+    fun manyFirstOpensAtOnce() {
+        // A fresh install's first launch: several connections opening a new
+        // file together met "database is locked".
+        val file = Files.createTempDirectory("aio64-first-open-test").resolve(GamesDb.FILE_NAME)
+        val failures = java.util.concurrent.ConcurrentLinkedQueue<Throwable>()
+        val start = java.util.concurrent.CountDownLatch(1)
+        val threads = List(8) {
+            Thread {
+                start.await()
+                runCatching { GamesDb(file).use { it.setMeta("k", "v") } }.onFailure { failures += it }
+            }.apply { start() }
+        }
+        start.countDown()
+        threads.forEach { it.join() }
+        assertTrue(failures.isEmpty(), failures.joinToString { it.toString() })
+        GamesDb(file).use { assertEquals("v", it.meta("k")) }
+    }
+
+    @Test
     fun lichessFinishedGame() {
         val g = assertIs<Parsed.Game>(Lichess.parse(lichessGame)).record
         assertEquals("abcd1234", g.siteId)
@@ -38,8 +57,11 @@ class GamesTest {
             Parsed.Ongoing("x1", 5L),
             Lichess.parse("""{"id":"x1","status":"started","createdAt":5}"""),
         )
-        assertIs<Parsed.Skipped>(Lichess.parse("""{"id":"x2","status":"aborted","createdAt":5}"""))
-        assertIs<Parsed.Skipped>(Lichess.parse("""{"id":"x3","status":"mate","variant":"chess960","createdAt":5,"lastMoveAt":6}"""))
+        assertEquals(Parsed.Skipped("x2", aborted = true), Lichess.parse("""{"id":"x2","status":"aborted","createdAt":5}"""))
+        assertEquals(
+            Parsed.Skipped("x3", aborted = false),
+            Lichess.parse("""{"id":"x3","status":"mate","variant":"chess960","createdAt":5,"lastMoveAt":6}"""),
+        )
         assertIs<Parsed.Rejected>(Lichess.parse("not json"))
         assertIs<Parsed.Rejected>(
             Lichess.parse("""{"id":"x4","status":"resign","createdAt":5,"lastMoveAt":6,"moves":"e4 e4"}"""),
@@ -81,6 +103,17 @@ class GamesTest {
         assertEquals("600+0", ChessCom.timeControl("600"))
         assertEquals("-", ChessCom.timeControl(null))
         assertIs<Parsed.Skipped>(ChessCom.parse("""{"url":"https://www.chess.com/game/daily/9","rules":"chess960"}"""))
+    }
+
+    @Test
+    fun chessComAbortedGamesAreSkipped() {
+        val json = """
+            {"url":"https://www.chess.com/game/live/155620601753","pgn":"[Result \"*\"]\n\n1. e4 *",
+             "time_control":"180","end_time":1761992500,"rated":true,"rules":"chess",
+             "white":{"username":"Carol","rating":1500,"result":"aborted"},
+             "black":{"username":"Dave","rating":1490,"result":"aborted"}}
+        """.trimIndent()
+        assertEquals(Parsed.Skipped("live/155620601753", aborted = true), ChessCom.parse(json))
     }
 
     @Test

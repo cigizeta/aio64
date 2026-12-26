@@ -7,10 +7,15 @@ import io.github.cigizeta.aio64.settings.Site
  * your games were against them. */
 data class OpponentSuggestion(val site: Site, val name: String, val games: Int)
 
-enum class Speed(val title: String) {
+enum class Speed(private val title: String) {
     Bullet("Bullet"), Blitz("Blitz"), Rapid("Rapid"), Classical("Classical"), Daily("Daily");
 
+    /** As stored in the database, the same for both sites. */
     val key: String get() = name.lowercase()
+
+    /** In [site]'s own word: games with days per move are "Daily" on
+     * Chess.com, "Correspondence" on Lichess (developer, 2026-12-24). */
+    fun title(site: Site): String = if (this == Daily && site == Site.Lichess) "Correspondence" else title
 }
 
 /**
@@ -92,4 +97,13 @@ data class GameSummary(
     val rated: Boolean,
     val endedAt: Long,
     val thematic: Boolean,
+    /** False when a custom start position has Black to move. */
+    val whiteMovesFirst: Boolean = true,
+    /** The game's review, one class code per ply, or null. */
+    val reviewClasses: String? = null,
+    /** Whether each side made a move: a shorter game is not reviewed. */
+    val reviewable: Boolean = true,
+    /** The review's losses, for the accuracy; null without a review, or in
+     * one made before they were kept. */
+    val reviewLosses: String? = null,
 )

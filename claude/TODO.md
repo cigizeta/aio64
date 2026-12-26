@@ -1,12 +1,121 @@
 # TODO
 
-**Resume here (2026-12-21), branch `ettore`.** `dante` is squash-merged
-into `main`. Next steps, in this order (developer, 2026-12-21):
+**Resume here (2026-12-23), branch `flavio`.** The dog-fooding list of
+2026-12-23 is exhausted; everything below is pushed. Done that day, each
+with its plan (to move to `done/` once the developer confirms it):
 
-1. Landscape for tablets, perhaps with landscape kept off on phones; it may
-   need a 32 GB PC and a tablet emulator.
-2. The Windows pass.
-3. Game review (game-review-brainstorm.md).
+- Game over on the board: a dialog, then the board turns to analysis and
+  Back goes to Finished (game-end-plan.md).
+- Raise line and Delete from here dropped (drop-raise-delete-plan.md).
+- Game review as a seventh symbol, after Ask AI, blank on live boards; not
+  implemented yet (review-tab-plan.md).
+- Start on Ongoing; coming back keeps the place (start-on-ongoing-plan.md).
+- Chess.com aborted games skipped; the sync summary names unreadable games
+  (unreadable-games-plan.md).
+- Sending: the pressed button reads "Sending…" until Lichess answers; a
+  dialog only on failure (timeout 10 s, no connection, refused), Close
+  takes the move back (sending-dialog-plan.md).
+- Opening a game no longer freezes the desktop for seconds: streams are
+  closed off the UI thread, disconnecting first (stream-close-plan.md).
+- Lichess seeks: a page under More, on both platforms (2026-12-24,
+  seeks-plan.md); the first one posted was accepted. Being dog-fooded.
+
+**Open (2026-12-23):**
+
+- Watched bots, live games of Lichess bots (2026-12-24,
+  watch-bots-plan.md): all written, the Bots page and the board tried on
+  the phone. To try: step 4, Stockfish on a game between bots while reviews
+  wait.
+- Signalling that a game has ended: settled for version 1 (developer,
+  2026-12-24), the points in the two strips are enough, beside the dialog
+  of an ongoing game (game-end-plan.md) and the title of a bots' game. To
+  see once: a bots' game ending while watched. An idea for later, not
+  decided: a badge on each king's square.
+- Game review version 1: implemented and tried on the desktop
+  (game-review-plan.md, its Progress section); constants to tune by
+  dog-fooding.
+- Reviews do not end on the phone when the app is out of sight: Android
+  stops the app to free memory. Written and in use on the phone
+  (2026-12-25), some checks still open: a foreground service while games are queued, a dead
+  Stockfish started again, the hash fixed at 64 MiB, reviews always on two
+  threads (one was too slow) and in two passes, depth 16 then 20, the
+  second only where a symbol is at stake, WDL gone (the bar and the reviews on Elo's
+  formula), no notification for a completed review
+  (review-service-plan.md, "To check").
+- Reviews are interrupted, they never fail: any trouble with Stockfish means
+  a fresh one, and the review resumes. Approved and written (2026-12-25,
+  review-interruptions-plan.md); the tests pass, being dog-fooded.
+- Review again, when the rules have changed since a game's review, and no
+  review without a move by each side: written, first tried by the developer
+  (2026-12-25); the plan's checks are still open (review-again-plan.md).
+- To do after it (developer, 2026-12-25): review levels, by depth alone.
+  Pass 1 / pass 2: 16/20 (today's only level), 18/22, 20/24. Proposed, not
+  settled: one button, "Review deeper", going one level up, offered only for
+  a review made with today's rules.
+- Finished games marked as studied, a checkmark in the list and in the
+  board's title: approved and written (2026-12-25); the tests pass, being
+  dog-fooded (studied-games-plan.md).
+- TV in place of Bots: any Lichess account can be watched, Stockfish only
+  between bots; "monitored" and "watched" accounts. Approved and written
+  (2026-12-25, tv-plan.md); the tests pass, being tried on the phone.
+- Open on Lichess or Chess.com in ☰, and no greyed items there: approved and
+  written (2026-12-25, open-on-site-plan.md); the tests pass, being
+  dog-fooded. The engine's chip on TV with a person playing: settled, the
+  greyed empty box, as wherever the engine is off (hide-eval-bar-plan.md).
+- Move sounds, turned on and off in every board's ☰: approved and written
+  (2026-12-25, move-sounds-plan.md); the tests pass, being dog-fooded. The sounds
+  were chosen by ear on a trial page; to be heard on the phone. Added
+  2026-12-26, tests to be run: a knock when Lichess has the move you sent.
+- No evaluation bar while the engine is off, paused or reviewing, and its
+  chip greyed out and empty whenever it is off: approved and written
+  (2026-12-25, hide-eval-bar-plan.md); the tests pass, being dog-fooded.
+- Ask AI borrows the engine from the reviews, and has a paused one analyze
+  the position: approved and written (2026-12-25,
+  ask-borrows-engine-plan.md); the tests pass, being dog-fooded.
+- Aborted games noticed on TV and on the playing board, and notified: approved
+  and written (2026-12-25, aborted-games-plan.md); the tests pass. To be seen
+  when one happens, which cannot be arranged (developer): it holds up nothing.
+- When Stockfish is updated (its version, its network, or an option that
+  changes how it plays or scores): a second version number, the engine's,
+  beside the rules' (developer, 2026-12-25). Stored with each evaluation and
+  each review, 1 for all those made so far. A review is outdated when either
+  number is older than today's; "Review again" reuses only evaluations of
+  today's engine, so it is just slower after an update. Nothing is cleared:
+  a new evaluation replaces the old one of its position. Not for depth
+  (stored with each result), threads or hash. Not written yet.
+- Android notifications pop up: `IMPORTANCE_HIGH`, then no message
+  category. The app's settings allow pop-ups. alfiere posts the same way
+  (high importance, no category), and under Do Not Disturb it shows in
+  the shade without sound or pop-up, as Aio64 did: Android's own Do Not
+  Disturb behaviour, no code change (the category stays out). The one
+  notification that seemed hidden entirely was probably cancelled by the
+  app (no longer your turn, or the game opened). Confirmed (developer,
+  2026-12-23): with Do Not Disturb off, a notification popped up
+  (notifications-plan.md can move to done/ once the questions below are
+  settled).
+- Notifying while the app is in front: keep posting, or post nothing (the
+  list and the badge already tell)? Asked, not answered.
+- The notification icon's thickness: the developer judges on the phone.
+- Accuracy, in the Finished list and the Review tab: approved and written
+  (2026-12-26, accuracy-plan.md; the definition in accuracy.md); being
+  dog-fooded. A game reviewed before shows "--" until it is reviewed again. To be
+  settled by experience: `HALF_LOSS`, 0.10 now.
+- Windows: quit on session end (found 2026-12-23, upgrading the MSI with
+  Aio64 in the tray). The installer's "Files in Use" dialog, and signing
+  out, ask the app's windows to close, and the X now only hides to the
+  tray. Handle the session-ending message as a real Quit (Stockfish
+  stopped, session saved), so "Close the applications" works. Proposed,
+  not yet approved (tray-plan.md).
+
+**Earlier (2026-12-22), branch `flavio`.** `ettore` is squash-merged
+into `main`: landscape for tablets, the Windows pass (Windows is the tablet
+held sideways), the old desktop screen removed, and Windows notifications
+mirroring Alfiere (toasts, a scheduled `--check` every 15 minutes, dev and
+release channels, the WiX MSI built with
+`-Paio64.release :desktopApp:packageWixMsi`).
+
+Now: dog-fooding, on the phone and with the installed Windows release.
+Then game review (game-review-brainstorm.md).
 
 **In progress (2026-12-22): the navigation redesign on the phone**
 (navigation-redesign.md, plan in navigation-redesign-plan.md, its
@@ -19,8 +128,7 @@ game (game-notes-plan.md); "Fake Stockfish" on the emulator's debug builds
 (fake-engine-plan.md). Step 7, the
 design doc's acceptance criteria, is dog-fooding in daily use, not a
 five-minute check (developer). Once they hold, move both documents to
-`done/`. Desktop untouched, compiling only: its redesign is in the Windows
-pass.
+`done/`. The desktop got the same screens in the Windows pass.
 
 **Done (developer, 2026-12-22): a personal developer signing key.** Made
 with keytool (PKCS12, RSA 4096, alias `aio64`), kept in the gitignored
@@ -500,6 +608,27 @@ resume, read this file, then mentes-v1-design.md.
   free, with no income of any kind, and no money is spent on it: no
   certificate, no paid signing service (developer, 2026-11-12), so the
   MSI is unsigned.
+
+- **If Aio64 ever went to the Microsoft Store** (remarks of 2026-12-23,
+  for a possible future; the Store is not a goal today, see Distribution
+  above). It would ship as an MSIX package, not an MSI:
+  - no installer dialogs at all (the MSI's banner and Welcome artwork
+    exist only for the MSI);
+  - updates downloaded in the background and applied when the app exits,
+    with no "Files in Use" dialog; an app always in the tray rarely
+    exits, so it must close cleanly on Windows' session-end and restart
+    messages, and register to be restarted;
+  - start at sign-in declared in the manifest as a startup task, the user
+    keeping the switch in Settings, Apps, Startup; packaged apps likely
+    cannot write the Run key at all (details unverified);
+  - the link scheme and the notification identity from the manifest too
+    (the package identity is the AUMID): `registerScheme`,
+    `registerIdentity` and `registerStartup` would go;
+  - a clean uninstall by design: no `--uninstall`;
+  - no Windows scheduled task: a manifest background task instead, less
+    needed with Aio64 always in the tray;
+  - the tray icon works as today (a full-trust desktop app).
+  If it becomes real: a plan for an MSIX build beside the MSI.
 
 - Scope (developer, 2026-11-24): Aio64 is **not a PGN editor and not a
   database**. Considered and deliberately not planned, for that reason:

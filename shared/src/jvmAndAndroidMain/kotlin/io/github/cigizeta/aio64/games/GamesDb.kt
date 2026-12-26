@@ -9,6 +9,9 @@ import io.github.cigizeta.aio64.chess.Position
 import io.github.cigizeta.aio64.chess.START_FEN
 import io.github.cigizeta.aio64.lichess.OngoingGame
 import io.github.cigizeta.aio64.lichess.Player
+import io.github.cigizeta.aio64.review.Eval
+import io.github.cigizeta.aio64.review.ReviewRules
+import io.github.cigizeta.aio64.review.StoredReview
 import io.github.cigizeta.aio64.settings.Account
 import io.github.cigizeta.aio64.settings.Site
 import java.nio.file.Files
@@ -32,19 +35,59 @@ import java.nio.file.Path
 class GamesDb(val file: Path) : AutoCloseable {
     private val conn: SQLiteConnection
 
+    // Before init, which runs a transaction.
+    private var depth = 0
+
     init {
         Files.createDirectories(file.toAbsolutePath().parent)
         conn = BundledSQLiteDriver().open(file.toAbsolutePath().toString())
         // A second connection writing (the background sync) makes this one
         // wait up to 10 s instead of failing at once.
         conn.execSQL("PRAGMA busy_timeout = 10000")
-        conn.prepare("PRAGMA journal_mode = WAL").use { it.step() }
         // Off by default in SQLite, per connection: the cascades need it.
         conn.execSQL("PRAGMA foreign_keys = ON")
-        TABLES.forEach { conn.execSQL(it) }
+        prepareOnce()
     }
 
-    private var depth = 0
+    /** The file's setup, once per file per process: on a new file, several
+     * connections running it at once met "database is locked" at a fresh
+     * install's first launch (switching to WAL needs the file alone and may
+     * fail at once instead of waiting). */
+    private fun prepareOnce() {
+        val key = file.toAbsolutePath().normalize().toString()
+        synchronized(prepared) {
+            if (key in prepared) return
+            conn.prepare("PRAGMA journal_mode = WAL").use { it.step() }
+            // One transaction: another process (the `--check` task) waits on
+            // the busy timeout instead of meeting half a schema.
+            transaction {
+                // Reviews made before the single level (a `level` column) are
+                // dropped (developer, 2026-12-23): only a few test reviews existed.
+                val leveled = conn.prepare("SELECT 1 FROM pragma_table_info('reviews') WHERE name = 'level'").use { it.step() }
+                if (leveled) conn.execSQL("DROP TABLE reviews")
+                // The engine's results once were kept by node budget (a `nodes`
+                // column), the first ones without a score: their depth is not
+                // known (2026-12-25), so they are searched again. The saved
+                // reviews stay.
+                val byNodes = conn.prepare("SELECT 1 FROM pragma_table_info('evals') WHERE name = 'nodes'").use { it.step() }
+                if (byNodes) conn.execSQL("DROP TABLE evals")
+                TABLES.forEach { conn.execSQL(it) }
+                // The rules' version came later (2026-12-25): added, the
+                // reviews kept, as made with older rules.
+                val rules = conn.prepare("SELECT 1 FROM pragma_table_info('reviews') WHERE name = 'rules'").use { it.step() }
+                if (!rules) conn.execSQL("ALTER TABLE reviews ADD COLUMN rules INTEGER NOT NULL DEFAULT 0")
+                // The losses came later (2026-12-26): older reviews have none,
+                // so no accuracy until they are made again.
+                val losses = conn.prepare("SELECT 1 FROM pragma_table_info('reviews') WHERE name = 'losses'").use { it.step() }
+                if (!losses) conn.execSQL("ALTER TABLE reviews ADD COLUMN losses TEXT")
+                // Your rating came later (2026-12-24): added, not the table
+                // dropped, whose rows tell which games ended meanwhile.
+                val myRating = conn.prepare("SELECT 1 FROM pragma_table_info('ongoing') WHERE name = 'my_rating'").use { it.step() }
+                if (!myRating) conn.execSQL("ALTER TABLE ongoing ADD COLUMN my_rating INTEGER")
+            }
+            prepared += key
+        }
+    }
 
     /** Runs [work] in one transaction: all of it is written, or none. A
      * transaction inside another is part of the outer one. */
@@ -74,6 +117,18 @@ class GamesDb(val file: Path) : AutoCloseable {
         update("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", key, value)
     }
 
+    fun deleteMeta(key: String) {
+        update("DELETE FROM meta WHERE key = ?", key)
+    }
+
+    /** When [account]'s last sync that ran to the end ended, its site's
+     * other accounts synced with it included, in epoch milliseconds; null if
+     * none ever did. Shown, and used for the daily sync, never to choose
+     * what to read: a game finished during the sync may not be stored yet. */
+    fun syncedAt(account: Account): Long? = meta(syncedKey(account))?.toLongOrNull()
+
+    fun setSyncedAt(account: Account, time: Long) = setMeta(syncedKey(account), time.toString())
+
     /** The account's id, its row created if missing. */
     fun accountId(account: Account): Long {
         update("INSERT OR IGNORE INTO accounts (site, username) VALUES (?, ?)", account.site.key, account.username)
@@ -93,6 +148,10 @@ class GamesDb(val file: Path) : AutoCloseable {
     fun deleteAccount(account: Account) {
         val id = existingId(account) ?: return
         update("DELETE FROM accounts WHERE id = ?", id)
+        // Keyed by name in meta, so not cascaded: an account added again
+        // starts with no notifications on its first read.
+        deleteMeta(listedKey(account))
+        deleteMeta(syncedKey(account))
         closeStatements()
         conn.execSQL("VACUUM")
     }
@@ -170,7 +229,7 @@ class GamesDb(val file: Path) : AutoCloseable {
         // One row per game (site and site id), the copy with the smallest
         // id; SQLite takes the bare columns from the row of MIN.
         val sql = """
-            SELECT $SUMMARY, MIN(g.id) AS gid FROM games g JOIN accounts a ON a.id = g.account_id
+            SELECT $SUMMARY, MIN(g.id) AS gid FROM games g JOIN accounts a ON a.id = g.account_id $REVIEW_JOIN
             WHERE ${where.joinToString(" AND ")}
             GROUP BY g.site, g.site_id
             ORDER BY g.ended_at DESC, gid DESC LIMIT ? OFFSET ?
@@ -218,7 +277,7 @@ class GamesDb(val file: Path) : AutoCloseable {
         // Every copy of a game has the same moves, so the same first ply.
         val sql = """
             SELECT $SUMMARY, MIN(p.ply), MIN(g.id) AS gid
-            FROM positions p JOIN games g ON g.id = p.game_id JOIN accounts a ON a.id = g.account_id
+            FROM positions p JOIN games g ON g.id = p.game_id JOIN accounts a ON a.id = g.account_id $REVIEW_JOIN
             WHERE ${where.joinToString(" AND ")}
             GROUP BY g.site, g.site_id ORDER BY g.ended_at DESC, gid DESC LIMIT ?
         """.trimIndent()
@@ -230,17 +289,26 @@ class GamesDb(val file: Path) : AutoCloseable {
     /** The account's stored game with [siteId], or null. */
     fun game(account: Account, siteId: String): GameRecord? {
         val id = existingId(account) ?: return null
-        return query(
+        return gameWhere("account_id = ? AND site_id = ?", account.site, siteId, id, siteId)
+    }
+
+    /** The stored game [siteId] on [site], whichever account's copy, or
+     * null (the review queue knows games by site and ID). */
+    fun game(site: Site, siteId: String): GameRecord? =
+        gameWhere("site = ? AND site_id = ? ORDER BY id LIMIT 1", site, siteId, site.key, siteId)
+
+    private fun gameWhere(where: String, site: Site, siteId: String, vararg args: Any): GameRecord? =
+        query(
             """
             SELECT white, black, white_rating, black_rating, result, termination, time_control, rated,
               started_at, ended_at, initial_fen, moves
-            FROM games WHERE account_id = ? AND site_id = ?
+            FROM games WHERE $where
             """.trimIndent(),
-            id, siteId,
+            *args,
         ) { st ->
             if (!st.step()) return@query null
             GameRecord(
-                site = account.site,
+                site = site,
                 siteId = siteId,
                 white = st.getText(0),
                 black = st.getText(1),
@@ -256,6 +324,86 @@ class GamesDb(val file: Path) : AutoCloseable {
                 moves = st.getText(11).split(' ').filter { it.isNotEmpty() },
             )
         }
+
+    /** The saved review of the game [siteId] on [site], or null. A game
+     * between two followed accounts is stored twice; both copies carry the
+     * same review (see [saveReview]). */
+    fun review(site: Site, siteId: String): StoredReview? = query(
+        """
+        SELECT r.reviewed_at, r.classes, r.rules, r.losses FROM reviews r JOIN games g ON g.id = r.game_id
+        WHERE g.site = ? AND g.site_id = ? ORDER BY r.reviewed_at DESC LIMIT 1
+        """.trimIndent(),
+        site.key, siteId,
+    ) { st -> if (st.step()) StoredReview(st.getLong(0), st.getText(1), st.getLong(2).toInt(), st.textOrNull(3)) else null }
+
+    /** Saves [review] for every stored copy of the game [siteId] on
+     * [site]; false when the game is not stored. */
+    fun saveReview(site: Site, siteId: String, review: StoredReview): Boolean = update(
+        """
+        INSERT OR REPLACE INTO reviews (game_id, reviewed_at, classes, rules, losses)
+        SELECT id, ?, ?, ?, ? FROM games WHERE site = ? AND site_id = ?
+        """.trimIndent(),
+        review.reviewedAt, review.classes, review.rules, review.losses, site.key, siteId,
+    ) > 0
+
+    // --- The review queue: games by site and ID, first in, first out. ---
+
+    /** Queues the game; false when it is not stored or already queued. */
+    fun enqueue(site: Site, siteId: String, at: Long): Boolean {
+        val game = game(site, siteId) ?: return false
+        if (game.moves.size < ReviewRules.MIN_PLIES) return false
+        return update("INSERT OR IGNORE INTO review_queue (site, site_id, queued_at) VALUES (?, ?, ?)", site.key, siteId, at) > 0
+    }
+
+    fun dequeue(site: Site, siteId: String) {
+        update("DELETE FROM review_queue WHERE site = ? AND site_id = ?", site.key, siteId)
+    }
+
+    /** The queued games, oldest request first. */
+    fun queue(): List<Pair<Site, String>> = query("SELECT site, site_id FROM review_queue ORDER BY queued_at, rowid") { st ->
+        buildList {
+            while (st.step()) {
+                val site = Site.entries.firstOrNull { it.key == st.getText(0) } ?: continue
+                add(site to st.getText(1))
+            }
+        }
+    }
+
+    // --- The games the user marked as studied, stored here or not. ---
+
+    /** Marks the game as studied, or no longer so. */
+    fun setStudied(site: Site, siteId: String, studied: Boolean, at: Long) {
+        if (studied) {
+            update("INSERT OR IGNORE INTO studied (site, site_id, studied_at) VALUES (?, ?, ?)", site.key, siteId, at)
+        } else {
+            update("DELETE FROM studied WHERE site = ? AND site_id = ?", site.key, siteId)
+        }
+    }
+
+    fun studied(): Set<Pair<Site, String>> = query("SELECT site, site_id FROM studied") { st ->
+        buildSet {
+            while (st.step()) {
+                val site = Site.entries.firstOrNull { it.key == st.getText(0) } ?: continue
+                add(site to st.getText(1))
+            }
+        }
+    }
+
+    // --- The engine's results per position, shared by every review. ---
+
+    fun eval(key: String, depth: Int, moves: String): Eval? = query(
+        "SELECT cp, mate, pv FROM evals WHERE fen = ? AND moves = ? AND depth >= ? ORDER BY depth DESC LIMIT 1",
+        key, moves, depth,
+    ) { st ->
+        if (!st.step()) return@query null
+        Eval(st.intOrNull(0), st.intOrNull(1), st.getText(2).split(' ').filter { it.isNotEmpty() })
+    }
+
+    fun saveEval(key: String, depth: Int, moves: String, eval: Eval) {
+        update(
+            "INSERT OR REPLACE INTO evals (fen, moves, depth, cp, mate, pv) VALUES (?, ?, ?, ?, ?, ?)",
+            key, moves, depth, eval.cp, eval.mate, eval.pv.joinToString(" "),
+        )
     }
 
     /** Restricts a query to [accounts] (the ones in Settings); none
@@ -350,12 +498,12 @@ class GamesDb(val file: Path) : AutoCloseable {
         update(
             """
             INSERT OR REPLACE INTO ongoing (account_id, site_id, my_color, opponent, opponent_rating, rated,
-              is_my_turn, seconds_left, fen, last_move)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              is_my_turn, seconds_left, fen, last_move, my_rating)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """.trimIndent(),
             accountId, game.gameId, if (game.myColor == Color.WHITE) "white" else "black", game.opponent.name,
             game.opponent.rating, if (game.rated) 1 else 0, if (game.isMyTurn) 1 else 0, game.secondsLeft, game.fen,
-            game.lastMove,
+            game.lastMove, game.myRating,
         )
     }
 
@@ -364,7 +512,7 @@ class GamesDb(val file: Path) : AutoCloseable {
     internal fun ongoing(accountId: Long): List<OngoingGame> =
         query(
             """
-            SELECT site_id, my_color, opponent, opponent_rating, rated, is_my_turn, seconds_left, fen, last_move
+            SELECT site_id, my_color, opponent, opponent_rating, rated, is_my_turn, seconds_left, fen, last_move, my_rating
             FROM ongoing WHERE account_id = ?
             ORDER BY is_my_turn DESC, seconds_left IS NULL, seconds_left, site_id
             """.trimIndent(),
@@ -382,6 +530,7 @@ class GamesDb(val file: Path) : AutoCloseable {
                             secondsLeft = st.longOrNull(6),
                             fen = st.getText(7),
                             lastMove = st.textOrNull(8),
+                            myRating = st.intOrNull(9),
                         ),
                     )
                 }
@@ -458,15 +607,36 @@ class GamesDb(val file: Path) : AutoCloseable {
         rated = getLong(10) != 0L,
         endedAt = getLong(11),
         thematic = !isNull(12),
+        whiteMovesFirst = textOrNull(12)?.split(' ')?.getOrNull(1) != "b",
+        reviewClasses = textOrNull(13),
+        reviewable = getLong(14) != 0L,
+        reviewLosses = textOrNull(15),
     )
 
     companion object {
         /** The file in the data folder. */
         const val FILE_NAME = "games.sqlite"
 
+        /** The files already set up in this process, by absolute path. */
+        private val prepared = mutableSetOf<String>()
+
+        /** The meta key set once [account]'s ongoing list has been saved.
+         * Lowercase, as usernames are compared without case. */
+        internal fun listedKey(account: Account) = "ongoing-listed:${account.site.key}:${account.username.lowercase()}"
+
+        private fun syncedKey(account: Account) = "synced:${account.site.key}:${account.username.lowercase()}"
+
+        // The instr: two moves or more (ReviewRules.MIN_PLIES), that is a
+        // space between them.
         private const val SUMMARY = "a.site, a.username, g.site_id, g.white, g.black, g.white_rating, " +
-            "g.black_rating, g.result, g.termination, g.speed, g.rated, g.ended_at, g.initial_fen"
-        private const val SUMMARY_COLUMNS = 13
+            "g.black_rating, g.result, g.termination, g.speed, g.rated, g.ended_at, g.initial_fen, r.classes, " +
+            "instr(g.moves, ' ') > 0, r.losses"
+        private const val SUMMARY_COLUMNS = 16
+
+        /** Joined wherever [SUMMARY] is read: the game's review, if any.
+         * Every copy of a game carries the same review, so the copy that
+         * GROUP BY keeps has it. */
+        private const val REVIEW_JOIN = "LEFT JOIN reviews r ON r.game_id = g.id"
 
         private val TABLES = listOf(
             "CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID",
@@ -541,7 +711,60 @@ class GamesDb(val file: Path) : AutoCloseable {
               seconds_left INTEGER,
               fen TEXT NOT NULL,
               last_move TEXT,
+              my_rating INTEGER,
               PRIMARY KEY (account_id, site_id)
+            ) WITHOUT ROWID
+            """.trimIndent(),
+            // Game review: one row per reviewed game, one class code per ply of
+            // its main line in `classes`, and the version of the rules it was
+            // made with (0: before there were versions). `losses`: what each
+            // ply gave away, in ten-thousandths of a point, separated by
+            // spaces, "-" for a forced move. Kept apart from
+            // `games`, which is never rewritten; removed with its game.
+            """
+            CREATE TABLE IF NOT EXISTS reviews (
+              game_id INTEGER PRIMARY KEY REFERENCES games (id) ON DELETE CASCADE,
+              reviewed_at INTEGER NOT NULL,
+              classes TEXT NOT NULL,
+              rules INTEGER NOT NULL DEFAULT 0,
+              losses TEXT
+            )
+            """.trimIndent(),
+            // The games waiting for a review, by site and ID: a game between
+            // two followed accounts is stored twice but queued once. A game
+            // no longer stored (its account deleted) is dropped when reached.
+            """
+            CREATE TABLE IF NOT EXISTS review_queue (
+              site TEXT NOT NULL,
+              site_id TEXT NOT NULL,
+              queued_at INTEGER NOT NULL,
+              PRIMARY KEY (site, site_id)
+            )
+            """.trimIndent(),
+            // The games the user marked as studied, by site and ID, not tied
+            // to `games`: the mark is the user's own work, so it outlives the
+            // game's account and is back if that is added again.
+            """
+            CREATE TABLE IF NOT EXISTS studied (
+              site TEXT NOT NULL,
+              site_id TEXT NOT NULL,
+              studied_at INTEGER NOT NULL,
+              PRIMARY KEY (site, site_id)
+            ) WITHOUT ROWID
+            """.trimIndent(),
+            // The engine's result per searched position, shared by every review:
+            // keyed by the FEN without its move number, the moves the search was
+            // restricted to (empty: all), and the depth. The score is
+            // the side to move's: `cp` or `mate`, the other null.
+            """
+            CREATE TABLE IF NOT EXISTS evals (
+              fen TEXT NOT NULL,
+              moves TEXT NOT NULL,
+              depth INTEGER NOT NULL,
+              cp INTEGER,
+              mate INTEGER,
+              pv TEXT NOT NULL,
+              PRIMARY KEY (fen, moves, depth)
             ) WITHOUT ROWID
             """.trimIndent(),
             // Chess.com: monthly archives; a complete month is never fetched again.
@@ -575,6 +798,21 @@ class AccountGames internal constructor(private val db: GamesDb, val account: Ac
 
     fun saveOngoing(game: OngoingGame) = db.saveOngoing(id, game)
     fun ongoing(): List<OngoingGame> = db.ongoing(id)
+    /** Whether the ongoing list was ever saved (notifications start after it). */
+    var listedOngoing: Boolean
+        get() = db.meta(GamesDb.listedKey(account)) != null
+        set(value) {
+            if (value) db.setMeta(GamesDb.listedKey(account), "1") else db.deleteMeta(GamesDb.listedKey(account))
+        }
+
+    /** When the ongoing list was last read from Lichess and saved, in epoch
+     * milliseconds; kept in the same entry as [listedOngoing]. Null when
+     * never, or when saved before read times were kept (its value "1"). */
+    var ongoingReadAt: Long?
+        get() = db.meta(GamesDb.listedKey(account))?.toLongOrNull()?.takeIf { it > 1 }
+        set(value) {
+            if (value != null) db.setMeta(GamesDb.listedKey(account), value.toString()) else db.deleteMeta(GamesDb.listedKey(account))
+        }
     fun deleteOngoing(siteId: String) = db.deleteOngoing(id, siteId)
 
     /**

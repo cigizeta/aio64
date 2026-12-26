@@ -9,6 +9,8 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -28,7 +30,7 @@ class EngineProcessTest {
         val depth = 20
         val reached = CountDownLatch(1)
         var last: List<InfoLine> = emptyList()
-        val engine = EngineProcess.start(exe, EngineOptions(lines, depth, threads = 1, hashMb = 16)) { fen, info ->
+        val engine = EngineProcess.start(exe, EngineOptions(lines, depth, threads = 1)) { fen, info ->
             assertEquals(START_FEN, fen)
             last = info
             if (info.size == lines && info.all { it.depth == depth }) reached.countDown()
@@ -52,7 +54,7 @@ class EngineProcessTest {
         val otherStarted = CountDownLatch(1)
         val startLines = AtomicInteger()
         val otherLines = AtomicInteger()
-        val engine = EngineProcess.start(exe, EngineOptions(1, depth, threads = 1, hashMb = 16)) { fen, info ->
+        val engine = EngineProcess.start(exe, EngineOptions(1, depth, threads = 1)) { fen, info ->
             if (fen == START_FEN) {
                 startLines.incrementAndGet()
                 if (info.all { it.depth == depth }) reached.countDown()
@@ -81,9 +83,63 @@ class EngineProcessTest {
     }
 
     @Test
+    fun aReviewsSearchStopsAtItsDepthAndGivesTheBoardItsLinesBack() {
+        if (!windows) return
+        val exe = assertNotNullFile(stockfish)
+        val twoLines = CountDownLatch(1)
+        val engine = EngineProcess.start(exe, EngineOptions(lines = 2, depth = 20, threads = 1)) { _, info ->
+            if (info.size == 2) twoLines.countDown()
+        }
+        try {
+            val review = engine.reviewEngine()
+            val shallow = review.search(START_FEN, depth = 8)
+            // The depth binds the main thread; the line may be the other
+            // one's, a little deeper.
+            assertTrue(shallow != null && shallow.depth in 8..20, "the depth did not stop the search: $shallow")
+            engine.analyze(START_FEN)
+            assertTrue(twoLines.await(30, TimeUnit.SECONDS), "the board did not get its two lines back")
+        } finally {
+            engine.close()
+        }
+    }
+
+    @Test
+    fun onlyAnEngineThatEndsByItselfIsReportedDead() {
+        if (!windows) return
+        val exe = assertNotNullFile(stockfish)
+        val before = ProcessHandle.current().children().map { it.pid() }.toList()
+        val died = CountDownLatch(1)
+        val engine = EngineProcess.start(exe, EngineOptions(1, 20, 1), onDied = { died.countDown() }) { _, _ -> }
+        assertTrue(engine.alive)
+        ProcessHandle.current().children().filter { it.pid() !in before }.forEach { it.destroyForcibly() }
+        assertTrue(died.await(10, TimeUnit.SECONDS), "its end was not reported")
+        assertFalse(engine.alive)
+        assertNull(engine.reviewEngine().search(START_FEN, depth = 5))
+        engine.close()
+
+        val closed = CountDownLatch(1)
+        EngineProcess.start(exe, EngineOptions(1, 20, 1), onDied = { closed.countDown() }) { _, _ -> }.close()
+        assertFalse(closed.await(1, TimeUnit.SECONDS), "closed on purpose, reported dead")
+    }
+
+    @Test
+    fun aReviewsSearchDoesNotWaitForASilentEngine() {
+        if (!windows) return
+        val exe = assertNotNullFile(stockfish)
+        // Any real search is silent for a millisecond before depth 40.
+        val engine = EngineProcess.start(exe, EngineOptions(1, 20, 1), silenceMs = 1) { _, _ -> }
+        try {
+            assertFailsWith<EngineException> { engine.reviewEngine().search(START_FEN, depth = 40) }
+            assertTrue(engine.lastLines.size in 1..20, "last lines: ${engine.lastLines}")
+        } finally {
+            engine.close()
+        }
+    }
+
+    @Test
     fun missingExecutableGivesAPlainMessage() {
         val e = assertFailsWith<EngineException> {
-            EngineProcess.start(File("no-such-stockfish.exe"), EngineOptions(3, 20, 1, 16)) { _, _ -> }
+            EngineProcess.start(File("no-such-stockfish.exe"), EngineOptions(3, 20, 1)) { _, _ -> }
         }
         assertTrue(e.message!!.contains("reinstall Aio64"))
     }

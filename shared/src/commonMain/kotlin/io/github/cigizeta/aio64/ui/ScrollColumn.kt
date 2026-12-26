@@ -25,6 +25,10 @@ fun ScrollColumn(
     val scroll = rememberScrollState()
     Box(modifier) {
         Column(Modifier.verticalScroll(scroll).then(inner), verticalArrangement = verticalArrangement, content = content)
-        VerticalScrollbarFor(scroll, Modifier.align(Alignment.CenterEnd).fillMaxHeight())
+        // Sized by the column, never sizing it: a bare fillMaxHeight made the
+        // box (and a dialog around it) as tall as the window on Windows.
+        Box(Modifier.matchParentSize()) {
+            VerticalScrollbarFor(scroll, Modifier.align(Alignment.CenterEnd).fillMaxHeight())
+        }
     }
 }

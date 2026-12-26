@@ -6,7 +6,7 @@ import io.github.cigizeta.aio64.chess.GameTree
  * How [tree]'s game ended, for the line below its moves: "1-0 · Black
  * resigned"; null when there is no result (a live game, a new board).
  *
- * A played game's end is known from its site. Anything else is a pasted PGN:
+ * A played or watched game's end is known from its site. Anything else is a pasted PGN:
  * it is shown as written, and nothing is worked out from the board, whose
  * moves may since be the user's own.
  */
@@ -16,10 +16,11 @@ internal fun gameEnd(tree: GameTree): String? {
     val shown = when (result) {
         "1-0", "0-1" -> result
         "1/2-1/2" -> "½-½"
-        else -> return null
+        // Over without a result.
+        else -> return if (tree.watched?.over == true) "Game aborted" else null
     }
     val termination = tree.headers["Termination"]?.takeIf { it.isNotBlank() && it != "?" }
-    val how = if (tree.isPlayedGame) howItEnded(termination, result) else termination
+    val how = if (tree.isPlayedGame || tree.watched != null) howItEnded(termination, result) else termination
     return listOfNotNull(shown, how).joinToString(" · ")
 }
 

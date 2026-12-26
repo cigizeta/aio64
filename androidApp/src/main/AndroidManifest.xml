@@ -7,6 +7,16 @@
     <!-- The opponent's moves and game endings (Android 13 and later asks the user). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Game reviews go on with the app out of sight and the screen off (ReviewService). Granted
+         without asking. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <!-- The reviews still queued go on after the phone was off (ResumeReceiver). Granted without
+         asking. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <!-- The Ask AI tab lists the AI apps installed: Android hides other apps unless the kind
          looked for is declared here. -->
     <queries>
@@ -45,5 +55,26 @@
                 <data android:scheme="io.github.cigizeta.aio64" android:host="lichess-token" />
             </intent-filter>
         </activity>
+
+        <!-- specialUse: no other type describes a chess engine at work, and dataSync and
+             mediaProcessing are limited to 6 hours in 24. -->
+        <service
+            android:name=".ReviewService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Analyzes the finished chess games the user asked to review, with a chess engine running on the device, until the reviews are done." />
+        </service>
+
+        <!-- Not exported: the system's own broadcasts arrive all the same. -->
+        <receiver
+            android:name=".ResumeReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

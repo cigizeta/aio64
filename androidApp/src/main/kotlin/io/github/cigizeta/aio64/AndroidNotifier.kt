@@ -12,6 +12,7 @@ import androidx.core.app.NotificationManagerCompat
 import io.github.cigizeta.aio64.games.GameRecord
 import io.github.cigizeta.aio64.lichess.MoveNotifier
 import io.github.cigizeta.aio64.lichess.OngoingGame
+import io.github.cigizeta.aio64.lichess.abortedText
 import io.github.cigizeta.aio64.lichess.endedText
 import io.github.cigizeta.aio64.lichess.movedText
 
@@ -26,12 +27,15 @@ class AndroidNotifier(context: Context) : MoveNotifier {
     private val manager = NotificationManagerCompat.from(app)
 
     init {
-        // A channel's sound and vibration are fixed once created: a change
-        // needs a new channel ID, and the old one deleted.
+        // A channel's importance, sound and vibration are fixed once
+        // created: a change needs a new channel ID, and the old ones deleted.
         manager.deleteNotificationChannel("moves")
-        // The default sound, never a vibration (developer, 2026-12-22).
+        manager.deleteNotificationChannel("moves-sound")
+        // High importance pops the notification up as a banner, then it stays
+        // in the shade (developer, 2026-12-23); the default sound, never a
+        // vibration (developer, 2026-12-22).
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Moves and results", NotificationManager.IMPORTANCE_DEFAULT).apply {
+            NotificationChannel(CHANNEL, "Moves and results", NotificationManager.IMPORTANCE_HIGH).apply {
                 description = "The opponent's moves and the end of your Lichess correspondence games"
                 enableVibration(false)
                 vibrationPattern = null
@@ -39,14 +43,20 @@ class AndroidNotifier(context: Context) : MoveNotifier {
         )
     }
 
-    override fun moved(game: OngoingGame) {
-        val (title, text) = movedText(game)
+    override fun moved(game: OngoingGame, before: OngoingGame?) {
+        val (title, text) = movedText(game, before)
         post(game.gameId, title, text, ended = false)
     }
 
     override fun ended(record: GameRecord, me: String) {
         val (title, text) = endedText(record, me)
         post(record.siteId, title, text, ended = true)
+    }
+
+    // Tapped, the app says that the game is no longer being played.
+    override fun aborted(game: OngoingGame) {
+        val (title, text) = abortedText(game)
+        post(game.gameId, title, text, ended = false)
     }
 
     override fun cancel(gameId: String) {
@@ -69,12 +79,14 @@ class AndroidNotifier(context: Context) : MoveNotifier {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val notification = NotificationCompat.Builder(app, CHANNEL)
-            .setSmallIcon(R.drawable.ic_launcher_monochrome)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setContentText(text)
             .setContentIntent(tap)
             .setAutoCancel(true)
-            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            // No category: as a message (CATEGORY_MESSAGE) from no known
+            // person, Do Not Disturb silenced it and never popped it up;
+            // alfiere, with none, pops up (developer, 2026-12-23).
             .setVibrate(null)
             .build()
         try {
@@ -86,7 +98,7 @@ class AndroidNotifier(context: Context) : MoveNotifier {
     }
 
     companion object {
-        private const val CHANNEL = "moves-sound"
+        private const val CHANNEL = "moves-popup"
         const val ACTION_OPEN = "io.github.cigizeta.aio64.OPEN_GAME"
         const val EXTRA_GAME = "game"
         const val EXTRA_ENDED = "ended"

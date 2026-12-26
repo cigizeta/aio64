@@ -55,8 +55,8 @@ sealed interface Parsed {
     data class Game(val record: GameRecord) : Parsed
     /** Still in progress: only its ID is kept. */
     data class Ongoing(val siteId: String, val startedAt: Long) : Parsed
-    /** Not stored: unplayed (aborted), a variant, not standard chess. */
-    data class Skipped(val siteId: String?) : Parsed
+    /** Not stored: unplayed ([aborted]), or not standard chess, a variant. */
+    data class Skipped(val siteId: String?, val aborted: Boolean = false) : Parsed
     /** Unreadable or inconsistent. */
     data class Rejected(val reason: String) : Parsed
 }

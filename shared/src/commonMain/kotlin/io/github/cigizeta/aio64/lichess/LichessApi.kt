@@ -7,6 +7,8 @@ class LichessException(
     message: String,
     val retryAfterMillis: Long? = null,
     val offline: Boolean = false,
+    /** Lichess has no such thing (HTTP 404). */
+    val notFound: Boolean = false,
 ) : Exception(message)
 
 /** How a play action went: done, not sent for lack of a connection, or
@@ -23,16 +25,6 @@ sealed interface Sent {
  * alive, and the reader drops them at once. */
 interface LineStream : AutoCloseable {
     fun next(): String?
-}
-
-/** How Aio64 asks for a correspondence game, as a seek or a challenge.
- * Always with days per move: Aio64 never asks for unlimited games, and a
- * seek without days would be a real-time 10+5 seek. */
-data class GameRequest(val days: Int, val rated: Boolean, val color: String) {
-    init {
-        require(days in DAYS_PER_MOVE) { "days per move must be one of $DAYS_PER_MOVE" }
-        require(color in setOf("white", "black", "random")) { "color must be white, black or random" }
-    }
 }
 
 /** The two requests that check a token before it is stored. They block. */
@@ -54,26 +46,22 @@ interface TokenApi {
 interface LichessApi {
     fun ongoing(): List<OngoingGame>
 
-    /** When the side to move runs out of time in each of [gameIds], in
-     * epoch milliseconds: the last move's time plus the days per move (in
-     * correspondence, each move gives back the whole time). One request for
-     * all; games without a clock are left out. */
-    fun deadlines(gameIds: List<String>): Map<String, Long>
+    /** What [ongoing] lacks, for each of [gameIds]: when the side to move
+     * runs out of time (the last move's time plus the days per move: in
+     * correspondence, each move gives back the whole time) and both
+     * players' ratings. One request for all. */
+    fun exportInfo(gameIds: List<String>): Map<String, ExportInfo>
 
-    fun challenges(): ChallengeLists
-
-    /** Every correspondence seek in the lobby. Undocumented endpoint: it may
-     * change or fail without notice. */
+    /** The correspondence seeks in the lobby, everyone's, newest first and
+     * limited in number. Undocumented endpoint: it may change or fail
+     * without notice. */
     fun lobbySeeks(): List<Seek>
 
     /** Posts a correspondence seek; returns its ID. */
-    fun postSeek(request: GameRequest): String
+    fun postSeek(request: SeekRequest): String
 
-    fun acceptChallenge(id: String)
-
-    fun declineChallenge(id: String)
-
-    fun cancelChallenge(id: String)
+    /** The token owner's correspondence rating. */
+    fun myRating(): MyRating
 
     fun move(gameId: String, uci: String)
 

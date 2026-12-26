@@ -1,6 +1,7 @@
 package io.github.cigizeta.aio64.lichess
 
 import io.github.cigizeta.aio64.chess.Color
+import io.github.cigizeta.aio64.chess.Position
 import io.github.cigizeta.aio64.games.GameRecord
 
 /**
@@ -10,43 +11,54 @@ import io.github.cigizeta.aio64.games.GameRecord
  * the desktop has none.
  */
 interface MoveNotifier {
-    /** The opponent moved in [game]: it is your turn. */
-    fun moved(game: OngoingGame)
+    /** It became your turn in [game]: the opponent moved, or it just started with you as White.
+     * [before] is the game as stored at the previous read, or null. */
+    fun moved(game: OngoingGame, before: OngoingGame?)
 
     /** [record] ended, not by your own doing; [me] is the token's owner. */
     fun ended(record: GameRecord, me: String)
+
+    /** [game], as last read, was aborted: whoever did it, as Lichess does
+     * not say, and Aio64 cannot abort (developer, 2026-12-25). It is not
+     * stored: there is nothing to open. */
+    fun aborted(game: OngoingGame)
 
     /** The game's notification, if any, goes away. */
     fun cancel(gameId: String)
 }
 
 /**
- * The games of [listed] in which the opponent has moved since [stored]:
- * your turn now, and before either theirs or another last move. A game
- * not stored yet counts when a move was made in it (the opponent opened).
- * Nothing at all when nothing is stored: the first read after a token
- * would otherwise notify every game where it is your turn.
+ * The games of [listed] in which it became your turn since [stored]: your
+ * turn now, and before either theirs or another last move. A game not
+ * stored yet counts whenever it is your turn, moves or not: a game just
+ * started where you are White (accepted elsewhere, as Aio64 has no
+ * challenges) is your turn too. Nothing at all unless [listedBefore]: the
+ * first read after a token would otherwise notify every game where it is
+ * your turn. An empty [stored] after a read is a real "no games".
  */
-fun opponentMoved(stored: List<OngoingGame>, listed: List<OngoingGame>): List<OngoingGame> {
-    if (stored.isEmpty()) return emptyList()
+fun opponentMoved(stored: List<OngoingGame>, listed: List<OngoingGame>, listedBefore: Boolean): List<OngoingGame> {
+    if (!listedBefore) return emptyList()
     val before = stored.associateBy { it.gameId }
     return listed.filter { game ->
         if (!game.isMyTurn) return@filter false
-        val old = before[game.gameId] ?: return@filter game.lastMove != null
+        val old = before[game.gameId] ?: return@filter true
         !old.isMyTurn || old.lastMove != game.lastMove
     }
 }
 
-/** Endings that come with the last move: whoever made it ended the game. */
-private val BY_MOVE = setOf("checkmate", "stalemate", "repetition", "fifty-move", "insufficient")
+/** Drawn endings that come with the last move: whoever made it ended the
+ * game. */
+private val DRAWN_BY_MOVE = setOf("stalemate", "repetition", "fifty-move", "insufficient")
 
 /**
- * Whether [record], which was [before] when last read, ended on the
- * opponent's side: not your resignation, nor a game your own last move
- * ended. [acted] is set when you moved, resigned or answered a draw in
- * this app since: then the ending is yours, whatever it was.
+ * Whether [record] ended on the opponent's side: not your resignation, nor
+ * a game your own last move ended. Told from the game itself, never from
+ * whose turn it was when last read: several moves may have been played
+ * since, yours on Lichess's own page included. [acted] is set when you
+ * moved, resigned or answered a draw in this app since: then the ending is
+ * yours, whatever it was.
  */
-fun endedByOpponent(record: GameRecord, before: OngoingGame, me: String, acted: Boolean): Boolean {
+fun endedByOpponent(record: GameRecord, me: String, acted: Boolean): Boolean {
     if (acted) return false
     val won = when (record.result) {
         "1-0" -> record.white.equals(me, ignoreCase = true)
@@ -55,20 +67,37 @@ fun endedByOpponent(record: GameRecord, before: OngoingGame, me: String, acted: 
     }
     return when (record.termination) {
         "resignation" -> won == true
-        in BY_MOVE -> !before.isMyTurn
+        "checkmate" -> won == false
+        in DRAWN_BY_MOVE -> whiteMovedLast(record) != record.white.equals(me, ignoreCase = true)
         else -> true
     }
+}
+
+private fun whiteMovedLast(record: GameRecord): Boolean {
+    val whiteStarts = record.initialFen?.split(' ')?.getOrNull(1) != "b"
+    return (record.moves.size % 2 == 1) == whiteStarts
 }
 
 /** "Bob (1900)", "Bob" without a rating. */
 fun playerLabel(name: String, rating: Int?): String = if (rating == null) name else "$name ($rating)"
 
-/** A move notification's title and text: "Bob (1900)", "Played Ng1-f3. Your turn." */
-fun movedText(game: OngoingGame): Pair<String, String> {
-    val move = game.lastMove?.let { describeMove(game.fen, it) }
-    val text = if (move == null) "Your turn." else "Played $move. Your turn."
+/** A move notification's title and text: "Bob (1900)", "Played Nxe5+. Your turn.";
+ * "New game. Your turn." when nothing was played yet (you are White); just
+ * "Your turn." when the move cannot be told from [before], the game as
+ * stored at the previous read. */
+fun movedText(game: OngoingGame, before: OngoingGame?): Pair<String, String> {
+    val move = game.lastMove?.let { uci -> before?.let { sanOf(it.fen, uci, game.fen) } }
+    val text = when {
+        game.lastMove == null -> "New game. Your turn."
+        move == null -> "Your turn."
+        else -> "Played $move. Your turn."
+    }
     return playerLabel(game.opponent.name, game.opponent.rating) to text
 }
+
+/** An aborted game's title and text: "Bob (1900)", "Game aborted." */
+fun abortedText(game: OngoingGame): Pair<String, String> =
+    playerLabel(game.opponent.name, game.opponent.rating) to "Game aborted."
 
 /** An ending's title and text: "Bob (1900)", "You won by resignation." */
 fun endedText(record: GameRecord, me: String): Pair<String, String> {
@@ -89,39 +118,14 @@ fun endedText(record: GameRecord, me: String): Pair<String, String> {
 }
 
 /**
- * [uci] in long algebraic form, "Ng1-f3", "e7-e8=Q", "O-O", read from
- * [fen], the position after the move: the piece now on the target square.
- * Captures are not told apart (the position before is not known). Null
- * if the move or the position cannot be read.
+ * [uci] in SAN ("Nxe5+", "O-O", "e8=Q#"), as in PGNs, played on
+ * [beforeFen]. Null unless that leads to [afterFen]'s placement: a move
+ * the position before does not explain (more than one move since, an
+ * unreadable FEN) has no single SAN.
  */
-fun describeMove(fen: String, uci: String): String? {
-    if (uci.length < 4) return null
-    val from = uci.substring(0, 2)
-    val to = uci.substring(2, 4)
-    val piece = pieceAt(fen, to) ?: return null
-    val letter = piece.uppercaseChar()
-    if (letter == 'K' && kotlin.math.abs(from[0] - to[0]) == 2) return if (to[0] > from[0]) "O-O" else "O-O-O"
-    val promotion = uci.getOrNull(4)?.let { "=${it.uppercaseChar()}" } ?: ""
-    val prefix = if (letter == 'P' || promotion.isNotEmpty()) "" else letter.toString()
-    return "$prefix$from-$to$promotion"
-}
-
-/** The FEN letter on [square] ("e4"), or null if empty or unreadable. */
-private fun pieceAt(fen: String, square: String): Char? {
-    val file = square[0] - 'a'
-    val rank = square[1] - '1'
-    if (file !in 0..7 || rank !in 0..7) return null
-    val rows = fen.substringBefore(' ').split('/')
-    if (rows.size != 8) return null
-    var col = 0
-    for (c in rows[7 - rank]) {
-        if (c.isDigit()) {
-            col += c - '0'
-        } else {
-            if (col == file) return c
-            col++
-        }
-        if (col > file) return null
-    }
-    return null
+fun sanOf(beforeFen: String, uci: String, afterFen: String): String? {
+    val before = Position.fromFen(beforeFen) ?: return null
+    val move = before.moveFromUci(uci) ?: return null
+    if (before.play(move).fen.substringBefore(' ') != afterFen.substringBefore(' ')) return null
+    return before.san(move)
 }

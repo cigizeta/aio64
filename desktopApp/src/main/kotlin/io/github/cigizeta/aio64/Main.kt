@@ -1,8 +1,6 @@
 package io.github.cigizeta.aio64
 
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -15,8 +13,9 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
-import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -40,9 +39,10 @@ import io.github.cigizeta.aio64.lichess.HttpTokenApi
 import io.github.cigizeta.aio64.lichess.LichessException
 import io.github.cigizeta.aio64.lichess.LichessOAuth
 import io.github.cigizeta.aio64.lichess.LichessToken
-import io.github.cigizeta.aio64.lichess.Sent
+import io.github.cigizeta.aio64.lichess.TvGames
 import io.github.cigizeta.aio64.lichess.lichessAccount
 import io.github.cigizeta.aio64.notes.NoteStore
+import io.github.cigizeta.aio64.toast.registerStartup
 import io.github.cigizeta.aio64.settings.CredentialStore
 import io.github.cigizeta.aio64.settings.DataDir
 import io.github.cigizeta.aio64.settings.EngineOptions
@@ -60,6 +60,7 @@ import io.github.cigizeta.aio64.toast.unregisterAll
 import io.github.cigizeta.aio64.wikibook.StoredWikibook
 import io.github.cigizeta.aio64.wikibook.WikiReader
 import io.github.cigizeta.aio64.wikibook.WikiStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -67,6 +68,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jetbrains.skia.Data
@@ -109,7 +111,9 @@ fun main(args: Array<String>) {
     }
 
     // A toast's click starts Aio64 with its link: the game to open.
-    val clicked = args.firstOrNull()?.let(::clickedGame)
+    val clicked = args.firstOrNull()?.let(::clickedLink)
+    // Started by Windows at sign-in: hidden in the tray (developer).
+    val startHidden = "--tray" in args
 
     // One window per data folder: a second start hands its game to the
     // first (or just raises it) and ends.
@@ -118,6 +122,9 @@ fun main(args: Array<String>) {
     // The packaged exe (dev or release) owns the link a toast opens; under
     // `run` there is none, and the link stays the packaged dev exe's.
     exe?.let { path -> runCatching { registerScheme(path) }.onFailure { it.printStackTrace() } }
+    // Started at sign-in, hidden in the tray, unless turned off in Windows
+    // Settings (which this never overrides); never under `run`.
+    exe?.let { path -> runCatching { registerStartup(path) }.onFailure { it.printStackTrace() } }
     // The background check, every 15 minutes with Aio64 closed: created (or
     // pointed at a moved exe) at every start of the packaged exe.
     exe?.let { path -> Thread({ ScheduledTask.ensure(path)?.let(System.err::println) }, "task").apply { isDaemon = true }.start() }
@@ -156,20 +163,30 @@ fun main(args: Array<String>) {
     // Back where the user left: the tab, the board or the list, and the
     // list positions; one board of each kind, as on Android.
     if (saved != null) state.restorePlace(saved.portraitPlace())
+    // A start opens on Ongoing (developer, 2026-12-23); the list positions
+    // above stay. Minimizing keeps the process, so where the user was. A
+    // clicked toast's game opens later, over it.
+    state.showOngoing()
     state.useOneBoard()
     // The account first: setting it goes to page 1.
     state.filterFinished(saved?.finishedAccount)
     state.finishedPage = saved?.finishedPage ?: 0
     state.analysisTab = PortraitTab.entries.firstOrNull { it.name == saved?.analysisTab } ?: PortraitTab.Moves
     state.aiApp = currentSettings.aiApp
-    // An ended game stays on the playing board; Analyse copies it.
+    state.seekChoices = currentSettings.seek.normalized()
+    state.soundOn = currentSettings.sound
+    state.playSound = ::playMoveSound
+    // An ended game stays on the playing board until its game over dialog
+    // is closed, then goes to analysis.
     state.keepEndedOnPlayingBoard = true
 
     // The bundled Stockfish: Compose's app resources folder holds it, both
     // under `run` and in the installed app (see fetchStockfish in the build).
-    val launcher = EngineProcess.launcher {
+    val stockfish = {
         java.io.File(System.getProperty("compose.application.resources.dir").orEmpty(), "stockfish.exe")
     }
+    // One Stockfish: game reviews borrow it (see AnalysisState).
+    val launcher = EngineProcess.launcher(stockfish, onDied = { dead -> EventQueue.invokeLater { state.engineDied(dead) } })
     // One thread starts engines in order, so quick option changes cannot
     // race: the last options win.
     val engineStarter = Executors.newSingleThreadExecutor { Thread(it, "engine-start").apply { isDaemon = true } }
@@ -180,7 +197,7 @@ fun main(args: Array<String>) {
             try {
                 state.attachEngine(launcher.start(options, state::onEngineLines))
             } catch (e: EngineException) {
-                state.attachEngine(null, "Engine failed to start: ${e.message}")
+                EventQueue.invokeLater { state.engineNotStarted(e.message.orEmpty()) }
             }
         }
     }
@@ -197,9 +214,14 @@ fun main(args: Array<String>) {
     // One note per game, as on Android.
     state.notes = NotesState(NoteStore(DataDir.path.resolve("game-notes").toFile()))
 
+    // The latest only, for us to reproduce it (the installed app has no
+    // console); never sent anywhere.
+    state.onReviewProblem = { text ->
+        runCatching { DataDir.path.resolve("review-problem.txt").toFile().writeText(text) }
+    }
     // The engine starts in the background so the window opens at once.
+    state.restartEngine = { startEngine(currentSettings.engineOptions()) }
     startEngine(currentSettings.engineOptions())
-
     // Lichess correspondence games: alive as long as the app, restarted when
     // the token changes. Its state is Compose state, so it runs on the UI
     // thread; its blocking calls go to the IO threads.
@@ -207,14 +229,21 @@ fun main(args: Array<String>) {
     // Dispatchers.Main would need kotlinx-coroutines-swing, which the app
     // does not include.
     val appScope = CoroutineScope(SupervisorJob() + UiDispatcher)
+    appScope.launch { state.loadStudied() }
+    // Game reviews, with the window open or hidden in the tray.
+    appScope.launch { state.runReviewQueue() }
     // Toasts for the opponent's moves and endings, as the phone's
     // notifications; a click opens the game in Aio64, through the link the
     // packaged exe registered (developer, 2026-12-22).
     val notifier = DesktopNotifier { gameId, ended -> ClickedGame(gameId, ended).link }
     // The live game on the board of a window in sight: seen, not notified.
-    fun onBoard(gameId: String) = !windowMinimized && state.boardShown && state.tree.live?.gameId == gameId
+    fun onBoard(gameId: String) = !windowMinimized && !windowHidden && state.boardShown && state.tree.live?.gameId == gameId
+    // One for both services: ordinary requests to Lichess go one at a time.
+    val lichessApi = HttpLichessApi(token = { lichessToken })
+    val tv = TvGames(lichessApi, Dispatchers.IO, currentSettings.watchedAccounts)
+    state.tv = tv
     val correspondence = Correspondence(
-        api = HttpLichessApi(token = { lichessToken }),
+        api = lichessApi,
         store = localGames,
         owner = { lichessAccount(currentSettings.lichessTokenOwner) },
         scope = appScope,
@@ -230,6 +259,26 @@ fun main(args: Array<String>) {
     )
     correspondence.restart()
 
+    // The daily sync of the finished games, as the phone's (developer,
+    // 2026-12-24), while Aio64 runs, in the tray too. Looked at every hour
+    // rather than at a fixed time, so that a day missed (asleep, not running)
+    // is caught up, and a failure tried again. A minute in, to leave the
+    // start alone.
+    appScope.launch {
+        delay(60_000)
+        while (true) {
+            try {
+                if (localGames.syncDue()) state.gamesChanged()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // The database busy or unreadable: the next hour tries again.
+                e.printStackTrace()
+            }
+            delay(60 * 60_000L)
+        }
+    }
+
     // Playing: the board's confirmed moves, resign and draws go to Lichess;
     // a refused move leaves the board. The game stream's updates reach the
     // board's live tree.
@@ -237,27 +286,19 @@ fun main(args: Array<String>) {
     state.lichessOwner = { currentSettings.lichessTokenOwner }
     correspondence.onGameUpdate = state::applyLive
     correspondence.onSync = state::syncChanged
+    // Each send's serial goes back with its reply, so that a late reply to
+    // a send that timed out cannot end a later one's dialog.
     state.onLiveMove = { live, move ->
-        appScope.launch {
-            when (val sent = correspondence.move(live.gameId, move.uci)) {
-                Sent.Done -> state.moveSent(live.gameId)
-                // No message: the connection line shows what is true now.
-                Sent.Offline -> state.moveNotSent(live.gameId)
-                is Sent.Refused -> state.moveRefused(live.gameId, move, sent.message)
-            }
-        }
-    }
-    // Draws and resigning go the same way as a move.
-    fun actionResult(gameId: String, sent: Sent) = when (sent) {
-        Sent.Done -> state.actionSent(gameId)
-        Sent.Offline -> state.actionNotSent(gameId)
-        is Sent.Refused -> state.actionRefused(gameId, sent.message)
+        val serial = state.sendSerial
+        appScope.launch { state.sendResult(serial, correspondence.move(live.gameId, move.uci)) }
     }
     state.onResign = { gameId ->
-        appScope.launch { actionResult(gameId, correspondence.resign(gameId)) }
+        val serial = state.sendSerial
+        appScope.launch { state.sendResult(serial, correspondence.resign(gameId)) }
     }
     state.onDraw = { gameId, accept ->
-        appScope.launch { actionResult(gameId, correspondence.draw(gameId, accept)) }
+        val serial = state.sendSerial
+        appScope.launch { state.sendResult(serial, correspondence.draw(gameId, accept)) }
     }
 
     val oauth = LichessOAuth()
@@ -272,6 +313,8 @@ fun main(args: Array<String>) {
         val account = lichessAccount(owner) ?: return
         state.settingsOpen = false
         state.aboutOpen = false
+        state.seeksOpen = false
+        state.tvOpen = false
         appScope.launch {
             if (game.ended) {
                 val record = withContext(Dispatchers.IO) { localGames.game(account, game.gameId) }
@@ -285,18 +328,24 @@ fun main(args: Array<String>) {
     }
     clicked?.let(::openGame)
 
-    // Another Aio64 started: this window comes to the front, on the game
-    // of a toast's click if that was it.
+    // The window: hidden in the tray (closed, or started at sign-in) or
+    // shown. Another Aio64 started, or the tray's click: shown, in front,
+    // on the game of a toast's click if that was it.
+    var shown by mutableStateOf(!startHidden)
     var raises by mutableStateOf(0)
+    fun raise() {
+        shown = true
+        raises++
+    }
     instance.listen { message ->
         EventQueue.invokeLater {
             when {
-                message == Instance.RAISE -> raises++
-                // The background check found this window open: it does the
+                message == Instance.RAISE -> raise()
+                // The background check found Aio64 running: it does the
                 // work itself, so nothing to do.
                 message == Instance.UPDATE -> Unit
                 else -> ClickedGame.fromMessage(message)?.let {
-                    raises++
+                    raise()
                     openGame(it)
                 }
             }
@@ -306,11 +355,11 @@ fun main(args: Array<String>) {
     application {
         val windowState = rememberWindowState(
             placement = if (savedWindow?.maximized == true) WindowPlacement.Maximized else WindowPlacement.Floating,
-            size = savedWindow?.let { DpSize(it.width.dp, it.height.dp) } ?: initialWindowSize(),
+            size = savedWindow?.let { DpSize(it.width.dp, it.height.dp) } ?: minimumWindowSize().let { DpSize(it.width.dp, it.height.dp) },
             position = savedWindow?.let { WindowPosition(it.x.dp, it.y.dp) } ?: WindowPosition(Alignment.Center),
         )
         var settings by remember { mutableStateOf(currentSettings) }
-        // What the Lichess Token section shows below its button.
+        // What the Lichess token section shows below its button.
         var tokenStatus by remember { mutableStateOf<String?>(null) }
         var tokenBusy by remember { mutableStateOf(false) }
         var engineRestart by remember { mutableStateOf<Job?>(null) }
@@ -321,7 +370,9 @@ fun main(args: Array<String>) {
             settingsStore.save(new)
         }
         state.onAiAppChosen = { id -> updateSettings(settings.copy(aiApp = id)) }
-
+        state.onSeekChoices = { choices -> updateSettings(settings.copy(seek = choices)) }
+        state.onSound = { on -> updateSettings(settings.copy(sound = on)) }
+        tv.onAccounts = { accounts -> updateSettings(settings.copy(watchedAccounts = accounts)) }
         /** Deletes the token here at once, then revokes it on Lichess. */
         fun dropToken() {
             val token = lichessToken
@@ -342,7 +393,7 @@ fun main(args: Array<String>) {
         /** Stores a token already checked. Null when done, else a message. */
         fun storeToken(token: String, checked: LichessToken.Check.Ok): String? {
             val updated = LichessToken.withOwner(settings, checked.owner, checked.expires)
-                ?: return "The token belongs to ${checked.owner}, who is not among the accounts, " +
+                ?: return "The token belongs to ${checked.owner}, who is not among the monitored accounts, " +
                     "and there are already $MAX_ACCOUNTS: delete one first."
             try {
                 tokenStore.save(token)
@@ -400,11 +451,20 @@ fun main(args: Array<String>) {
 
         // A game seen on the board: its toast goes, as on the phone.
         LaunchedEffect(Unit) {
-            snapshotFlow { Triple(state.boardShown, state.tree.live?.gameId, windowState.isMinimized) }
-                .collect { (_, gameId, minimized) ->
-                    windowMinimized = minimized
+            snapshotFlow { Triple(state.boardShown, state.revision, windowState.isMinimized to shown) }
+                .collect { (_, _, window) ->
+                    windowMinimized = window.first
+                    state.minimized = window.first
+                    windowHidden = !window.second
+                    val gameId = state.tree.live?.gameId
                     if (gameId != null && onBoard(gameId)) notifier.cancel(gameId)
                 }
+        }
+
+        // Hidden in the tray: the board's search stops, as on Android when
+        // the app leaves the screen (the review queue goes on).
+        LaunchedEffect(Unit) {
+            snapshotFlow { shown }.drop(if (shown) 1 else 0).collect { state.appHidden(!it) }
         }
 
         // Saved one second after the last change (boards, place or window),
@@ -417,11 +477,11 @@ fun main(args: Array<String>) {
                 }
         }
 
-        // The X asks first (developer, 2026-12-22); once confirmed, the
-        // window goes at once and the rest closes behind it: closing the
-        // Lichess streams and stopping Stockfish can take seconds, which
-        // made the X seem to hang.
-        var confirmClose by remember { mutableStateOf(false) }
+        // Quit, from the tray's menu (developer, 2026-12-23: the X only
+        // hides the window): the window goes at once and the rest closes
+        // behind it, as closing the Lichess streams and stopping Stockfish
+        // can take seconds. The review queue is in the database and resumes
+        // at the next start.
         var closing by remember { mutableStateOf(false) }
         fun close() {
             closing = true
@@ -442,6 +502,20 @@ fun main(args: Array<String>) {
             }, "closing-limit").apply { isDaemon = true }.start()
         }
 
+        // The tray icon, as Google Drive's: a left click shows the window,
+        // a right click offers Quit; the tooltip counts the review queue.
+        val tray = remember { AppTray.add(iconBitmap.toAwtImage(), onOpen = ::raise, onQuit = ::close) }
+        DisposableEffect(tray) { onDispose { tray?.remove() } }
+        LaunchedEffect(tray) {
+            if (tray != null) snapshotFlow { state.reviewsWaiting.size }.collect(tray::waiting)
+        }
+        // No tray on this system: the X quits, as before.
+        fun closeWindow() {
+            if (tray == null) return close()
+            shown = false
+            sessionStore.save(snapshot())
+        }
+
         // Settings' open section, or null for its list: here, so Esc can go
         // one step back as the arrow does.
         var section by remember { mutableStateOf<SettingsSection?>(null) }
@@ -459,7 +533,7 @@ fun main(args: Array<String>) {
         fun key(event: KeyEvent): Boolean {
             if (event.type != KeyEventType.KeyDown) return false
             val notes = state.notes
-            val onBoard = state.boardShown && !state.settingsOpen && !state.aboutOpen && notes?.editing == null
+            val onBoard = state.boardShown && !state.settingsOpen && !state.aboutOpen && !state.seeksOpen && !state.tvOpen && notes?.editing == null
             fun move(step: () -> Unit) = onBoard.also { if (it) step() }
             return when (event.key) {
                 Key.DirectionLeft -> move(state::back)
@@ -469,6 +543,8 @@ fun main(args: Array<String>) {
                 Key.Escape -> when {
                     state.settingsOpen -> true.also { settingsBack() }
                     state.aboutOpen -> true.also { state.aboutOpen = false }
+                    state.seeksOpen -> true.also { state.seeksOpen = false }
+                    state.tvOpen -> true.also { state.tvOpen = false }
                     notes?.editing != null -> true.also { notes.endEditing() }
                     state.boardShown -> state.portraitBack()
                     else -> false
@@ -478,11 +554,11 @@ fun main(args: Array<String>) {
         }
 
         Window(
-            onCloseRequest = { confirmClose = true },
+            onCloseRequest = ::closeWindow,
             state = windowState,
-            visible = !closing,
+            visible = shown && !closing,
             title = Channel.name,
-            icon = remember { windowIcon() },
+            icon = remember { BitmapPainter(iconBitmap) },
             onKeyEvent = ::key,
         ) {
             // Raised by a second start: out of the taskbar, in front.
@@ -492,24 +568,10 @@ fun main(args: Array<String>) {
                 window.toFront()
                 window.requestFocus()
             }
-            if (confirmClose) {
-                AlertDialog(
-                    onDismissRequest = { confirmClose = false },
-                    title = { Text("Close Aio64?") },
-                    confirmButton = {
-                        TextButton(onClick = {
-                            confirmClose = false
-                            close()
-                        }) { Text("Close") }
-                    },
-                    dismissButton = { TextButton(onClick = { confirmClose = false }) { Text("Cancel") } },
-                )
-            }
             // Never smaller than the smallest tablet held sideways, unless the
             // screen itself is (developer, 2026-12-22).
             LaunchedEffect(Unit) {
-                val free = GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
-                window.minimumSize = Dimension(minOf(MIN_WIDTH, free.width), minOf(MIN_HEIGHT, free.height))
+                window.minimumSize = minimumWindowSize()
             }
             App(state, settings = {
                 // The arrow goes one step back: section, list, board.
@@ -552,6 +614,7 @@ fun main(args: Array<String>) {
                     tokenExpires = settings.lichessTokenExpires,
                     tokenStatus = tokenStatus,
                     tokenBusy = tokenBusy,
+                    tv = tv,
                     onGetToken = ::getToken,
                     onRemoveToken = {
                         dropToken()
@@ -570,8 +633,8 @@ fun main(args: Array<String>) {
  */
 private val exe: String? = System.getProperty("jpackage.app-path")?.takeIf { java.io.File(it).isFile }
 
-/** A toast's game: its link opens it, `<scheme>:game/<id>` or
- * `<scheme>:ended/<id>`; handed to an open window as a [message]. */
+/** A correspondence toast's game: its link opens it, `<scheme>:game/<id>`
+ * or `<scheme>:ended/<id>`. Handed to an open window as its [message]. */
 data class ClickedGame(val gameId: String, val ended: Boolean) {
     val link: String get() = "$SCHEME:${if (ended) "ended" else "game"}/$gameId"
     val message: String get() = "open $gameId $ended"
@@ -579,20 +642,20 @@ data class ClickedGame(val gameId: String, val ended: Boolean) {
     companion object {
         fun fromMessage(message: String): ClickedGame? {
             val parts = message.split(' ')
-            if (parts.size != 3 || parts[0] != "open") return null
-            return ClickedGame(parts[1], parts[2] == "true")
+            return if (parts.size == 3 && parts[0] == "open") ClickedGame(parts[1], parts[2] == "true") else null
         }
     }
 }
 
-/** The game in a toast's link, or null for any other argument. */
-private fun clickedGame(arg: String): ClickedGame? {
+/** The game a toast's link opens, or null for any other argument (a review's
+ * toast from an earlier version among them, which then only shows Aio64). */
+private fun clickedLink(arg: String): ClickedGame? {
     val path = arg.removePrefix("$SCHEME:").takeIf { it != arg }?.trimEnd('/') ?: return null
-    val kind = path.substringBefore('/')
-    val id = path.substringAfter('/', "").takeIf { it.isNotEmpty() && it.all(Char::isLetterOrDigit) } ?: return null
-    return when (kind) {
-        "game" -> ClickedGame(id, ended = false)
-        "ended" -> ClickedGame(id, ended = true)
+    val parts = path.split('/')
+    fun safe(id: String) = id.takeIf { it.isNotEmpty() && it.all(Char::isLetterOrDigit) }
+    return when {
+        parts.size == 2 && parts[0] == "game" -> safe(parts[1])?.let { ClickedGame(it, ended = false) }
+        parts.size == 2 && parts[0] == "ended" -> safe(parts[1])?.let { ClickedGame(it, ended = true) }
         else -> null
     }
 }
@@ -603,17 +666,23 @@ private fun clickedGame(arg: String): ClickedGame? {
 @Volatile
 private var windowMinimized = false
 
+/** Whether the window is hidden in the tray: out of sight, as minimized. */
+@Volatile
+private var windowHidden = false
+
 /** The smallest tablets held sideways, in dp. */
 private const val MIN_WIDTH = 960
 private const val MIN_HEIGHT = 600
 
 /**
- * The window icon: aio64-icon.svg rendered by Skia (Compose's own renderer,
+ * The window and tray icon: aio64-icon.svg rendered by Skia (Compose's own renderer,
  * as iconGen does for the .ico) into a 256-pixel bitmap, which Windows
  * scales down for the title bar and the taskbar. Replaces the deprecated
  * loadSvgPainter without adding the Compose resources library.
  */
-private fun windowIcon(): Painter {
+private val iconBitmap: ImageBitmap by lazy { renderIcon() }
+
+private fun renderIcon(): ImageBitmap {
     val svg = Thread.currentThread().contextClassLoader.getResourceAsStream("aio64-icon.svg")!!
         .use { it.readBytes().decodeToString() }
     // The icon is drawn on a 16-unit grid. Its declared size (512) and viewBox
@@ -628,7 +697,7 @@ private fun windowIcon(): Painter {
     val surface = Surface.makeRasterN32Premul(256, 256)
     surface.canvas.scale(16f, 16f)
     dom.render(surface.canvas)
-    return BitmapPainter(surface.makeImageSnapshot().toComposeImageBitmap())
+    return surface.makeImageSnapshot().toComposeImageBitmap()
 }
 
 /** Runs coroutines on AWT's event thread, the UI thread of Compose desktop. */
@@ -657,14 +726,13 @@ private fun SavedWindow.isOnScreen(): Boolean {
 }
 
 /**
- * 80% of the screen's usable area (without the taskbar), at most the
- * medium tablet held sideways (1280 x 800 dp), at least the minimum: a
- * laptop as large as that tablet would otherwise be filled (developer,
- * 2026-12-22). AWT reports the area in scaled units, which match Compose's
- * dp, so it fits at any Windows display scaling.
+ * The window's smallest size, and its size at the very first start
+ * (developer, 2026-12-24): the smallest tablet held sideways, or the
+ * screen's usable area (without the taskbar) where that is smaller. AWT
+ * reports the area in scaled units, which match Compose's dp, so it fits
+ * at any Windows display scaling.
  */
-private fun initialWindowSize(): DpSize {
-    val bounds = GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
-    fun side(free: Int, most: Int, least: Int) = (free * 0.8).toInt().coerceAtMost(most).coerceAtLeast(minOf(least, free))
-    return DpSize(side(bounds.width, 1280, MIN_WIDTH).dp, side(bounds.height, 800, MIN_HEIGHT).dp)
+private fun minimumWindowSize(): Dimension {
+    val free = GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
+    return Dimension(minOf(MIN_WIDTH, free.width), minOf(MIN_HEIGHT, free.height))
 }

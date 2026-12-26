@@ -29,6 +29,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import io.github.cigizeta.aio64.book.ResourceBook
 import io.github.cigizeta.aio64.chess.Trees
 import io.github.cigizeta.aio64.engine.EngineException
@@ -39,19 +40,21 @@ import io.github.cigizeta.aio64.games.AccountCheck
 import io.github.cigizeta.aio64.games.LocalGames
 import io.github.cigizeta.aio64.games.MAX_ACCOUNTS
 import io.github.cigizeta.aio64.games.ResourceOpenings
+import io.github.cigizeta.aio64.games.key
 import io.github.cigizeta.aio64.lichess.Correspondence
 import io.github.cigizeta.aio64.lichess.HttpLichessApi
 import io.github.cigizeta.aio64.lichess.HttpTokenApi
 import io.github.cigizeta.aio64.lichess.LichessException
-import io.github.cigizeta.aio64.lichess.Sent
 import io.github.cigizeta.aio64.lichess.lichessAccount
 import io.github.cigizeta.aio64.lichess.LichessOAuth
 import io.github.cigizeta.aio64.lichess.LichessToken
+import io.github.cigizeta.aio64.lichess.TvGames
 import io.github.cigizeta.aio64.settings.Account
 import io.github.cigizeta.aio64.settings.EngineOptions
 import io.github.cigizeta.aio64.settings.SessionStore
 import io.github.cigizeta.aio64.settings.Settings
 import io.github.cigizeta.aio64.settings.SettingsStore
+import io.github.cigizeta.aio64.settings.Site
 import io.github.cigizeta.aio64.notes.NoteStore
 import io.github.cigizeta.aio64.ui.AnalysisState
 import io.github.cigizeta.aio64.ui.NotesState
@@ -60,12 +63,16 @@ import io.github.cigizeta.aio64.ui.SettingsSection
 import io.github.cigizeta.aio64.wikibook.StoredWikibook
 import io.github.cigizeta.aio64.wikibook.WikiReader
 import io.github.cigizeta.aio64.wikibook.WikiStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.Executors
@@ -91,6 +98,12 @@ class MainActivity : ComponentActivity() {
         // Android may have killed the app while the browser was open: back to
         // Settings if they were open (the section is restored with them).
         if (savedInstanceState?.getBoolean(SETTINGS_OPEN) == true) state.settingsOpen = true
+        // A real start, from the launcher, opens on Ongoing (developer,
+        // 2026-12-23). Not a rotation nor a return after Android killed the
+        // app out of sight (both bring saved state: the place is kept), nor
+        // a notification's tap or the browser's token answer (other
+        // actions). Coming back from Home does not reach onCreate.
+        if (savedInstanceState == null && intent?.action == Intent.ACTION_MAIN) state.showOngoing()
         AppState.tokenAnswer(this, intent?.data)
         // Not again when the activity is only recreated (a rotation).
         if (savedInstanceState == null) openFromNotification(intent)
@@ -113,6 +126,8 @@ class MainActivity : ComponentActivity() {
             BackHandler(enabled = state.boardShown) { state.portraitBack() }
             // About, as Settings, in place of the app: Back closes it.
             BackHandler(enabled = state.aboutOpen) { state.aboutOpen = false }
+            BackHandler(enabled = state.seeksOpen) { state.seeksOpen = false }
+            BackHandler(enabled = state.tvOpen) { state.tvOpen = false }
             App(state, settings = {
                 // The open section, or null for the list. The arrow and the
                 // system's Back both go one step back: section, list, board.
@@ -146,6 +161,7 @@ class MainActivity : ComponentActivity() {
                     tokenExpires = AppState.settings.lichessTokenExpires,
                     tokenStatus = AppState.tokenStatus,
                     tokenBusy = AppState.tokenBusy,
+                    tv = state.tv,
                     onGetToken = { AppState.getToken(this@MainActivity) },
                     onRemoveToken = { AppState.removeToken(this@MainActivity) },
                     notificationsOff = AppState.settings.lichessTokenOwner != null && !AppState.notificationsOn,
@@ -173,6 +189,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openFromNotification(intent: Intent?) {
+        if (intent?.action == ReviewService.ACTION_REVIEW) {
+            val site = Site.entries.firstOrNull { it.key == intent.getStringExtra(ReviewService.EXTRA_SITE) } ?: return
+            val siteId = intent.getStringExtra(ReviewService.EXTRA_GAME) ?: return
+            AppState.openReview(this, site, siteId)
+            return
+        }
         if (intent?.action != AndroidNotifier.ACTION_OPEN) return
         val gameId = intent.getStringExtra(AndroidNotifier.EXTRA_GAME) ?: return
         AppState.openGame(this, gameId, ended = intent.getBooleanExtra(AndroidNotifier.EXTRA_ENDED, false))
@@ -203,8 +225,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // Out of sight, Stockfish is frozen (battery); back on screen, it
-    // continues from where it was.
+    // Out of sight, Stockfish is frozen (battery), unless games wait for a
+    // review; back on screen, it continues from where it was.
     override fun onStart() {
         super.onStart()
         // Read each time: it may have changed in Android's settings.
@@ -241,8 +263,11 @@ private object LinuxSignals : Signals {
  * State that outlives the activity: a rotation recreates the activity, and
  * the board (and the engine) must survive it. Lives as long as the process.
  */
-private object AppState {
+internal object AppState {
     private var state: AnalysisState? = null
+
+    /** The state, or null before the app was first opened in this process. */
+    val current: AnalysisState? get() = state
 
     var settings by mutableStateOf(Settings())
         private set
@@ -264,10 +289,16 @@ private object AppState {
         it.filterFinished(last?.finishedAccount)
         it.finishedPage = last?.finishedPage ?: 0
         it.aiApp = settings.aiApp
-        // An ended game stays on the playing board; Analyse copies it.
+        it.seekChoices = settings.seek.normalized()
+        // An ended game stays on the playing board until its game over
+        // dialog is closed, then goes to analysis.
         it.keepEndedOnPlayingBoard = true
         val app = context.applicationContext
         it.onAiAppChosen = { id -> updateSettings(app, settings.copy(aiApp = id)) }
+        it.onSeekChoices = { choices -> updateSettings(app, settings.copy(seek = choices)) }
+        it.soundOn = settings.sound
+        it.onSound = { on -> updateSettings(app, settings.copy(sound = on)) }
+        it.playSound = ::playMoveSound
         it.book = { ResourceBook.book }
         it.openings = ResourceOpenings
         it.wikibook = WikiReader(StoredWikibook(WikiStore(File(context.filesDir, "wikibook"))))
@@ -286,7 +317,66 @@ private object AppState {
         // low one, Stockfish's search would leave them almost no processor time.
         thread(isDaemon = true, name = "opening-names") { ResourceOpenings.name(0) }
         thread(isDaemon = true, name = "book") { ResourceBook.book }
-        startEngine(context.applicationContext, it)
+        // The latest only, for us to reproduce it; never sent anywhere.
+        it.onReviewProblem = { text ->
+            Log.w("Aio64", "A review was set aside\n$text")
+            runCatching { File(app.filesDir, "review-problem.txt").writeText(text) }
+        }
+        it.restartEngine = { startEngine(app, it) }
+        startEngine(app, it)
+        scope.launch { it.loadStudied() }
+        // Game reviews: here, not in the activity, which Android may close
+        // while they go on. The service that keeps the app running for them
+        // can only be started in front (or by resumeReviews); it stops by
+        // itself.
+        scope.launch { it.runReviewQueue() }
+        scope.launch {
+            snapshotFlow { shownState && it.reviewsPending }.collect { needed -> if (needed) ReviewService.start(app) }
+        }
+    }
+
+    /**
+     * The queued reviews go on without a screen (see [ResumeReceiver]);
+     * [done] is called when they have started, or need not. Nothing when the
+     * queue is empty, or the app is already running: it sees to them itself.
+     */
+    fun resumeReviews(context: Context, done: () -> Unit) {
+        scope.launch {
+            try {
+                if (state != null) return@launch
+                val file = gamesFile(context)
+                if (!file.toFile().exists()) return@launch
+                val waiting = LocalGames({ emptyList() }, file).queue()
+                // Opened by the user meanwhile.
+                if (waiting.isEmpty() || state != null) return@launch
+                announceStateChanges()
+                AndroidPlatform.init(context)
+                val started = analysis(context)
+                // Out of sight: only the reviews use the engine, not the board.
+                started.appHidden(true)
+                // The service ends at once if it finds no review pending: the
+                // queue is read first. Well within the 10 seconds Android
+                // gives a receiver.
+                val pending = withTimeoutOrNull(5_000) { snapshotFlow { started.reviewsPending }.first { it } }
+                if (pending != null) ReviewService.start(context)
+                else Log.w("Aio64", "The reviews were not resumed: not ready in time (${started.engineStatus})")
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                // Not worth a crash with no app in sight: they go on when it
+                // is opened.
+                Log.w("Aio64", "The reviews were not resumed", e)
+            } finally {
+                done()
+            }
+        }
+    }
+
+    /** Compose tells `snapshotFlow` of a changed state only once a screen
+     * exists. Without one, this does. */
+    private fun announceStateChanges() {
+        val written = Channel<Unit>(Channel.CONFLATED)
+        scope.launch { for (change in written) Snapshot.sendApplyNotifications() }
+        Snapshot.registerGlobalWriteObserver { written.trySend(Unit) }
     }
 
     private fun settingsStore(context: Context) = SettingsStore(context.filesDir.toPath())
@@ -313,8 +403,13 @@ private object AppState {
         val notifier = AndroidNotifier(context)
         // The live game on the board, in front: seen, not notified.
         fun onBoard(gameId: String) = shown && state.boardShown && state.tree.live?.gameId == gameId
+        // One for both services: ordinary requests to Lichess go one at a time.
+        val lichessApi = HttpLichessApi(token = { lichessToken })
+        state.tv = TvGames(lichessApi, Dispatchers.IO, settings.watchedAccounts).also {
+            it.onAccounts = { accounts -> updateSettings(context, settings.copy(watchedAccounts = accounts)) }
+        }
         val service = Correspondence(
-            api = HttpLichessApi(token = { lichessToken }),
+            api = lichessApi,
             store = localGames,
             owner = { lichessAccount(settings.lichessTokenOwner) },
             scope = scope,
@@ -336,24 +431,20 @@ private object AppState {
         state.lichessOwner = { settings.lichessTokenOwner }
         service.onGameUpdate = state::applyLive
         service.onSync = state::syncChanged
+        // Each send's serial goes back with its reply, so that a late reply
+        // to a send that timed out cannot end a later one's dialog.
         state.onLiveMove = { live, move ->
-            scope.launch {
-                when (val sent = service.move(live.gameId, move.uci)) {
-                    Sent.Done -> state.moveSent(live.gameId)
-                    // No message: the connection line shows what is true now.
-                    Sent.Offline -> state.moveNotSent(live.gameId)
-                    is Sent.Refused -> state.moveRefused(live.gameId, move, sent.message)
-                }
-            }
+            val serial = state.sendSerial
+            scope.launch { state.sendResult(serial, service.move(live.gameId, move.uci)) }
         }
-        // Draws and resigning go the same way as a move.
-        fun actionResult(gameId: String, sent: Sent) = when (sent) {
-            Sent.Done -> state.actionSent(gameId)
-            Sent.Offline -> state.actionNotSent(gameId)
-            is Sent.Refused -> state.actionRefused(gameId, sent.message)
+        state.onResign = { gameId ->
+            val serial = state.sendSerial
+            scope.launch { state.sendResult(serial, service.resign(gameId)) }
         }
-        state.onResign = { gameId -> scope.launch { actionResult(gameId, service.resign(gameId)) } }
-        state.onDraw = { gameId, accept -> scope.launch { actionResult(gameId, service.draw(gameId, accept)) } }
+        state.onDraw = { gameId, accept ->
+            val serial = state.sendSerial
+            scope.launch { state.sendResult(serial, service.draw(gameId, accept)) }
+        }
         // One game stream at most: the live game on the board, followed from
         // when it is shown until another board is.
         scope.launch {
@@ -417,6 +508,8 @@ private object AppState {
         val stored = games ?: return
         state.settingsOpen = false
         state.aboutOpen = false
+        state.seeksOpen = false
+        state.tvOpen = false
         scope.launch {
             if (ended) {
                 val record = stored.game(account, gameId)
@@ -427,6 +520,17 @@ private object AppState {
                 if (game == null) state.notice = "This game is no longer being played." else state.openLive(game, owner)
             }
         }
+    }
+
+    /** The reviews' notification was tapped: the game under review, on its
+     * Review tab, where Cancel is. */
+    fun openReview(context: Context, site: Site, siteId: String) {
+        val state = analysis(context)
+        state.settingsOpen = false
+        state.aboutOpen = false
+        state.seeksOpen = false
+        state.tvOpen = false
+        scope.launch { state.openReview(site, siteId) }
     }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -454,7 +558,7 @@ private object AppState {
         if (fixed != settings) updateSettings(context, fixed)
     }
 
-    // What the Lichess Token section shows below its button.
+    // What the Lichess token section shows below its button.
     var tokenStatus by mutableStateOf<String?>(null)
         private set
     var tokenBusy by mutableStateOf(false)
@@ -550,7 +654,7 @@ private object AppState {
     /** Stores a token already checked. Null when done, else a message. */
     private fun storeToken(context: Context, token: String, checked: LichessToken.Check.Ok): String? {
         val updated = LichessToken.withOwner(settings, checked.owner, checked.expires)
-            ?: return "The token belongs to ${checked.owner}, who is not among the accounts, " +
+            ?: return "The token belongs to ${checked.owner}, who is not among the monitored accounts, " +
                 "and there are already $MAX_ACCOUNTS: delete one first."
         try {
             tokenStore(context).save(token)
@@ -652,9 +756,14 @@ private object AppState {
         // In the background, so the screen opens at once.
         engineStarter.execute {
             try {
-                state.attachEngine(EngineProcess.start(executable, options, LinuxSignals, state::onEngineLines))
+                val engine = EngineProcess.start(
+                    executable, options, LinuxSignals,
+                    onDied = { dead -> scope.launch { state.engineDied(dead) } },
+                    onLines = state::onEngineLines,
+                )
+                state.attachEngine(engine)
             } catch (e: EngineException) {
-                state.attachEngine(null, "Engine failed to start: ${e.message}")
+                scope.launch { state.engineNotStarted(e.message.orEmpty()) }
             }
         }
     }

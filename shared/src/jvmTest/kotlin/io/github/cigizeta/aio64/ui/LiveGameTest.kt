@@ -48,7 +48,6 @@ class LiveGameTest {
         state.onEngineLines(START_FEN, listOf(InfoLine(multipv = 1, depth = 30, cp = 20, mate = null, pv = listOf("e2e4"))))
         assertNull(state.resultFor(START_FEN))
         assertEquals("Not during a live game.", state.askRefusal())
-        assertFalse(state.canDeleteHere())
         assertFalse(state.canPaste())
         assertEquals("Not during a live game.", state.paste(START_FEN))
         assertEquals(2, state.trees.list.size, "nothing was pasted")
@@ -90,6 +89,21 @@ class LiveGameTest {
         state.play(move(state, "d2d4"))
         assertEquals(listOf("g1 e2e4"), sent)
         assertEquals(1, state.tree.root.children.size)
+    }
+
+    @Test
+    fun itIsYourTurnUntilLichessHasYourMove() {
+        val state = AnalysisState(Trees(GameTree()))
+        assertNull(state.liveTurn(), "no live game")
+        state.openLive(ongoing(color = Color.WHITE), me = "Me")
+        connect(state)
+        assertEquals(Color.WHITE, state.liveTurn())
+        state.play(move(state, "e2e4"))
+        assertEquals(Color.WHITE, state.liveTurn(), "waiting for Send")
+        state.confirmMove()
+        assertEquals(Color.WHITE, state.liveTurn(), "on its way")
+        state.sendDone(state.sendSerial)
+        assertEquals(Color.BLACK, state.liveTurn())
     }
 
     @Test
@@ -181,6 +195,62 @@ class LiveGameTest {
     }
 
     @Test
+    fun theGameOverDialogTurnsTheBoardToAnalysisAndBackGoesToFinished() {
+        val state = AnalysisState(Trees(GameTree()))
+        state.useOneBoard()
+        state.keepEndedOnPlayingBoard = true
+        state.openLive(ongoing(), me = "Me")
+        connect(state)
+        assertTrue(state.boardShown)
+        assertNull(state.endedOnBoard())
+        val record = GameRecord(
+            site = Site.Lichess, siteId = "g1", white = "Me", black = "Bob", whiteRating = 1800, blackRating = 1900,
+            result = "1-0", termination = "resignation", timeControl = "3d", rated = true,
+            startedAt = 1_000, endedAt = 2_000, initialFen = null, moves = listOf("e2e4", "e7e5", "g1f3"),
+        )
+        state.liveEnded(record)
+        // Still the playing board, ended, with its dialog.
+        assertTrue(state.isLive)
+        assertEquals(record, state.endedOnBoard())
+
+        state.closeEnded()
+        assertNull(state.endedOnBoard())
+        assertFalse(state.isLive)
+        assertTrue(state.tree.isPlayedGame)
+        assertEquals(-1, state.trees.liveIndex("g1"), "the playing board is gone")
+        assertEquals(3, state.tree.end.ply)
+        assertTrue(state.boardShown)
+        // Back: to Finished games, though the game came from Ongoing.
+        assertTrue(state.portraitBack())
+        assertTrue(state.finishedShown)
+    }
+
+    @Test
+    fun anAbortedGameLeavesItsBoardAndTheAnalysisIsKept() {
+        val state = AnalysisState(Trees(GameTree()))
+        state.useOneBoard()
+        state.keepEndedOnPlayingBoard = true
+        val analysis = state.tree
+        state.play(move(state, "d2d4"))
+        state.openLive(ongoing(), me = "Me")
+        connect(state, listOf("e2e4"))
+        assertFalse(state.abortedOnBoard())
+        state.closeAborted()
+        assertTrue(state.isLive, "nothing to close")
+
+        state.applyLive("g1", GameUpdate.State(gameState(listOf("e2e4")).copy(status = "aborted")))
+        assertTrue(state.abortedOnBoard())
+        assertNull(state.endedOnBoard())
+
+        state.closeAborted()
+        assertFalse(state.abortedOnBoard())
+        assertEquals(-1, state.trees.liveIndex("g1"), "the playing board is gone")
+        assertTrue(state.tree === analysis)
+        assertEquals(1, state.tree.end.ply, "the analysis is as it was left")
+        assertTrue(state.boardShown)
+    }
+
+    @Test
     fun aTreeOpenedMidGameIsRebuiltFromTheWholeGame() {
         val afterE4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"
         val state = AnalysisState(Trees(GameTree()))
@@ -239,9 +309,15 @@ class LiveGameTest {
         val e4 = move(state, "e2e4")
         state.play(e4)
         state.confirmMove()
-        state.moveRefused("g1", e4, "not your turn")
+        state.sendRefused(state.sendSerial, "not your turn")
+        // The dialog says so; Close takes the move off the board.
+        assertEquals("Lichess refused: not your turn", state.outgoing?.failure)
+        assertEquals(1, state.tree.end.ply)
+        state.closeSending()
+        assertNull(state.outgoing)
         assertEquals(0, state.tree.end.ply)
-        assertEquals("Move not sent: not your turn", state.notice)
+        assertNull(state.notice)
+        assertTrue(state.canMoveHere())
     }
 
     @Test
@@ -262,8 +338,7 @@ class LiveGameTest {
         assertEquals(listOf("e2e4"), state.tree.root.children.map { it.move!!.uci })
         assertTrue(state.tree.current === state.tree.end)
         assertTrue(state.canMoveHere())
-        // A real move is never deleted; stepping back allows no variation.
-        assertFalse(state.canDeleteHere())
+        // Stepping back allows no variation.
         state.back()
         assertFalse(state.canMoveHere())
     }
@@ -277,14 +352,30 @@ class LiveGameTest {
         connect(state)
         assertEquals(LiveSync.Live, state.liveSync())
 
-        // The connection drops with a move waiting: it stays, unconfirmable.
+        // The connection drops with a move waiting: it stays, and Confirm
+        // stays too (nothing shows the connection); pressed, it sends
+        // nothing and the dialog says why. Close takes the move back.
         state.play(move(state, "e2e4"))
         state.syncChanged("g1", LiveSync.Disconnected)
         assertEquals("e4", state.pendingMove?.san)
-        assertFalse(state.canPlay())
+        assertTrue(state.canPlay())
+        assertFalse(state.connected())
         state.confirmMove()
         assertTrue(sent.isEmpty())
-        assertNull(state.pendingMove, "a Confirm slipping through takes it back")
+        assertEquals(AnalysisState.NO_CONNECTION, state.outgoing?.failure)
+        state.closeSending()
+        assertNull(state.pendingMove)
+        assertEquals(0, state.tree.end.ply)
+
+        // Offer draw without a connection: the same dialog, nothing sent.
+        var offered = false
+        state.onDraw = { _, _ -> offered = true }
+        state.ask(AnalysisState.PlayAction.OFFER_DRAW)
+        state.confirmAction()
+        assertFalse(offered)
+        assertEquals(AnalysisState.NO_CONNECTION, state.outgoing?.failure)
+        state.closeSending()
+        assertNull(state.outgoing)
 
         // The same, then back with the game unchanged: the move stays, and goes.
         state.notice = null
@@ -319,7 +410,7 @@ class LiveGameTest {
     }
 
     @Test
-    fun aMoveSentWithoutAConnectionWaitsAgainWithoutAMessage() {
+    fun aMoveSentWithoutAConnectionIsTakenBackOnClose() {
         val state = AnalysisState(Trees(GameTree()))
         val sent = mutableListOf<String>()
         state.onLiveMove = { _, m -> sent += m.uci }
@@ -327,22 +418,29 @@ class LiveGameTest {
         connect(state)
         state.play(move(state, "e2e4"))
         state.confirmMove()
-        assertEquals("e4", state.sending?.san)
+        assertEquals("Sending…", state.waiting()?.label)
+        assertEquals("e4", state.sendingMove()?.san, "Take back and Send stay, off")
         assertNull(state.pendingMove)
 
-        // No answer: back to waiting for confirmation, no message.
-        state.moveNotSent("g1")
-        assertNull(state.sending)
-        assertEquals("e4", state.pendingMove?.san)
-        assertNull(state.notice)
+        // No connection: the dialog says so; nothing more may go meanwhile.
+        state.sendOffline(state.sendSerial)
+        assertEquals("No connection to Lichess.", state.outgoing?.failure)
+        assertNull(state.waiting())
+        assertEquals("e4", state.sendingMove()?.san, "still there until Close")
+        assertFalse(state.canPlay())
+        state.closeSending()
+        assertNull(state.sendingMove())
+        assertNull(state.pendingMove)
+        assertEquals(0, state.tree.end.ply)
         state.syncChanged("g1", LiveSync.Disconnected)
 
-        // Back, unchanged: confirmed again, and this time it goes.
+        // Back, unchanged: played and sent again, and this time it goes.
         connect(state)
+        state.play(move(state, "e2e4"))
         state.confirmMove()
         assertEquals(listOf("e2e4", "e2e4"), sent)
-        state.moveSent("g1")
-        assertNull(state.sending)
+        state.sendDone(state.sendSerial)
+        assertNull(state.outgoing)
     }
 
     @Test
@@ -352,13 +450,51 @@ class LiveGameTest {
         connect(state)
         state.play(move(state, "e2e4"))
         state.confirmMove()
-        state.moveNotSent("g1")
-        state.syncChanged("g1", LiveSync.Disconnected)
-        // Lichess had it after all.
-        connect(state, listOf("e2e4"))
+        state.sendTimedOut(state.sendSerial)
+        assertEquals("Lichess did not answer.", state.outgoing?.failure)
+        // Lichess had it after all: the dialog goes, the move is real.
+        state.applyLive("g1", GameUpdate.State(gameState(listOf("e2e4"))))
+        assertNull(state.outgoing)
         assertNull(state.pendingMove)
         assertNull(state.notice, "nothing was taken back")
         assertEquals(listOf("e2e4"), state.tree.end.path().map { it.move!!.uci })
+    }
+
+    @Test
+    fun aMoveArrivingAfterCloseIsPlayed() {
+        val state = AnalysisState(Trees(GameTree()))
+        state.openLive(ongoing(), me = "Me")
+        connect(state)
+        state.play(move(state, "e2e4"))
+        state.confirmMove()
+        state.sendTimedOut(state.sendSerial)
+        state.closeSending()
+        assertEquals(0, state.tree.end.ply)
+        state.applyLive("g1", GameUpdate.State(gameState(listOf("e2e4"))))
+        assertEquals(listOf("e2e4"), state.tree.end.path().map { it.move!!.uci })
+        assertNull(state.notice)
+    }
+
+    @Test
+    fun aLateReplyToATimedOutSendIsIgnored() {
+        val state = AnalysisState(Trees(GameTree()))
+        state.openLive(ongoing(), me = "Me")
+        connect(state)
+        state.play(move(state, "e2e4"))
+        state.confirmMove()
+        val first = state.sendSerial
+        state.sendTimedOut(first)
+        state.closeSending()
+
+        state.play(move(state, "e2e4"))
+        state.confirmMove()
+        val second = state.sendSerial
+        state.sendDone(first)
+        assertEquals(second, state.outgoing?.serial, "the old reply ends nothing")
+        state.sendOffline(first)
+        assertNull(state.outgoing?.failure)
+        state.sendDone(second)
+        assertNull(state.outgoing)
     }
 
     @Test
@@ -378,18 +514,22 @@ class LiveGameTest {
         state.ask(AnalysisState.PlayAction.OFFER_DRAW)
         state.confirmAction()
         assertEquals(listOf("draw g1 true"), calls)
-        assertEquals(AnalysisState.PlayAction.OFFER_DRAW, state.sendingAction?.action)
+        assertEquals(AnalysisState.PlayAction.OFFER_DRAW, state.outgoing?.action)
+        assertEquals("Offering a draw…", state.outgoing?.label)
         assertFalse(state.canPlay(), "one action at a time")
 
-        // No answer: waits for Confirm again, no message.
-        state.actionNotSent("g1")
-        assertEquals(AnalysisState.PlayAction.OFFER_DRAW, state.asking?.action)
+        // No connection: the dialog says so; the offer is not asked again.
+        state.sendOffline(state.sendSerial)
+        assertEquals("No connection to Lichess.", state.outgoing?.failure)
+        assertNull(state.asking)
         assertNull(state.notice)
 
-        // Back: Lichess shows the offer (the send had reached it): silently done.
+        // Back: Lichess shows the offer (the send had reached it): the
+        // dialog goes, silently.
         state.syncChanged("g1", LiveSync.Disconnected)
         state.applyLive("g1", GameUpdate.Full(GameFull("g1", Player("Me", 1), Player("Bob", 1), true, null, gameState(emptyList(), wdraw = true))))
         state.syncChanged("g1", LiveSync.Live)
+        assertNull(state.outgoing)
         assertNull(state.asking)
         assertNull(state.notice)
         assertTrue(state.iOfferDraw())
@@ -411,20 +551,15 @@ class LiveGameTest {
         state.syncChanged("g1", LiveSync.Live)
         state.answerDraw(false)
         assertEquals(listOf("draw g1 false"), calls)
-        assertEquals("Declining the draw…", state.sendingAction?.action?.sending)
-        // Offline: no message, and nothing waits; Decline is pressed again.
-        state.actionNotSent("g1")
+        assertEquals("Declining the draw…", state.outgoing?.label)
+        // Offline: said in the dialog; after Close nothing waits, and
+        // Decline is pressed again.
+        state.sendOffline(state.sendSerial)
+        state.closeSending()
         assertNull(state.asking)
-        assertNull(state.sendingAction)
+        assertNull(state.outgoing)
         assertNull(state.notice)
-    }
-
-    @Test
-    fun theRetryCountdownReadsAtAGlance() {
-        assertEquals("5s", countdown(4_200))
-        assertEquals("59s", countdown(59_000))
-        assertEquals("1:30", countdown(90_000))
-        assertEquals("5:00", countdown(300_000))
+        assertTrue(state.canPlay())
     }
 
     @Test

@@ -54,6 +54,25 @@ violations opportunistically, not as a sweep.
 Within `claude/`, docs may reference each other, but only by bare filename,
 because filenames survive moves between the three subdirectories; paths do not.
 
+## Terminology: monitored and watched accounts
+
+Use these words in conversation, in documents, in code and in the app. An
+**account** is any player's, a person's or a bot's, on Lichess or Chess.com;
+the adjective says what Aio64 does with it:
+
+- **Monitored account:** on Settings' Monitored accounts list. Its finished
+  games are synced into the database and can be reviewed. Lichess or
+  Chess.com.
+- **Watched account:** on Settings' Watched accounts list, so that its games
+  can be watched live on **TV**: analyzed too when both players are bots,
+  without any help while one of them is human. Lichess only. Being watched
+  stores nothing in the database.
+
+The two lists are independent: an account can be on either, or on both. Never
+say "follow" or "followed" for either. In older text, "account" alone or
+"followed account" means a monitored account, and "watched bot" a watched
+account; fix it opportunistically, not as a sweep.
+
 ## Design first, implement later
 
 Do not rush off implementing. First discuss the design thoroughly, then write
