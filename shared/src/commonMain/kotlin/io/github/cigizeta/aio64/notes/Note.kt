@@ -1,62 +1,57 @@
 package io.github.cigizeta.aio64.notes
 
-import io.github.cigizeta.aio64.chess.GameRef
 import kotlinx.serialization.Serializable
 
-/** A game's note key: "site/id", as "lichess/AbCd1234". One note per game,
- * the same while the game is played and once it is over. */
-fun noteKey(ref: GameRef): String = "${ref.site}/${ref.id}"
-
 /**
- * The user's note on a game, found by its [key] ([noteKey]). [version] grows
- * by one per editing session, not per keystroke: it is what a save checks it
- * still replaces (optimistic locking), here and, later, on the notes server.
- * [changed]: epoch milliseconds.
+ * The user's note on a position, as last saved, found by its [key]
+ * ([noteKey]). [draft]: not for the book yet, as every new note. [header]:
+ * see [NoteContent.header]. [version] grows by one at every save: it is what
+ * a save checks it still replaces (optimistic locking). [changed]: epoch
+ * milliseconds.
  */
 @Serializable
 data class Note(
     val key: String,
     val text: String,
+    val draft: Boolean = true,
+    val header: List<String> = emptyList(),
     val version: Long,
     val changed: Long,
 )
 
-/** A note as the index knows it. A deleted note stays, [deleted], with the
- * version and time of its deletion: so that a copy elsewhere (the server's)
- * can tell a deleted note from one it never had. */
+/** A text typed and not saved yet, begun from the note's version [base] (0
+ * for a new note). It stays until it is saved, however long that takes: the
+ * editor is left many times, to ask an AI for instance (developer,
+ * 2026-12-26). */
 @Serializable
-data class NoteEntry(
+data class UnsavedNote(
     val key: String,
-    val version: Long,
+    val text: String,
+    val base: Long,
     val changed: Long,
-    val deleted: Boolean = false,
 )
-
-/** Every note the device knows, deleted ones included. */
-@Serializable
-data class NoteIndex(val entries: List<NoteEntry> = emptyList()) {
-    private val byKey by lazy { entries.associateBy { it.key } }
-
-    operator fun get(key: String): NoteEntry? = byKey[key]
-
-    /** Whether the game of [key] has a note to read. */
-    fun has(key: String): Boolean = byKey[key]?.let { !it.deleted } ?: false
-
-    fun with(entry: NoteEntry): NoteIndex = NoteIndex(entries.filter { it.key != entry.key } + entry)
-}
 
 /** Where the notes are kept (`NoteStore`, files on the device). Its files are
  * small: called on the main thread. */
 interface Notes {
-    fun index(): NoteIndex
-    fun note(key: String): Note?
-    fun draft(key: String, text: String, base: Long)
-    fun drafts(): List<Note>
-    fun dropDraft(key: String)
-    fun commit(key: String, text: String, base: Long): NoteIndex
+    fun saved(): List<Note>
+    fun unsaved(): List<UnsavedNote>
+
+    /** Keeps [text] as typed, apart from the note. */
+    fun keep(key: String, text: String, base: Long): UnsavedNote
+
+    /** Drops [key]'s text not saved yet, if any. */
+    fun drop(key: String)
+
+    /**
+     * Saves [text] as the note, in place of its version [base], and drops the
+     * text not saved yet. A blank text deletes the note: null is returned.
+     * Refused with a [StaleNoteException], changing nothing, when the note is
+     * no longer at [base].
+     */
+    fun save(key: String, text: String, draft: Boolean, base: Long): Note?
 }
 
-/** A save refused: the stored note is no longer the version the editing
- * started from. */
-class StaleNoteException(val stored: Long, val base: Long) :
-    Exception("The note changed meanwhile: version $stored, not $base.")
+/** A save refused: the note is no longer the one the editing started from,
+ * but [stored] (null: deleted). */
+class StaleNoteException(val stored: Note?) : Exception("The note changed meanwhile.")

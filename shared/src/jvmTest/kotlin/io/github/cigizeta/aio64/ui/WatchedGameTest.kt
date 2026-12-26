@@ -112,8 +112,8 @@ class WatchedGameTest {
 
     @Test
     fun noNotesDuringTheGameNorAfter() {
-        assertNull(state(tree(betweenBots = true)).first.noteGame)
-        assertNull(state(tree(betweenBots = true, over = true)).first.noteGame)
+        assertNull(state(tree(betweenBots = true)).first.noteHere)
+        assertNull(state(tree(betweenBots = true, over = true)).first.noteHere)
     }
 
     // --- The board, from the list and the stream ---
@@ -240,7 +240,7 @@ class WatchedGameTest {
         assertTrue(state.copyAllowed)
         assertEquals("0-1 · Checkmate", gameEnd(state.tree))
         assertEquals(GameClocks(176, 180), state.watchedClocks())
-        assertNull(state.noteGame)
+        assertNull(state.noteHere)
 
         // Nothing late changes it.
         state.applyWatched(told("d2d4"))

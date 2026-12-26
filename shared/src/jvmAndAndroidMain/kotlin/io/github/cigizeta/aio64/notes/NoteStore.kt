@@ -9,82 +9,64 @@ import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 
 /**
- * The games' notes in [dir], as the Wikibook's pages are kept: index.json,
- * every note's entry (deleted ones too), notes/<key in hex>.json for each
- * note, and drafts/<key in hex>.json for a note being edited, until its
- * session ends (left
- * there if the app was killed meanwhile: [drafts] finds it again).
- * Each file is written whole to a temporary file, then renamed over the old
- * one. A file that cannot be read counts as absent; one that cannot be
- * written fails with an [IOException]: a note must not be lost unseen.
- * Not thread-safe: called from one thread at a time.
+ * The notes in [dir]: saved/<key in hex>.json for each note, and
+ * unsaved/<key in hex>.json for each text not saved yet. Each file is written
+ * whole to a temporary file, then renamed over the old one. A file that cannot
+ * be read counts as absent; one that cannot be written fails with an
+ * [IOException]: a note must not be lost unseen. Not thread-safe: called from
+ * one thread at a time.
  */
-class NoteStore(private val dir: File, private val now: () -> Long = System::currentTimeMillis) : Notes {
-    private val indexFile = File(dir, "index.json")
-    private val notes = File(dir, "notes")
-    private val drafts = File(dir, "drafts")
+class NoteStore(dir: File, private val now: () -> Long = System::currentTimeMillis) : Notes {
+    private val saved = File(dir, "saved")
+    private val unsaved = File(dir, "unsaved")
 
-    override fun index(): NoteIndex = read(indexFile, NoteIndex.serializer()) ?: NoteIndex()
+    // A field added later must not make the notes unreadable to an older app.
+    private val json = Json { ignoreUnknownKeys = true }
 
-    /** The note of [key], or null when there is none (or it is deleted). */
-    override fun note(key: String): Note? = read(noteFile(key), Note.serializer())?.takeIf { it.key == key }
+    override fun saved(): List<Note> = readAll(saved, Note.serializer())
 
-    /**
-     * Saves [text] as typed, during an editing session that started from
-     * version [base] (0 for a new note), apart from the note: the version
-     * and the index do not change until [commit].
-     */
-    override fun draft(key: String, text: String, base: Long) {
-        write(draftFile(key), Json.encodeToString(Note.serializer(), Note(key, text, base, now())))
+    override fun unsaved(): List<UnsavedNote> = readAll(unsaved, UnsavedNote.serializer())
+
+    override fun keep(key: String, text: String, base: Long): UnsavedNote {
+        val kept = UnsavedNote(key, text, base, now())
+        write(file(unsaved, key), json.encodeToString(UnsavedNote.serializer(), kept))
+        return kept
     }
 
-    /** Drafts of sessions that never ended (the app killed while editing);
-     * each [Note.version] is its session's base. */
-    override fun drafts(): List<Note> =
-        drafts.listFiles { f -> f.name.endsWith(".json") }.orEmpty().mapNotNull { read(it, Note.serializer()) }
-
-    /** Drops [key]'s draft, if any. */
-    override fun dropDraft(key: String) {
-        draftFile(key).delete()
+    override fun drop(key: String) {
+        Files.deleteIfExists(file(unsaved, key).toPath())
     }
 
-    /**
-     * Ends the editing session that started from version [base]: the note
-     * becomes version base + 1, or is deleted when its text is blank.
-     * Refused with a [StaleNoteException], changing nothing, when the
-     * stored version is no longer [base] (the draft kept). Returns the new
-     * index. A session that changed nothing changes nothing.
-     */
-    override fun commit(key: String, text: String, base: Long): NoteIndex {
-        val index = index()
-        val entry = index[key]
-        val stored = entry?.version ?: 0
-        if (stored != base) throw StaleNoteException(stored, base)
-        val deleted = text.isBlank()
-        val unchanged = if (entry == null || entry.deleted) deleted else !deleted && note(key)?.text == text
-        if (unchanged) {
-            dropDraft(key)
-            return index
+    override fun save(key: String, text: String, draft: Boolean, base: Long): Note? {
+        val file = file(saved, key)
+        val stored = read(file, Note.serializer())
+        if ((stored?.version ?: 0) != base) throw StaleNoteException(stored)
+        val clean = noteText(text)
+        val note = when {
+            clean.isEmpty() -> null
+            // Nothing changed: the same note, not a new version of it.
+            stored != null && stored.text == clean && stored.draft == draft -> stored
+            else -> Note(key, clean, draft, stored?.header.orEmpty(), base + 1, now())
         }
-        val version = base + 1
-        val time = now()
-        if (!deleted) write(noteFile(key), Json.encodeToString(Note.serializer(), Note(key, text, version, time)))
-        val updated = index.with(NoteEntry(key, version, time, deleted))
-        write(indexFile, Json.encodeToString(NoteIndex.serializer(), updated))
-        if (deleted) noteFile(key).delete()
-        dropDraft(key)
-        return updated
+        if (note == null) {
+            Files.deleteIfExists(file.toPath())
+        } else if (note !== stored) {
+            write(file, json.encodeToString(Note.serializer(), note))
+        }
+        drop(key)
+        return note
     }
 
-    /** The key in hex: safe as a file name whatever a site's ids hold. */
-    private fun name(key: String) = key.encodeToByteArray().joinToString("", postfix = ".json") { "%02x".format(it) }
+    /** The key in hex: Windows ignores the case of file names, and "N" and
+     * "n" are different pieces. */
+    private fun file(dir: File, key: String) =
+        File(dir, key.encodeToByteArray().joinToString("", postfix = ".json") { "%02x".format(it) })
 
-    private fun noteFile(key: String) = File(notes, name(key))
-
-    private fun draftFile(key: String) = File(drafts, name(key))
+    private fun <T> readAll(dir: File, serializer: KSerializer<T>): List<T> =
+        dir.listFiles { f -> f.name.endsWith(".json") }.orEmpty().mapNotNull { read(it, serializer) }
 
     private fun <T> read(file: File, serializer: KSerializer<T>): T? = try {
-        if (file.isFile) Json.decodeFromString(serializer, file.readText()) else null
+        if (file.isFile) json.decodeFromString(serializer, file.readText()) else null
     } catch (_: IllegalArgumentException) {
         null
     } catch (_: IOException) {

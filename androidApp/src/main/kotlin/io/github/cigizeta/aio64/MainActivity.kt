@@ -128,6 +128,7 @@ class MainActivity : ComponentActivity() {
             BackHandler(enabled = state.aboutOpen) { state.aboutOpen = false }
             BackHandler(enabled = state.seeksOpen) { state.seeksOpen = false }
             BackHandler(enabled = state.tvOpen) { state.tvOpen = false }
+            BackHandler(enabled = state.notesOpen) { state.notesOpen = false }
             App(state, settings = {
                 // The open section, or null for the list. The arrow and the
                 // system's Back both go one step back: section, list, board.
@@ -303,10 +304,10 @@ internal object AppState {
         it.openings = ResourceOpenings
         it.wikibook = WikiReader(StoredWikibook(WikiStore(File(context.filesDir, "wikibook"))))
         // Kept by app updates, deleted on uninstall.
-        // One note per game; the earlier notes, one per position, are
-        // dropped (developer, 2026-12-22).
+        // Never in "notes", which held the first version's and is still
+        // deleted here (developer, 2026-12-22).
         File(context.filesDir, "notes").deleteRecursively()
-        it.notes = NotesState(NoteStore(File(context.filesDir, "game-notes")))
+        it.notes = NotesState(NoteStore(File(context.filesDir, "position-notes")))
         // The followed accounts' finished games, read from Settings each
         // time; synced from ☰ and once a day in the background.
         val localGames = LocalGames(accounts = { settings.accounts }, gamesFile(context)).also { games -> it.games = games }
@@ -510,6 +511,7 @@ internal object AppState {
         state.aboutOpen = false
         state.seeksOpen = false
         state.tvOpen = false
+        state.notesOpen = false
         scope.launch {
             if (ended) {
                 val record = stored.game(account, gameId)
@@ -530,6 +532,7 @@ internal object AppState {
         state.aboutOpen = false
         state.seeksOpen = false
         state.tvOpen = false
+        state.notesOpen = false
         scope.launch { state.openReview(site, siteId) }
     }
 

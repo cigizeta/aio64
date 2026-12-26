@@ -18,12 +18,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -41,6 +43,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Dp
@@ -67,33 +70,47 @@ internal fun NoteIcon(size: Dp = 24.dp, modifier: Modifier = Modifier) {
     }
 }
 
+/** A text typed and not saved yet, wherever a note is shown. */
+internal const val NOT_SAVED = "Not saved"
+
+/** In place of a note's text emptied and not saved yet. */
+internal const val EMPTIED = "Emptied: saving it deletes the note."
+
 /**
- * The Notes tab, reading: the board's game's note in a frame like Ask
- * AI's, its text scrolling and deaf to taps (scrolling never starts the
+ * The Notes tab, reading: the note on the board's position in a frame like
+ * Ask AI's, its text scrolling and deaf to taps (scrolling never starts the
  * editing), and "Edit" pinned in the lower right corner, where Ask AI has
  * its button. On the playing board too, editable: notes are allowed in
- * correspondence, as books are (developer).
+ * correspondence, as books are (developer). A text not saved yet is shown as
+ * it was left, "Not saved" in the Draft switch's place.
  */
 @Composable
 internal fun NotesTab(state: AnalysisState, modifier: Modifier) {
     state.revision
     val colors = MaterialTheme.colorScheme
     val notes = state.notes
-    val message = when {
-        notes == null -> "No notes in this build."
-        else -> null
-    }
-    if (message != null || notes == null) {
-        Text(message.orEmpty(), modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = colors.onSurfaceVariant)
+    if (notes == null) {
+        Text("No notes in this build.", modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = colors.onSurfaceVariant)
         return
     }
-    val game = state.noteGame
-    val text = game?.let { notes.text(it) }
+    val note = state.noteHere?.let { notes.view(it) }
+    val text = note?.text?.takeIf { it.isNotBlank() }
     // No Clear here: one tap would delete the note for good (developer).
-    NoteFrame(modifier, "Edit", state::editNote, canClear = false, onClear = null) {
+    NoteFrame(
+        modifier,
+        "Edit",
+        state::editNote,
+        left = {
+            when {
+                note == null -> {}
+                !note.isSaved -> Text(NOT_SAVED, Modifier.padding(start = 10.dp), style = MaterialTheme.typography.bodyMedium)
+                else -> DraftSwitch(note.draft, onChange = { notes.setDraft(note.key, it) })
+            }
+        },
+    ) {
         ScrollColumn(Modifier.fillMaxSize()) {
             Text(
-                text ?: "No note for this game.",
+                text ?: if (note == null) "No note for this position." else EMPTIED,
                 Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
                 style = MaterialTheme.typography.bodyMedium,
                 // No note: italic, as the question's placeholder (AskTab);
@@ -105,8 +122,22 @@ internal fun NotesTab(state: AnalysisState, modifier: Modifier) {
     }
 }
 
+/** On, the note is not for the book yet. The word is part of the switch: a
+ * tap on either moves it. */
+@Composable
+private fun DraftSwitch(draft: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.toggleable(draft, role = Role.Switch, onValueChange = onChange).padding(horizontal = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Switch(checked = draft, onCheckedChange = null)
+        Text("Draft", style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
 /** The note's outlined frame, and below it, never over the text, a row
- * with Clear, if [onClear], on the left and the [button] on the right, as the question's
+ * with [left] on the left and the [button] on the right, as the question's
  * (developer, 2026-12-22): as tall as the board's bottom bar, which it
  * lines up with in landscape. */
 @Composable
@@ -114,8 +145,7 @@ private fun NoteFrame(
     modifier: Modifier,
     button: String,
     onClick: () -> Unit,
-    canClear: Boolean,
-    onClear: (() -> Unit)?,
+    left: @Composable () -> Unit,
     content: @Composable () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -127,15 +157,7 @@ private fun NoteFrame(
             Modifier.fillMaxWidth().height(BOTTOM_BAR),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // As the question's Clear (AskTab).
-            if (onClear != null) {
-                OutlinedButton(
-                    onClick = onClear,
-                    enabled = canClear,
-                    modifier = Modifier.height(40.dp),
-                    border = BorderStroke(1.dp, if (canClear) colors.primary else colors.outline),
-                ) { Text("Clear") }
-            }
+            left()
             Spacer(Modifier.weight(1f))
             Button(onClick = onClick) { Text(button) }
         }
@@ -144,14 +166,14 @@ private fun NoteFrame(
 
 /**
  * The note being edited. In portrait ([bar]), over the whole screen above
- * the keyboard (the keyboard rules the board out): a top bar with a back
- * arrow and the game written about, then the text. In landscape, under the
- * tab row: no bar, which would repeat the screen's title and back arrow
- * (developer), but the frame of the note read, Done where Edit was. The
- * cursor starts at the text's start, what is in view, then goes where
- * tapped. Kept as a draft a second after the last keystroke; the session
- * ends with the back arrow or Done, the keyboard closing (Android's Back
- * closes it first), or this screen going.
+ * the keyboard (the keyboard rules the board out): a top bar with the
+ * position written about, Save and a back arrow, then the text. In
+ * landscape, under the tab row: no bar, which would repeat the screen's title
+ * and back arrow (developer), but the frame of the note read, Save where Edit
+ * was. The cursor starts at the text's start, what is in view, then goes
+ * where tapped. Kept a second after the last keystroke. Only Save saves; the
+ * back arrow, the keyboard closing (Android's Back closes it first), or this
+ * screen going, leave the text unsaved, as it is.
  */
 @Composable
 internal fun NoteEditor(notes: NotesState, keyboardOpen: Boolean, modifier: Modifier, bar: Boolean = true) {
@@ -166,15 +188,17 @@ internal fun NoteEditor(notes: NotesState, keyboardOpen: Boolean, modifier: Modi
     }
     LaunchedEffect(value.text) {
         delay(1000)
-        notes.saveDraft()
+        notes.keep()
     }
     // The keyboard is not open yet when this screen appears: only its
-    // closing after it opened ends the session.
+    // closing after it opened leaves the editor. Not when a failed save's
+    // dialog closes it: the editor stays, to try again.
     var opened by remember(session) { mutableStateOf(false) }
     LaunchedEffect(keyboardOpen) {
-        if (keyboardOpen) opened = true else if (opened) notes.endEditing()
+        val asked = notes.problem != null || notes.conflict != null
+        if (keyboardOpen) opened = true else if (opened && !asked) notes.leave()
     }
-    DisposableEffect(session) { onDispose { notes.endEditing() } }
+    DisposableEffect(session) { onDispose { notes.leave() } }
 
     val field = @Composable { fieldModifier: Modifier ->
         BasicTextField(
@@ -193,12 +217,20 @@ internal fun NoteEditor(notes: NotesState, keyboardOpen: Boolean, modifier: Modi
         // made editable.
         NoteFrame(
             modifier,
-            "Done",
-            notes::endEditing,
-            canClear = value.text.isNotEmpty(),
-            onClear = {
-                value = TextFieldValue("")
-                notes.type("")
+            "Save",
+            { notes.save() },
+            left = {
+                // As the question's Clear (AskTab).
+                val canClear = value.text.isNotEmpty()
+                OutlinedButton(
+                    onClick = {
+                        value = TextFieldValue("")
+                        notes.type("")
+                    },
+                    enabled = canClear,
+                    modifier = Modifier.height(40.dp),
+                    border = BorderStroke(1.dp, if (canClear) colors.primary else colors.outline),
+                ) { Text("Clear") }
             },
         ) {
             field(Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 8.dp))
@@ -206,7 +238,12 @@ internal fun NoteEditor(notes: NotesState, keyboardOpen: Boolean, modifier: Modi
         return
     }
     Column(modifier.background(colors.surface)) {
-        TopBar("Note: ${session.title}", { NoteIcon() }, onBack = notes::endEditing)
+        TopBar(
+            session.title,
+            { NoteIcon() },
+            action = { Button(onClick = { notes.save() }, Modifier.height(36.dp)) { Text("Save") } },
+            onBack = notes::leave,
+        )
         field(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp, vertical = 12.dp))
     }
 }
@@ -222,7 +259,7 @@ internal fun NoteDialogs(notes: NotesState) {
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Stored:", style = MaterialTheme.typography.titleSmall)
-                    Text(conflict.stored.ifEmpty { "(deleted)" })
+                    Text(conflict.stored?.text ?: "(deleted)")
                     Text("This device's:", style = MaterialTheme.typography.titleSmall)
                     Text(conflict.mine.ifEmpty { "(empty)" })
                 }

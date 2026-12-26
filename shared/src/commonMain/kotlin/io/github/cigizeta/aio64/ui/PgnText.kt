@@ -24,6 +24,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -134,15 +136,24 @@ private fun PgnFlow(
                 // tab's table (developer, 2026-12-23); unmarked classes (best,
                 // excellent, good) stay plain.
                 val marked = state.classOf(node)?.takeIf { it.symbol != null }
-                Text(
-                    token.text + marked?.symbol.orEmpty(),
-                    color = marked?.color() ?: androidx.compose.ui.graphics.Color.Unspecified,
-                    modifier = Modifier
+                Row(
+                    Modifier
                         .then(if (isCurrent) Modifier.background(MaterialTheme.colorScheme.primaryContainer) else Modifier)
                         .clickable { state.goTo(node) }
                         .padding(horizontal = 2.dp),
-                    fontWeight = if (node.isMainLine) FontWeight.SemiBold else FontWeight.Normal,
-                )
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        token.text + marked?.symbol.orEmpty(),
+                        color = marked?.color() ?: androidx.compose.ui.graphics.Color.Unspecified,
+                        fontWeight = if (node.isMainLine) FontWeight.SemiBold else FontWeight.Normal,
+                    )
+                    // Its position has a note, in variations too (developer,
+                    // 2026-12-26).
+                    if (state.hasNote(node)) {
+                        NoteIcon(14.dp, Modifier.padding(start = 2.dp).semantics { contentDescription = "Has a note" })
+                    }
+                }
             }
         }
         // On its own line below everything, not after the last move: your own

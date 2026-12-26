@@ -211,8 +211,7 @@ fun main(args: Array<String>) {
     state.book = { ResourceBook.book }
     state.openings = ResourceOpenings
     state.wikibook = WikiReader(StoredWikibook(WikiStore(DataDir.path.resolve("wikibook").toFile())))
-    // One note per game, as on Android.
-    state.notes = NotesState(NoteStore(DataDir.path.resolve("game-notes").toFile()))
+    state.notes = NotesState(NoteStore(DataDir.path.resolve("position-notes").toFile()))
 
     // The latest only, for us to reproduce it (the installed app has no
     // console); never sent anywhere.
@@ -315,6 +314,7 @@ fun main(args: Array<String>) {
         state.aboutOpen = false
         state.seeksOpen = false
         state.tvOpen = false
+        state.notesOpen = false
         appScope.launch {
             if (game.ended) {
                 val record = withContext(Dispatchers.IO) { localGames.game(account, game.gameId) }
@@ -485,6 +485,8 @@ fun main(args: Array<String>) {
         var closing by remember { mutableStateOf(false) }
         fun close() {
             closing = true
+            // The last second's typing.
+            state.notes?.leave()
             sessionStore.save(snapshot())
             Thread({
                 try {
@@ -533,7 +535,7 @@ fun main(args: Array<String>) {
         fun key(event: KeyEvent): Boolean {
             if (event.type != KeyEventType.KeyDown) return false
             val notes = state.notes
-            val onBoard = state.boardShown && !state.settingsOpen && !state.aboutOpen && !state.seeksOpen && !state.tvOpen && notes?.editing == null
+            val onBoard = state.boardShown && !state.settingsOpen && !state.aboutOpen && !state.seeksOpen && !state.tvOpen && !state.notesOpen && notes?.editing == null
             fun move(step: () -> Unit) = onBoard.also { if (it) step() }
             return when (event.key) {
                 Key.DirectionLeft -> move(state::back)
@@ -545,7 +547,8 @@ fun main(args: Array<String>) {
                     state.aboutOpen -> true.also { state.aboutOpen = false }
                     state.seeksOpen -> true.also { state.seeksOpen = false }
                     state.tvOpen -> true.also { state.tvOpen = false }
-                    notes?.editing != null -> true.also { notes.endEditing() }
+                    state.notesOpen -> true.also { state.notesOpen = false }
+                    notes?.editing != null -> true.also { notes.leave() }
                     state.boardShown -> state.portraitBack()
                     else -> false
                 }

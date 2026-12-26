@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import io.github.cigizeta.aio64.ui.AboutScreen
 import io.github.cigizeta.aio64.ui.AnalysisState
 import io.github.cigizeta.aio64.ui.ExplorerReader
+import io.github.cigizeta.aio64.ui.NotesScreen
 import io.github.cigizeta.aio64.ui.SeeksScreen
 import io.github.cigizeta.aio64.ui.TvScreen
 
@@ -42,6 +43,7 @@ fun App(state: AnalysisState, settings: @Composable () -> Unit) {
                     state.aboutOpen -> AboutScreen(onBack = { state.aboutOpen = false })
                     state.seeksOpen -> SeeksScreen(state, onBack = { state.seeksOpen = false })
                     state.tvOpen -> TvScreen(state, onBack = { state.tvOpen = false })
+                    state.notesOpen -> NotesScreen(state, onBack = { state.notesOpen = false })
                     // It sees to the keyboard itself.
                     portraitLayouts && maxHeight > maxWidth -> saved.SaveableStateProvider("portrait") { PortraitScreen(state) }
                     // The same key: rotating keeps the tab and the lists.

@@ -181,10 +181,16 @@ fun PortraitScreen(
     var analysisTab by rememberSaveable { mutableStateOf(state.analysisTab) }
     SideEffect { state.analysisTab = analysisTab }
     var playTab by remember(live, ongoing, state.finishedShown) { mutableStateOf(PortraitTab.Moves) }
+    // A board opened for one of its tabs (a note, a review): that tab, from
+    // the first frame on, whatever was open.
+    val wanted = state.wantedTab.takeIf { state.boardShown }
+    LaunchedEffect(wanted) {
+        if (wanted == null) return@LaunchedEffect
+        if (live) playTab = wanted else analysisTab = wanted
+        state.wantedTab = null
+    }
     // A watched game has only its moves.
-    // Notes left open on a game shows Moves on an analysis, which has none.
-    val tab = (if (live) playTab else if (watched) PortraitTab.Moves else analysisTab)
-        .let { if (it == PortraitTab.Notes && state.noteGame == null) PortraitTab.Moves else it }
+    val tab = if (watched) PortraitTab.Moves else wanted ?: if (live) playTab else analysisTab
     // In Ask AI the keyboard covers the screen's lower part and nothing moves
     // (it jumped, developer) but the question's field, which rises on it. The
     // other tabs make room: the finished games' filter would be covered.
@@ -244,13 +250,13 @@ fun PortraitScreen(
         val boardRow = Modifier.width(boardSize + BAR_SPACE)
         val title = when {
             live -> playTitle(state)
-            // A finished game: its players are in the strips, its result
-            // below the moves (developer, 2026-12-24).
-            state.noteGame != null -> "Post-game analysis"
             // A watched game, once over too: its result is in the strips and
             // below the moves (developer, 2026-12-25). Named as the page it
             // was opened from; not "Playing", only for your own games.
             watched -> "TV"
+            // A finished game: its players are in the strips, its result
+            // below the moves (developer, 2026-12-24).
+            tree.isPlayedGame -> "Post-game analysis"
             else -> "Analysis"
         }
         // The symbol of the place the board was opened from; the boards for
@@ -399,7 +405,7 @@ fun PortraitScreen(
                     notes,
                     keyboardOpen,
                     // Under the tab row, which stays; above a soft keyboard,
-                    // so Done stays in sight.
+                    // so Save stays in sight.
                     Modifier.align(Alignment.TopEnd)
                         .padding(top = TOP_BAR + TAB_ROW, bottom = if (keyboardOpen && softKeyboard) keyboard else 0.dp)
                         .width(rightWidth).fillMaxHeight(),
@@ -495,9 +501,7 @@ private fun PortraitTabs(
                 it == PortraitTab.Moves -> true
                 // A watched game has only its moves, once over too.
                 state.tree.watched != null -> false
-                live && !it.inPlay -> false
-                // An analysis has no game to write a note on.
-                else -> it != PortraitTab.Notes || state.noteGame != null
+                else -> !live || it.inPlay
             }
             // The names stay, for screen readers.
             Tab(
@@ -519,7 +523,7 @@ private fun PortraitTabs(
     }
 }
 
-/** The note symbol, with a dot when the board's game has a note. */
+/** The note symbol, with a dot when the board's position has a note. */
 @Composable
 private fun NotesTabIcon(state: AnalysisState) {
     state.revision
@@ -995,10 +999,10 @@ internal fun SeeksIcon() {
     }
 }
 
-/** More: what belongs to no list, in pairs (developer, 2026-12-24): boards
- * (Analysis board, TV), exchanges with the sites (Lichess seeks, Sync
- * games), the app (Settings, About). Paste and Clear analysis are on the
- * Analysis board's ☰. */
+/** More: what belongs to no list, by kind (developer, 2026-12-24): boards
+ * (Analysis board, the notes' positions, TV), exchanges with the sites
+ * (Lichess seeks, Sync games), the app (Settings, About). Paste and Clear
+ * analysis are on the Analysis board's ☰. */
 @Composable
 private fun MoreScreen(state: AnalysisState, modifier: Modifier) {
     var sync by remember { mutableStateOf(false) }
@@ -1006,6 +1010,7 @@ private fun MoreScreen(state: AnalysisState, modifier: Modifier) {
         // The Analysis board as left; Back returns here (developer,
         // 2026-12-22).
         DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING, text = { Text("Analysis") }, leadingIcon = { AnalysisIcon() }, onClick = state::showAnalysis)
+        DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING, text = { Text("Notes") }, leadingIcon = { NoteIcon() }, onClick = { state.notesOpen = true })
         DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING, text = { Text("TV") }, leadingIcon = { TvIcon() }, onClick = { state.tvOpen = true })
         DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING, text = { Text("Lichess seeks") }, leadingIcon = { SeeksIcon() }, onClick = { state.seeksOpen = true })
         DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING, text = { Text("Sync games") }, leadingIcon = { SyncIcon() }, onClick = { sync = true })

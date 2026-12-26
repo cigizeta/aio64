@@ -1,6 +1,7 @@
 # Notes by position, saved on GitHub -- Plan
 
-Status: being designed (2026-12-26), not approved yet. It starts
+Status: approved (developer, 2026-12-26). Steps 1 and 2 are written, not yet
+compiled, tested or tried. It starts
 from aio64-notes-sync.md, a spec written in a Claude.ai chat, and replaces it
 wherever they differ. It also replaces game-notes-plan.md (one note per game)
 and, in position-notes-desiderata-v1.md, the notes server on the LAN.
@@ -79,7 +80,11 @@ and `N` and `n` are different pieces.
 
 - **Version 1: a plain list,** in More, the last changed first. A row: a small
   diagram, the note's first line, and whether it is a draft or not saved. A tap
-  opens the position on the Analysis board, at its Notes tab.
+  opens the position on the Analysis board, at its Notes tab; Back returns to
+  the page. If the analysis there has the position, the board goes to it;
+  otherwise the position replaces the analysis.
+- **Fair play:** the current position of an ongoing game opens that game, never
+  the Analysis board: one tap would put it in front of the engine.
 - **Later:** the same page arranged as the book's table of contents, by the
   rules the exporter has proved good.
 - **An idea for version 3 (developer, 2026-12-26), not designed:** a navigator

@@ -43,6 +43,8 @@ import io.github.cigizeta.aio64.engine.Analyzer
 import io.github.cigizeta.aio64.engine.EngineException
 import io.github.cigizeta.aio64.engine.EngineResult
 import io.github.cigizeta.aio64.engine.InfoLine
+import io.github.cigizeta.aio64.notes.noteKey
+import io.github.cigizeta.aio64.notes.notePosition
 import io.github.cigizeta.aio64.review.CachedEngine
 import io.github.cigizeta.aio64.review.DRAWN_BY_RULE
 import io.github.cigizeta.aio64.review.MoveClass
@@ -220,6 +222,7 @@ class AnalysisState(val trees: Trees = Trees()) {
     /** The board is shown, over the current tab. */
     private fun showBoard() {
         boardShown = true
+        fromNotes = false
     }
 
     /** Portrait's Analysis board, from More: as left, an empty one from
@@ -251,6 +254,11 @@ class AnalysisState(val trees: Trees = Trees()) {
     /** The analysis boards' tab last shown: where a board opens, and kept in
      * the session by the desktop. */
     var analysisTab by mutableStateOf(PortraitTab.Moves)
+
+    /** The tab the board just opened must show, whatever tab was open: the
+     * screen takes it and sets it back to null. Not by [analysisTab], which
+     * the screen writes, with the tab it remembers. */
+    var wantedTab by mutableStateOf<PortraitTab?>(null)
 
     /** The first game of the Finished games page last read ("site/id"),
      * and [gamesRevision] then: after a sync, the page is the one this
@@ -297,18 +305,24 @@ class AnalysisState(val trees: Trees = Trees()) {
     fun showOngoing() = showTab(HomeTab.Ongoing)
 
     /**
-     * Portrait's Back, the system's and the title row's alike: a move waiting
-     * to be sent, then the play card, then the board back to its list (the
-     * playing board to Ongoing, a watched game to TV). False on a bottom tab:
-     * the system then does what it does (the app closes).
+     * Portrait's Back, the system's and the title row's alike: a note being
+     * written, a move waiting to be sent, then the play card, then the board
+     * back to its list (the playing board to Ongoing, a watched game to TV, a
+     * note's position to Notes). False on a bottom tab: the system then does
+     * what it does (the app closes).
      */
     fun portraitBack(): Boolean {
         when {
+            notes?.editing != null -> notes?.leave()
             isLive && pendingMove != null -> cancelMove()
             playCardOpen -> closePlayCard()
             boardShown && tree.watched != null -> {
                 showTab(HomeTab.More)
                 tvOpen = true
+            }
+            boardShown && fromNotes -> {
+                showTab(HomeTab.More)
+                notesOpen = true
             }
             boardShown -> showTab(if (isLive) HomeTab.Ongoing else homeTab)
             else -> return false
@@ -376,14 +390,15 @@ class AnalysisState(val trees: Trees = Trees()) {
      * where there is no such tab. */
     var wikibook: WikiReader? = null
 
-    /** The user's notes, one per game; set by the app at startup, null
+    /** The user's notes, one per position; set by the app at startup, null
      * where there is no Notes tab. */
     var notes: NotesState? = null
 
-    /** The board's game, which a note can be on: null on an analysis (a
-     * paste), which has none (developer, 2026-12-22), and on a watched
-     * game, during it and after (developer, 2026-12-24). */
-    val noteGame: GameRef? get() = if (tree.watched != null) null else tree.ref
+    /** The key of the note on the board's position, there or to be written:
+     * on every board, your ongoing games too, your own notes being fair in
+     * correspondence as an opening book is; but not on a watched game, during
+     * it or after (developer, 2026-12-26), where it is null. */
+    val noteHere: String? get() = if (tree.watched != null) null else noteKey(tree.current.position)
 
     /** The finished games marked as studied, as the database holds them; only
      * the user marks them, never a review or a note (developer,
@@ -425,18 +440,94 @@ class AnalysisState(val trees: Trees = Trees()) {
         }
     }
 
-    /** Whether the board's game has a note to show. In a live game too:
-     * your own notes are fair in correspondence (developer, 2026-12-21). */
-    fun hasNote(): Boolean {
+    /** Whether [node]'s position, the board's by default, has a note. */
+    fun hasNote(node: Node = tree.current): Boolean {
         val notes = notes ?: return false
-        val game = noteGame ?: return false
-        return notes.has(game)
+        // The keys take some work: not for a whole move list without need.
+        if (tree.watched != null || notes.isEmpty) return false
+        return notes.has(noteKey(node.position))
     }
 
-    /** Starts editing the board's game's note; nothing on an analysis. */
+    /** Starts editing the note on the board's position. */
     fun editNote() {
-        val game = noteGame ?: return
-        notes?.startEditing(game, trees.label(trees.currentIndex))
+        val key = noteHere ?: return
+        val node = tree.current
+        positionShown = key
+        notes?.startEditing(key, if (node.parent == null) "Note on this position" else "Note after ${moveLabel(node)}")
+    }
+
+    /** [noteHere] at the last change, to know when the position changes. */
+    private var positionShown: String? = null
+
+    /** The board shows another position: the note being written on the one
+     * before is left, unsaved. Not when a live game's stream [arrived] with
+     * the opponent's move: the editor must not close under the user's
+     * fingers. */
+    private fun leaveNote(arrived: Boolean) {
+        val here = noteHere
+        if (here == positionShown) return
+        positionShown = here
+        if (!arrived) notes?.leave()
+    }
+
+    /** The Notes page is shown in place of the app, as TV. */
+    var notesOpen: Boolean
+        get() = notesShown
+        set(open) {
+            notesShown = open
+            analyzeCurrent()
+        }
+    private var notesShown by mutableStateOf(false)
+
+    /** The board was opened from the Notes page: Back returns there. */
+    private var fromNotes = false
+
+    /**
+     * Opens the position of note [key] at its Notes tab: on an analysis board
+     * that has it already, or else in place of the Analysis board's content.
+     * The position of an ongoing game opens that game instead: a tap must not
+     * put it on a board with an engine.
+     */
+    fun openNote(key: String) {
+        val position = notePosition(key) ?: return
+        val me = lichessOwner()
+        // Without the en passant square, which Lichess's list may write
+        // differently.
+        fun placement(key: String) = key.substringBeforeLast('_')
+        val playing = correspondence?.games?.firstOrNull { game ->
+            Position.fromFen(game.fen)?.let { placement(noteKey(it)) == placement(key) } == true
+        }
+        val known = trees.list.firstNotNullOfOrNull { tree ->
+            if (trees.kind(tree) == Trees.Kind.ANALYSIS) nodeAt(tree.root, key)?.let { tree to it } else null
+        }
+        when {
+            me != null && playing != null -> {
+                openLive(playing, me)
+                last()
+            }
+            known != null -> {
+                selectTree(trees.list.indexOf(known.first))
+                goTo(known.second)
+            }
+            else -> open(
+                GameTree(position.fen).also { if (position.fen != START_FEN) it.origin = GameTree.Origin.FEN },
+            )
+        }
+        wantedTab = PortraitTab.Notes
+        fromNotes = true
+        notesOpen = false
+    }
+
+    /** The first node with note [key]'s position from [root], main line
+     * first, or null. */
+    private fun nodeAt(root: Node, key: String): Node? {
+        val waiting = ArrayDeque(listOf(root))
+        while (waiting.isNotEmpty()) {
+            val node = waiting.removeLast()
+            if (noteKey(node.position) == key) return node
+            waiting.addAll(node.children.asReversed())
+        }
+        return null
     }
 
     /** Opening names by position; set by the app at startup. */
@@ -808,8 +899,8 @@ class AnalysisState(val trees: Trees = Trees()) {
      * the search on the board's position. */
     fun appHidden(hidden: Boolean) {
         inBackground = hidden
-        // Android may kill a hidden app: the note being written is saved.
-        if (hidden) notes?.endEditing()
+        // Android may kill a hidden app: the note being written is kept.
+        if (hidden) notes?.leave()
         // Frozen, the search continues from where it was on return: UCI's
         // `stop` would make it start again from depth 1. Not while reviews
         // wait: the queue goes on in the background, as long as Android lets
@@ -836,7 +927,7 @@ class AnalysisState(val trees: Trees = Trees()) {
      * and back on the board it starts again on the board's position
      * (developer, 2026-12-22). The desktop always shows its board.
      */
-    private val boardHidden: Boolean get() = oneBoard && (!boardShown || settingsOpen || aboutOpen || seeksOpen || tvOpen)
+    private val boardHidden: Boolean get() = oneBoard && (!boardShown || settingsOpen || aboutOpen || seeksOpen || tvOpen || notesOpen)
 
     private fun analyzeCurrent() {
         holdReviews()
@@ -907,7 +998,7 @@ class AnalysisState(val trees: Trees = Trees()) {
             return
         }
         openPlayed(record)
-        analysisTab = PortraitTab.Review
+        wantedTab = PortraitTab.Review
         loadReview()
     }
 
@@ -1498,7 +1589,7 @@ class AnalysisState(val trees: Trees = Trees()) {
         val start = if (update is GameUpdate.Full) Position.fromFen(initialFen ?: START_FEN)?.fen else tree.root.position.fen
         val before = realPly[gameId]
         applyMoves(index, gameId, start, state.moves)
-        changed()
+        changed(arrived = true)
         // The opponent's move, made now. Never from a Full, told on every
         // connection: its moves were made before, or while it was down. Your
         // own coming back is heard only as the first news that Lichess has
@@ -1561,10 +1652,11 @@ class AnalysisState(val trees: Trees = Trees()) {
         changed()
     }
 
-    private fun changed() {
+    private fun changed(arrived: Boolean = false) {
         selected = null
         promotionChoices = emptyList()
         revision++
+        leaveNote(arrived)
         analyzeCurrent()
     }
 
