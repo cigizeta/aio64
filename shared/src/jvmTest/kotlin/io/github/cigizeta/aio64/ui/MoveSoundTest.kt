@@ -145,8 +145,12 @@ class MoveSoundTest {
         play(state, "g1f3")
         assertEquals(move, heard())
         state.confirmMove()
+        assertEquals(emptyList(), heard(), "on its way")
         told("e2e4", "e7e5", "g1f3")
-        assertEquals(emptyList(), heard(), "your own, heard already")
+        assertEquals(move, heard(), "Lichess has it")
+        state.sendDone(state.sendSerial)
+        told("e2e4", "e7e5", "g1f3")
+        assertEquals(emptyList(), heard(), "once only")
 
         told("e2e4", "e7e5", "g1f3", "b8c6")
         assertEquals(move, heard())
@@ -156,6 +160,63 @@ class MoveSoundTest {
         // Moves made while the connection was down.
         full("e2e4", "e7e5", "g1f3", "b8c6", "f1b5", "a7a6")
         assertEquals(emptyList(), heard())
+    }
+
+    /** 1. e4 d5 on the board of an ongoing game, 2. exd5 sent. */
+    private fun captureSent(): AnalysisState {
+        val state = state()
+        state.openLive(
+            OngoingGame(
+                gameId = "g1", myColor = Color.WHITE, opponent = Player("Bob", 1900), isMyTurn = true,
+                secondsLeft = 1000, fen = START_FEN, lastMove = null, rated = true,
+            ),
+            me = "Me",
+        )
+        val moves = gameState(listOf("e2e4", "d7d5"))
+        state.applyLive("g1", GameUpdate.Full(GameFull("g1", Player("Me", 1), Player("Bob", 1), true, null, moves)))
+        state.syncChanged("g1", LiveSync.Live)
+        play(state, "e4d5")
+        assertEquals(capture, heard())
+        state.confirmMove()
+        assertEquals(emptyList(), heard())
+        return state
+    }
+
+    @Test
+    fun aMoveTakenByLichessIsHeardOnceAsAPlainOne() {
+        val state = captureSent()
+        state.sendDone(state.sendSerial)
+        assertEquals(move, heard(), "a plain move, though it captures")
+        state.applyLive("g1", GameUpdate.State(gameState(listOf("e2e4", "d7d5", "e4d5"))))
+        assertEquals(emptyList(), heard(), "once only")
+    }
+
+    @Test
+    fun aMoveThatFailedIsHeardOnlyIfLichessHadIt() {
+        val state = captureSent()
+        state.sendTimedOut(state.sendSerial)
+        assertEquals(emptyList(), heard())
+        state.applyLive("g1", GameUpdate.State(gameState(listOf("e2e4", "d7d5", "e4d5"))))
+        assertEquals(move, heard())
+
+        val refused = captureSent()
+        refused.sendRefused(refused.sendSerial, "no")
+        refused.closeSending()
+        assertEquals(emptyList(), heard())
+    }
+
+    @Test
+    fun aGameOverWithoutTheMoveSentIsSilent() {
+        val state = captureSent()
+        state.applyLive("g1", GameUpdate.State(gameState(listOf("e2e4", "d7d5")).copy(status = "resign", winner = Color.WHITE)))
+        assertEquals(emptyList(), heard())
+    }
+
+    @Test
+    fun aMoveTakenAndAnsweredAtOnceMakesOneSound() {
+        val state = captureSent()
+        state.applyLive("g1", GameUpdate.State(gameState(listOf("e2e4", "d7d5", "e4d5", "d8d5"))))
+        assertEquals(capture, heard(), "the opponent's")
     }
 
     @Test

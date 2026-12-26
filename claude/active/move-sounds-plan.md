@@ -17,7 +17,14 @@ Status: approved and written (2026-12-25); the tests pass, being dog-fooded.
   Windows); `<` always sounds as a plain move, whatever is undone. Several moves arriving at once make
   one sound.
 - **What is silent:** `|<`, `>|`, a tap on a move, opening a game,
-  flipping the board, and Send (the move sounded when the piece was put down).
+  flipping the board, and pressing Play.
+- **A move you sent sounds again when Lichess has it** (developer, 2026-12-26):
+  the plain move's knock, once, even for a capture or a check, since it says
+  "sent"; the move's own sound was made when the piece was put down. The first
+  news counts: the reply to the send, or the game's stream. If the opponent's
+  answer comes with it, that one alone sounds. Silent when the send fails,
+  unless Lichess turns out to have the move while the failure's dialog is open;
+  silent for draws and resigning. Considered and dropped: a sound of its own.
 - **A board opens in silence**, and so does one you come back to: a move that
   arrives sounds only if it is made while you are looking at the board. Moves
   missed while away, or while the connection was down, appear silently.
@@ -74,8 +81,9 @@ Sound as the first item (it would push down what ☰ is opened for).
    - `applyLive`: only for a `GameUpdate.State`, never a `Full` (the whole
      game, told on every connection), when the game on the board has more moves
      than before, the last of them the opponent's. So opening a game, coming
-     back to it and a connection made again are silent, and so is your own move
-     coming back from Lichess;
+     back to it and a connection made again are silent;
+   - `sendDone`, and `applyLive` when `checkOutgoing` finds the move sent among
+     the game's moves (in a `Full` too): the plain move's sound;
    - `watchedArrived`: a stream tells a game from its start, move by move,
      when it is joined or opened again. So a move sounds only when it is the
      first to arrive after a pause (`watchedSettled` was called), and only
@@ -95,7 +103,8 @@ Sound as the first item (it would push down what ☰ is opened for).
 7. **Tests**, with a recording `playSound`: a move, a capture, en passant; `<`
    and `>` sound, and not at the first or last move; `|<`, `>|`, a tap on a move, opening
    and flipping are silent; an ongoing game's first news is silent, the
-   opponent's next move sounds, your own does not again; joining a watched game
+   opponent's next move sounds, your own once more when Lichess has it, not
+   when it fails; joining a watched game
    is silent, its next move sounds, not with an earlier move on the board;
    nothing when off; settings without the field read as off.
 8. TODO.md; README.md, one line.

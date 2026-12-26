@@ -1265,12 +1265,15 @@ class AnalysisState(val trees: Trees = Trees()) {
     }
 
     /** Lichess took send [serial]: the buttons give the space back. A
-     * reply to an older send (timed out already) changes nothing. */
+     * reply to an older send (timed out already) changes nothing. A move
+     * taken is heard, as a plain one: it says that it is sent, its own sound
+     * was made when it was put on the board (developer, 2026-12-26). */
     fun sendDone(serial: Int) {
         val o = outgoing?.takeIf { it.serial == serial && it.failure == null }
         if (o != null) {
             outgoing = null
             closeCardFor(o)
+            if (o.node != null) sound(MoveSound.Move)
         }
         changed()
     }
@@ -1310,10 +1313,11 @@ class AnalysisState(val trees: Trees = Trees()) {
 
     /** Game [gameId]'s new [state] against what is on its way: the stream
      * showing it done ends the dialog, failed or not (a late arrival is
-     * simply taken, developer). */
-    private fun checkOutgoing(gameId: String, state: GameState) {
-        val o = outgoing?.takeIf { it.gameId == gameId } ?: return
-        val live = trees.list.getOrNull(trees.liveIndex(gameId))?.live ?: return
+     * simply taken, developer). True when it was a move, and Lichess has it:
+     * not when the game ended, or went on, without it. */
+    private fun checkOutgoing(gameId: String, state: GameState): Boolean {
+        val o = outgoing?.takeIf { it.gameId == gameId } ?: return false
+        val live = trees.list.getOrNull(trees.liveIndex(gameId))?.live ?: return false
         val mine = live.myColor == Color.WHITE
         val done = state.isOver || when (o.action) {
             null -> o.node != null && state.moves.size >= o.node.ply
@@ -1325,6 +1329,7 @@ class AnalysisState(val trees: Trees = Trees()) {
             outgoing = null
             closeCardFor(o)
         }
+        return o.node != null && state.moves.getOrNull(o.node.ply - 1) == o.node.move?.uci
     }
 
     /** Offer draw or Resign pressed: waits for Confirm. */
@@ -1485,20 +1490,24 @@ class AnalysisState(val trees: Trees = Trees()) {
             val played = state.moves.getOrNull(pending.ply - 1) == pending.move?.uci
             if (!played) notice = "Your move ${pending.san} was taken back: the game changed on Lichess."
         }
-        checkOutgoing(gameId, state)
+        val taken = checkOutgoing(gameId, state)
         checkAsking(gameId, state)
         val start = if (update is GameUpdate.Full) Position.fromFen(initialFen ?: START_FEN)?.fen else tree.root.position.fen
         val before = realPly[gameId]
         applyMoves(index, gameId, start, state.moves)
         changed()
         // The opponent's move, made now. Never from a Full, told on every
-        // connection: its moves were made before, or while it was down. Nor
-        // your own coming back: it sounded when it was put on the board.
+        // connection: its moves were made before, or while it was down. Your
+        // own coming back is heard only as the first news that Lichess has
+        // it, before the reply to its send ([sendDone]); with the opponent's
+        // answer already there, that one alone.
         val now = this.tree
         if (update is GameUpdate.State && before != null && state.moves.size > before &&
             now.live?.gameId == gameId && now.current === now.end && now.end.position.sideToMove == now.live?.myColor
         ) {
             sound(now.end)
+        } else if (taken) {
+            sound(MoveSound.Move)
         }
     }
 

@@ -64,7 +64,8 @@ with its plan (to move to `done/` once the developer confirms it):
   greyed empty box, as wherever the engine is off (hide-eval-bar-plan.md).
 - Move sounds, turned on and off in every board's ☰: approved and written
   (2026-12-25, move-sounds-plan.md); the tests pass, being dog-fooded. The sounds
-  were chosen by ear on a trial page; to be heard on the phone.
+  were chosen by ear on a trial page; to be heard on the phone. Added
+  2026-12-26, tests to be run: a knock when Lichess has the move you sent.
 - No evaluation bar while the engine is off, paused or reviewing, and its
   chip greyed out and empty whenever it is off: approved and written
   (2026-12-25, hide-eval-bar-plan.md); the tests pass, being dog-fooded.
