@@ -172,7 +172,7 @@ class ClassificationTest {
      * A change in the logic alone is not seen. */
     @Test
     fun theRulesOfThisVersion() {
-        assertEquals(1, ReviewRules.VERSION)
+        assertEquals(2, ReviewRules.VERSION)
         assertEquals(
             listOf(2.0, 5.0, 10.0, 15.0, 1.0, 99.0, 1.0),
             with(ReviewRules) { listOf(EXCELLENT, GOOD, INACCURACY, MISTAKE, MARGIN, DECISIVE_HIGH, DECISIVE_LOW) },

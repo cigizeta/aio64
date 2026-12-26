@@ -96,16 +96,10 @@ with its plan (to move to `done/` once the developer confirms it):
 - Notifying while the app is in front: keep posting, or post nothing (the
   list and the badge already tell)? Asked, not answered.
 - The notification icon's thickness: the developer judges on the phone.
-- Accuracy: postponed (developer, 2026-12-23), the Finished list shows
-  dummy numbers (`dummyAccuracy`, finished-list-review-plan.md). Where it
-  stopped: Lichess's constants refused (magic numbers). Proposed, not
-  answered: per move `100 × (1 − loss / 15)`, zero at the blunder
-  threshold; forced moves and moves made in an already decided position
-  (expected score above 99 or below 1) left out; the game's accuracy the
-  plain mean of the rest. First open question: the per-move shape (linear
-  to zero at a blunder, or a blunder worth more than zero). Needed
-  whatever the formula: the loss per ply stored with the review, not
-  only the class.
+- Accuracy, in the Finished list and the Review tab: approved and written
+  (2026-12-26, accuracy-plan.md; the definition in accuracy.md); being
+  dog-fooded. A game reviewed before shows "--" until it is reviewed again. To be
+  settled by experience: `HALF_LOSS`, 0.10 now.
 - Windows: quit on session end (found 2026-12-23, upgrading the MSI with
   Aio64 in the tray). The installer's "Files in Use" dialog, and signing
   out, ask the app's windows to close, and the X now only hides to the

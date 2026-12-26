@@ -87,8 +87,9 @@ object ReviewRules {
      * or [review], the [ReviewDepths]. Not for a new engine, which needs a
      * version of its own, stored with the evaluations too: they do not say
      * yet which engine made them. Reviews saved before there were versions
-     * count as 0. */
-    const val VERSION = 1
+     * count as 0. 2: a draw by rule is worth an even game, and the losses
+     * are kept, for the accuracy. */
+    const val VERSION = 2
 
     /** The moves a game needs to be reviewed: one by each side at least
      * (developer, 2026-12-25). */
@@ -161,7 +162,10 @@ class ReviewInput(
     fun after(i: Int): Worth = positions[i + 1].flip()
 
     /** How much ply [i] gave away against the best move, in expected-score
-     * points, never below zero; zero for the best move itself. */
+     * points, never below zero; zero for the best move itself: the position
+     * after it is searched with one ply of advantage, so a drop found there
+     * is the engine correcting itself (developer, 2026-12-26). The classes
+     * and the accuracy share it. */
     fun loss(i: Int): Double =
         if (playedBest[i]) 0.0 else (positions[i].expected - after(i).expected).coerceAtLeast(0.0)
 }

@@ -24,7 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import io.github.cigizeta.aio64.games.GameSummary
-import io.github.cigizeta.aio64.review.dummyAccuracy
+import io.github.cigizeta.aio64.review.accuracies
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -38,7 +38,6 @@ import kotlin.math.roundToInt
  */
 @Composable
 internal fun ReviewMark(state: AnalysisState, game: GameSummary, whiteBold: Boolean, blackBold: Boolean) {
-    val classes = game.reviewClasses
     val key = game.account.site to game.siteId
     when {
         // Disabled, the button greys the bulb and aligns it with the others.
@@ -49,8 +48,9 @@ internal fun ReviewMark(state: AnalysisState, game: GameSummary, whiteBold: Bool
         }
         key in state.reviewQueue ->
             QueueIcon(Modifier.semantics { contentDescription = "Queued for review" })
-        classes != null -> {
-            val (white, black) = dummyAccuracy(classes, game.whiteMovesFirst)
+        game.reviewClasses != null -> {
+            // Both "--" for a review made before the losses were kept.
+            val (white, black) = accuracies(game.reviewLosses, game.whiteMovesFirst)
             // The names' own style, so each number sits on its player's
             // line, bold like a followed player's name.
             val digits = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
@@ -75,8 +75,8 @@ internal fun ReviewMark(state: AnalysisState, game: GameSummary, whiteBold: Bool
     }
 }
 
-/** 87.4; "--" for a side with no classified move. */
-private fun oneDecimal(x: Double?): String {
+/** An accuracy: 87.4; "--" for a side without one. */
+internal fun oneDecimal(x: Double?): String {
     if (x == null) return "--"
     val tenths = (x * 10).roundToInt()
     return "${tenths / 10}.${tenths % 10}"

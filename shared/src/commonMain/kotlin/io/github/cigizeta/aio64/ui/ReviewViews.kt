@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import io.github.cigizeta.aio64.chess.Color
 import androidx.compose.ui.graphics.Color as UiColor
 import io.github.cigizeta.aio64.review.MoveClass
+import io.github.cigizeta.aio64.review.accuracies
 import kotlinx.coroutines.launch
 
 /** The class's symbol in the Review tab: the move list's, and for the
@@ -84,8 +85,8 @@ private fun MoveClass.title(): String = when (this) {
  * The Review tab (developer, 2026-12-23: reviews run in the background, on
  * a queue): the title "Game review", with Review, Review again (one made
  * with older rules) or Cancel on its right, then why there is no review or
- * the game's place in the queue, then the counts per class and side, an
- * older review's until the new one is done. Blank on live boards.
+ * the game's place in the queue, then each side's accuracy and counts per
+ * class, an older review's until the new one is done. Blank on live boards.
  */
 @Composable
 internal fun ReviewTab(state: AnalysisState, modifier: Modifier) {
@@ -153,6 +154,22 @@ internal fun ReviewTab(state: AnalysisState, modifier: Modifier) {
             Heading("White", WHITE_WIDTH)
             Heading("Black", symbolWidth + DIGITS_WIDTH)
         }
+        // Not for a review made before the losses were kept. Without the
+        // points lost: they would be read as centipawns, and the counts
+        // below tell more (developer, 2026-12-26).
+        if (review.losses != null) {
+            val (white, black) = accuracies(review.losses, whiteFirst)
+            Row(Modifier.fillMaxWidth()) {
+                Text(
+                    "Accuracy", Modifier.weight(1f), fontWeight = FontWeight.SemiBold,
+                    maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+                )
+                Accuracy(white, WHITE_WIDTH)
+                // Wider than a count: it spans the symbols' column, as the
+                // heading does.
+                Accuracy(black, symbolWidth + DIGITS_WIDTH)
+            }
+        }
         // Forced moves are no class (the code '-'), so not counted. The
         // order: class, White's count, symbol, Black's count; the whole row
         // in the class's color.
@@ -186,6 +203,19 @@ internal fun ReviewTab(state: AnalysisState, modifier: Modifier) {
 @Composable
 private fun Heading(name: String, width: Dp) {
     Text(name, Modifier.width(width), textAlign = TextAlign.End, fontWeight = FontWeight.SemiBold, maxLines = 1)
+}
+
+/** A side's accuracy, right-aligned under its heading. */
+@Composable
+private fun Accuracy(value: Double?, width: Dp) {
+    Text(
+        oneDecimal(value),
+        Modifier.width(width),
+        fontWeight = FontWeight.SemiBold,
+        textAlign = TextAlign.End,
+        maxLines = 1,
+        style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+    )
 }
 
 /** A count, right-aligned under its side's heading (units under units, in

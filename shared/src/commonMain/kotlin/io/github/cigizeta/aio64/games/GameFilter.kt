@@ -103,4 +103,7 @@ data class GameSummary(
     val reviewClasses: String? = null,
     /** Whether each side made a move: a shorter game is not reviewed. */
     val reviewable: Boolean = true,
+    /** The review's losses, for the accuracy; null without a review, or in
+     * one made before they were kept. */
+    val reviewLosses: String? = null,
 )

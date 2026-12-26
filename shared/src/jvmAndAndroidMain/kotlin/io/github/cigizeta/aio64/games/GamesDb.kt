@@ -76,6 +76,10 @@ class GamesDb(val file: Path) : AutoCloseable {
                 // reviews kept, as made with older rules.
                 val rules = conn.prepare("SELECT 1 FROM pragma_table_info('reviews') WHERE name = 'rules'").use { it.step() }
                 if (!rules) conn.execSQL("ALTER TABLE reviews ADD COLUMN rules INTEGER NOT NULL DEFAULT 0")
+                // The losses came later (2026-12-26): older reviews have none,
+                // so no accuracy until they are made again.
+                val losses = conn.prepare("SELECT 1 FROM pragma_table_info('reviews') WHERE name = 'losses'").use { it.step() }
+                if (!losses) conn.execSQL("ALTER TABLE reviews ADD COLUMN losses TEXT")
                 // Your rating came later (2026-12-24): added, not the table
                 // dropped, whose rows tell which games ended meanwhile.
                 val myRating = conn.prepare("SELECT 1 FROM pragma_table_info('ongoing') WHERE name = 'my_rating'").use { it.step() }
@@ -326,20 +330,20 @@ class GamesDb(val file: Path) : AutoCloseable {
      * same review (see [saveReview]). */
     fun review(site: Site, siteId: String): StoredReview? = query(
         """
-        SELECT r.reviewed_at, r.classes, r.rules FROM reviews r JOIN games g ON g.id = r.game_id
+        SELECT r.reviewed_at, r.classes, r.rules, r.losses FROM reviews r JOIN games g ON g.id = r.game_id
         WHERE g.site = ? AND g.site_id = ? ORDER BY r.reviewed_at DESC LIMIT 1
         """.trimIndent(),
         site.key, siteId,
-    ) { st -> if (st.step()) StoredReview(st.getLong(0), st.getText(1), st.getLong(2).toInt()) else null }
+    ) { st -> if (st.step()) StoredReview(st.getLong(0), st.getText(1), st.getLong(2).toInt(), st.textOrNull(3)) else null }
 
     /** Saves [review] for every stored copy of the game [siteId] on
      * [site]; false when the game is not stored. */
     fun saveReview(site: Site, siteId: String, review: StoredReview): Boolean = update(
         """
-        INSERT OR REPLACE INTO reviews (game_id, reviewed_at, classes, rules)
-        SELECT id, ?, ?, ? FROM games WHERE site = ? AND site_id = ?
+        INSERT OR REPLACE INTO reviews (game_id, reviewed_at, classes, rules, losses)
+        SELECT id, ?, ?, ?, ? FROM games WHERE site = ? AND site_id = ?
         """.trimIndent(),
-        review.reviewedAt, review.classes, review.rules, site.key, siteId,
+        review.reviewedAt, review.classes, review.rules, review.losses, site.key, siteId,
     ) > 0
 
     // --- The review queue: games by site and ID, first in, first out. ---
@@ -606,6 +610,7 @@ class GamesDb(val file: Path) : AutoCloseable {
         whiteMovesFirst = textOrNull(12)?.split(' ')?.getOrNull(1) != "b",
         reviewClasses = textOrNull(13),
         reviewable = getLong(14) != 0L,
+        reviewLosses = textOrNull(15),
     )
 
     companion object {
@@ -621,12 +626,12 @@ class GamesDb(val file: Path) : AutoCloseable {
 
         private fun syncedKey(account: Account) = "synced:${account.site.key}:${account.username.lowercase()}"
 
-        // The last column: two moves or more (ReviewRules.MIN_PLIES), that is
-        // a space between them.
+        // The instr: two moves or more (ReviewRules.MIN_PLIES), that is a
+        // space between them.
         private const val SUMMARY = "a.site, a.username, g.site_id, g.white, g.black, g.white_rating, " +
             "g.black_rating, g.result, g.termination, g.speed, g.rated, g.ended_at, g.initial_fen, r.classes, " +
-            "instr(g.moves, ' ') > 0"
-        private const val SUMMARY_COLUMNS = 15
+            "instr(g.moves, ' ') > 0, r.losses"
+        private const val SUMMARY_COLUMNS = 16
 
         /** Joined wherever [SUMMARY] is read: the game's review, if any.
          * Every copy of a game carries the same review, so the copy that
@@ -712,14 +717,17 @@ class GamesDb(val file: Path) : AutoCloseable {
             """.trimIndent(),
             // Game review: one row per reviewed game, one class code per ply of
             // its main line in `classes`, and the version of the rules it was
-            // made with (0: before there were versions). Kept apart from
+            // made with (0: before there were versions). `losses`: what each
+            // ply gave away, in ten-thousandths of a point, separated by
+            // spaces, "-" for a forced move. Kept apart from
             // `games`, which is never rewritten; removed with its game.
             """
             CREATE TABLE IF NOT EXISTS reviews (
               game_id INTEGER PRIMARY KEY REFERENCES games (id) ON DELETE CASCADE,
               reviewed_at INTEGER NOT NULL,
               classes TEXT NOT NULL,
-              rules INTEGER NOT NULL DEFAULT 0
+              rules INTEGER NOT NULL DEFAULT 0,
+              losses TEXT
             )
             """.trimIndent(),
             // The games waiting for a review, by site and ID: a game between

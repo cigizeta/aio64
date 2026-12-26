@@ -46,7 +46,7 @@ class ReviewStoreTest {
             assertTrue(db.saveReview(Site.Lichess, "g1", first))
             assertEquals(first, db.review(Site.Lichess, "g1"))
 
-            val again = StoredReview(20, "bbm")
+            val again = StoredReview(20, "bbm", losses = "0 0 1234")
             assertTrue(db.saveReview(Site.Lichess, "g1", again))
             assertEquals(again, db.review(Site.Lichess, "g1"))
         }
@@ -99,11 +99,13 @@ class ReviewStoreTest {
             db.of(me).storeGame(game("new", endedAt = 2))
             // Both players followed: two copies, still one row with the review.
             db.of(other).storeGame(game("new", endedAt = 2))
-            db.saveReview(Site.Lichess, "new", StoredReview(1, "bgi"))
+            db.saveReview(Site.Lichess, "new", StoredReview(1, "bgi", losses = "0 300 700"))
             val page = db.games(GameFilter(), listOf(me, other), 0, 10)
             assertEquals(listOf("new", "old"), page.map { it.siteId })
             assertEquals("bgi", page[0].reviewClasses)
+            assertEquals("0 300 700", page[0].reviewLosses)
             assertNull(page[1].reviewClasses)
+            assertNull(page[1].reviewLosses)
         }
     }
 

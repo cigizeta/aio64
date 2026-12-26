@@ -44,6 +44,7 @@ import io.github.cigizeta.aio64.engine.EngineException
 import io.github.cigizeta.aio64.engine.EngineResult
 import io.github.cigizeta.aio64.engine.InfoLine
 import io.github.cigizeta.aio64.review.CachedEngine
+import io.github.cigizeta.aio64.review.DRAWN_BY_RULE
 import io.github.cigizeta.aio64.review.MoveClass
 import io.github.cigizeta.aio64.review.ReviewEngine
 import io.github.cigizeta.aio64.review.ReviewProgress
@@ -854,9 +855,10 @@ class AnalysisState(val trees: Trees = Trees()) {
 
     // --- Game review ---
 
-    /** A board's review: one class code per main-line ply, and the version
-     * of the rules it was made with. */
-    class BoardReview(val classes: String, private val rules: Int) {
+    /** A board's review: one class code per main-line ply, the version of
+     * the rules it was made with, and every ply's loss, for the accuracy
+     * (null in a review made before they were kept). */
+    class BoardReview(val classes: String, private val rules: Int, val losses: String?) {
         /** Made with older rules than today's: it can be made again. */
         val outdated: Boolean get() = rules < ReviewRules.VERSION
     }
@@ -1052,13 +1054,14 @@ class AnalysisState(val trees: Trees = Trees()) {
         }
         val engine = games.evals?.let { CachedEngine(working, it) } ?: working
         try {
-            val classes = coroutineScope {
+            val drawn = record.termination in DRAWN_BY_RULE
+            val result = coroutineScope {
                 val work = async(Dispatchers.Default) {
                     reviewEngine = engine
                     // Held just before there was an engine to cancel.
                     if (reviewHeld) engine.cancel()
                     try {
-                        review(start, moves, engine) { p -> reviewRun = reviewRun?.copy(progress = p) }
+                        review(start, moves, engine, drawn) { p -> reviewRun = reviewRun?.copy(progress = p) }
                     } finally {
                         reviewEngine = null
                     }
@@ -1071,16 +1074,16 @@ class AnalysisState(val trees: Trees = Trees()) {
                     throw e
                 }
             }
-            if (classes != null && cancelledGame != game) {
+            if (result != null && cancelledGame != game) {
                 val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
-                val review = StoredReview(now, classes)
+                val review = StoredReview(now, result.classes, losses = result.losses)
                 games.saveReview(game.first, game.second, review)
                 games.dequeue(game.first, game.second)
                 reviewsRevision++
                 // Shown at once on its board, if open.
                 for (open in trees.list) {
                     val ref = open.ref ?: continue
-                    if (open.live == null && ref.site == game.first.key && ref.id == game.second) boardReviews[open] = BoardReview(classes, review.rules)
+                    if (open.live == null && ref.site == game.first.key && ref.id == game.second) boardReviews[open] = BoardReview(review.classes, review.rules, review.losses)
                 }
             }
         } catch (e: EngineException) {
@@ -1099,7 +1102,7 @@ class AnalysisState(val trees: Trees = Trees()) {
         if (t in boardReviews) return
         val key = reviewKey() ?: return
         val stored = games?.review(key.first, key.second) ?: return
-        if (t !in boardReviews) boardReviews[t] = BoardReview(stored.classes, stored.rules)
+        if (t !in boardReviews) boardReviews[t] = BoardReview(stored.classes, stored.rules, stored.losses)
     }
 
     /** Whether a piece may be moved on the board. Always in an analysis; in

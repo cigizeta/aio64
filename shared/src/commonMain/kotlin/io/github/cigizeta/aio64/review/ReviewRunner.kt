@@ -16,9 +16,24 @@ object ReviewDepths {
     const val PASS2 = 20
 }
 
+/** What a review finds: one class code per ply (see [classify]), and every
+ * ply's loss (see [lossesOf]). */
+data class ReviewResult(val classes: String, val losses: String)
+
 /** A finished game's saved review: when, one class code per ply (see
- * [classify]), and the [ReviewRules.VERSION] it was made with. */
-data class StoredReview(val reviewedAt: Long, val classes: String, val rules: Int = ReviewRules.VERSION)
+ * [classify]), the [ReviewRules.VERSION] it was made with, and every ply's
+ * loss (see [lossesOf]), null in a review made before they were kept. */
+data class StoredReview(
+    val reviewedAt: Long,
+    val classes: String,
+    val rules: Int = ReviewRules.VERSION,
+    val losses: String? = null,
+)
+
+/** The terminations (GameRecord's) that make the final position a draw,
+ * whatever the engine thinks of it. Not an agreement: no rule ended the game.
+ * Stalemate shows on the board. */
+val DRAWN_BY_RULE = setOf("repetition", "fifty-move", "insufficient")
 
 /** Positions done so far in [pass], of those it plans: pass 1 all of them,
  * pass 2 the ones at stake. A pass with nothing to search is skipped. */
@@ -30,10 +45,15 @@ data class ReviewProgress(val pass: Int, val done: Int, val planned: Int) {
 }
 
 /**
- * Reviews one main line: [start] and its [moves] (UCI). Returns one class
- * code per ply (see [classify]), or null when cancelled through [engine] or
- * when the engine's process ended. Blocking: call off the UI thread. Fails
- * with an EngineException when the engine gives no result.
+ * Reviews one main line: [start] and its [moves] (UCI). Returns null when
+ * cancelled through [engine] or when the engine's process ended. Blocking:
+ * call off the UI thread. Fails with an EngineException when the engine gives
+ * no result.
+ *
+ * [drawnByRule]: the last move ended the game in a draw (see
+ * [DRAWN_BY_RULE]). The engine, given one position at a time, cannot know of
+ * a repetition: the final position is then worth an even game, and the last
+ * move is judged by what it lost even if it is the engine's first choice.
  *
  * Pass 1 searches every position; pass 2 searches again, deeper, the
  * positions around each move whose symbol is at stake and, where a best move
@@ -45,8 +65,9 @@ fun review(
     start: Position,
     moves: List<String>,
     engine: ReviewEngine,
+    drawnByRule: Boolean = false,
     onProgress: (ReviewProgress) -> Unit = {},
-): String? {
+): ReviewResult? {
     // Every position of the line, and the moves in our own UCI spelling
     // (castling as the king's two-square step, as Stockfish writes it).
     val positions = ArrayList<Position>(moves.size + 1).apply { add(start) }
@@ -59,6 +80,8 @@ fun review(
     }
     val plies = played.size
     val last = plies // index of the final position
+    // Not when a move could not be read: the game's end is not on the line.
+    val drawn = drawnByRule && plies == moves.size
 
     val worth = arrayOfNulls<Worth>(plies + 1)
     val pv = Array(plies + 1) { emptyList<String>() }
@@ -67,6 +90,7 @@ fun review(
 
     /** A position that needs no search: the game is over there. */
     fun terminal(k: Int): Worth? {
+        if (drawn && k == last) return Worth.EVEN
         val p = positions[k]
         if (p.legalMoves.isNotEmpty()) return null
         return if (p.inCheck) Worth.LOST else Worth.EVEN
@@ -91,7 +115,7 @@ fun review(
         }
     }
 
-    fun playedBest(i: Int) = pv[i].firstOrNull() == played[i]
+    fun playedBest(i: Int) = pv[i].firstOrNull() == played[i] && !(drawn && i == last - 1)
 
     /** Whether the opponent's last move, before ply [i], let the outcome
      * shift the mover's way: only then can ply [i] be great, or a miss. */
@@ -159,5 +183,6 @@ fun review(
     if (!finished) return null
     fillForced()
 
-    return classify(input())
+    val final = input()
+    return ReviewResult(classify(final), lossesOf(final))
 }
