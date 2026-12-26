@@ -1052,12 +1052,13 @@ internal fun ArrowIcon(forward: Boolean, toEnd: Boolean) {
 /**
  * The play board's title: whose turn it is, seen from every tab (developer,
  * 2026-12-24); the players and the time left are in the strips. Once over,
- * the result, for the moment until the game over dialog shows (its OK turns
- * the board to analysis, developer 2026-12-23). Never the connection: a send
- * without one says so in its dialog.
+ * it is nobody's turn: just "Game over", the result being in the dialog in
+ * front (developer, 2026-12-26), whose OK turns the board to analysis
+ * (developer, 2026-12-23). Never the connection: a send without one says so
+ * in its dialog.
  */
 private fun playTitle(state: AnalysisState): String = when {
-    state.liveIsOver() -> resultLine(state)
+    state.liveIsOver() -> "Game over"
     state.liveTurn() == state.tree.live?.myColor -> "Your turn"
     else -> "Waiting for your opponent"
 }
@@ -1085,19 +1086,6 @@ private fun WatchedStatus(state: AnalysisState, modifier: Modifier) {
         if (tree.current !== tree.end) {
             OutlinedButton(onClick = state::last, modifier = PLAY_BUTTON, contentPadding = PLAY_PADDING) { Text("Live") }
         }
-    }
-}
-
-/** "You won · 1-0", "You lost · 0-1", "Draw · ½-½", from your side. */
-private fun resultLine(state: AnalysisState): String {
-    val live = state.tree.live ?: return ""
-    val result = state.tree.headers["Result"] ?: "*"
-    val white = live.myColor == io.github.cigizeta.aio64.chess.Color.WHITE
-    return when (result) {
-        "1-0" -> if (white) "Game over: you won · 1-0" else "Game over: you lost · 1-0"
-        "0-1" -> if (white) "Game over: you lost · 0-1" else "Game over: you won · 0-1"
-        "1/2-1/2" -> "Game over: draw · ½-½"
-        else -> "Game over"
     }
 }
 
