@@ -2,11 +2,21 @@
 
 **Resume here (2026-12-26), branch `geronimo`:** notes by position, saved on
 GitHub (notes-by-position-plan.md, which replaces game-notes-plan.md). Steps 1
-and 2, the notes on the device, are on the phone; step 3, Markdown, and step 4,
-GitHub, are written, their tests pass, and they work on the phone. To check on
-Windows: connecting, a note both ways, the editor's buttons, and the engine's
-lines hidden while it is paused. Step 4 needs a GitHub
-token pasted in Settings on each device. Next: step 5, the first real note.
+to 4 are written and on the phone, being dog-fooded there. Next, in this order:
+
+1. Ask the developer for the list of things to fix, kept on paper meanwhile.
+2. Check on Windows (`./gradlew :desktopApp:run`): connecting with a GitHub
+   token (Settings, Notes on GitHub), a note from the phone to Windows and back,
+   Delete and Restore, the editor's row (Draft or Fair copy, Discard, Save), and
+   the engine's lines gone while it is paused, the board staying the same size.
+3. The first pull request in `chess-notes`, `notes` into `main`, squash-merged;
+   then save another note: Aio64 must make the branch again, and no note may go
+   to the trash.
+4. Merge `geronimo` into `main`.
+
+Not confirmed: Settings' repository field no longer selected by itself on
+return to the app before a token is there (seen once on the phone, then fixed).
+The tests last passed before the engine's lines were hidden (layout only).
 
 **Earlier (2026-12-23), branch `flavio`.** The dog-fooding list of
 2026-12-23 is exhausted; everything below is pushed. Done that day, each

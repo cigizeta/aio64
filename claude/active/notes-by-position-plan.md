@@ -2,7 +2,8 @@
 
 Status: approved (developer, 2026-12-26). Steps 1 and 2 are written
 and on the phone; step 3 is written and pushed; step 4 is written and
-its tests pass, not yet tried with GitHub itself. The repository
+its tests pass, and it saves on GitHub from the phone; Windows still to be
+checked (TODO.md has the list). The repository
 `chess-notes` is created: private, `main` with a README, squash merges only,
 branches deleted after a merge. It starts
 from aio64-notes-sync.md, a spec written in a Claude.ai chat, and replaces it
