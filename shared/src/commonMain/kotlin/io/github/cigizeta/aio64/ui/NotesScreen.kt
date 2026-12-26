@@ -24,6 +24,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.cigizeta.aio64.VerticalScrollbarFor
 import io.github.cigizeta.aio64.notes.notePosition
+import io.github.cigizeta.aio64.notes.readMarkdown
 import io.github.cigizeta.aio64.ui.board.Board
 
 /** Notes, from More: every note, the last changed first; a tap opens its
@@ -58,7 +59,8 @@ internal fun NotesScreen(state: AnalysisState, onBack: () -> Unit) {
 @Composable
 private fun NoteRow(note: NotesState.View, onOpen: () -> Unit) {
     val position = remember(note.key) { notePosition(note.key) } ?: return
-    val first = note.text.lineSequence().firstOrNull { it.isNotBlank() }
+    // Without the Markdown's marks: a heading, most often.
+    val first = remember(note.text) { readMarkdown(note.text).firstOrNull()?.text }
     val status = when {
         !note.isSaved -> NOT_SAVED
         note.draft -> "Draft"

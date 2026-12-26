@@ -1,7 +1,9 @@
 # Notes by position, saved on GitHub -- Plan
 
-Status: approved (developer, 2026-12-26). Steps 1 and 2 are written, not yet
-compiled, tested or tried. It starts
+Status: approved (developer, 2026-12-26). Steps 1 and 2 are written
+and on the phone; step 3 is written, not yet compiled or tested. The repository
+`chess-notes` is created: private, `main` with a README, squash merges only,
+branches deleted after a merge. It starts
 from aio64-notes-sync.md, a spec written in a Claude.ai chat, and replaces it
 wherever they differ. It also replaces game-notes-plan.md (one note per game)
 and, in position-notes-desiderata-v1.md, the notes server on the LAN.

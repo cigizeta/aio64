@@ -2,8 +2,8 @@
 
 **Resume here (2026-12-26), branch `geronimo`:** notes by position, saved on
 GitHub (notes-by-position-plan.md, which replaces game-notes-plan.md). Steps 1
-and 2, the notes on the device, are written: tests to be run, then to be tried
-on the phone. Next: step 3, Markdown.
+and 2, the notes on the device, are on the phone; step 3, Markdown, is written:
+tests to be run, then to be tried. Next: step 4, GitHub.
 
 **Earlier (2026-12-23), branch `flavio`.** The dog-fooding list of
 2026-12-23 is exhausted; everything below is pushed. Done that day, each

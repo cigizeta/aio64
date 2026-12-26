@@ -109,15 +109,20 @@ internal fun NotesTab(state: AnalysisState, modifier: Modifier) {
         },
     ) {
         ScrollColumn(Modifier.fillMaxSize()) {
-            Text(
-                text ?: if (note == null) "No note for this position." else EMPTIED,
-                Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                // No note: italic, as the question's placeholder (AskTab);
-                // not grey, which was hard to read (developer).
-                fontStyle = if (text == null) FontStyle.Italic else null,
-                color = colors.onSurface,
-            )
+            val area = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)
+            if (text != null) {
+                NoteText(text, area)
+            } else {
+                Text(
+                    if (note == null) "No note for this position." else EMPTIED,
+                    area,
+                    style = MaterialTheme.typography.bodyMedium,
+                    // Italic, as the question's placeholder (AskTab); not
+                    // grey, which was hard to read (developer).
+                    fontStyle = FontStyle.Italic,
+                    color = colors.onSurface,
+                )
+            }
         }
     }
 }
