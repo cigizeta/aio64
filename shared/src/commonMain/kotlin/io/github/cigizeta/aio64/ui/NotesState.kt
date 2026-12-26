@@ -92,8 +92,10 @@ class NotesState(
 
     /** An editing of [key]'s note, begun from its version [base]; [title]
      * says which position it is on. */
-    class Session(val key: String, val base: Long, val title: String, text: String) {
+    class Session(val key: String, val base: Long, val title: String, text: String, draft: Boolean) {
         var text by mutableStateOf(text)
+            internal set
+        var draft by mutableStateOf(draft)
             internal set
     }
 
@@ -112,7 +114,7 @@ class NotesState(
     /** [key]'s note, or null without one. */
     fun view(key: String): View? {
         val note = saved[key]
-        unsaved[key]?.let { return View(key, it.text, note?.draft ?: true, isSaved = false, it.changed) }
+        unsaved[key]?.let { return View(key, it.text, it.draft ?: note?.draft ?: true, isSaved = false, it.changed) }
         // With a repository, one written before there was one, or restored
         // from the trash, is still to be saved there.
         return note?.let { View(key, it.text, it.draft, isSaved = remote == null || it.sha != null, it.changed) }
@@ -127,11 +129,45 @@ class NotesState(
     fun startEditing(key: String, title: String) {
         if (editing != null || saving == key) return
         val base = unsaved[key]?.base ?: saved[key]?.version ?: 0
-        editing = Session(key, base, title, view(key)?.text.orEmpty())
+        val shown = view(key)
+        editing = Session(key, base, title, shown?.text.orEmpty(), shown?.draft ?: true)
     }
 
     fun type(text: String) {
         editing?.text = text
+    }
+
+    /** The editor's choice between draft and fair copy: saved with the text,
+     * by [save]. */
+    fun choose(draft: Boolean) {
+        if (saving == null) editing?.draft = draft
+    }
+
+    /** Whether the editor holds anything the saved note does not: a text, or
+     * the choice between draft and fair copy (of an empty page, it is
+     * nothing). */
+    val isChanged: Boolean
+        get() {
+            val session = editing ?: return false
+            val note = saved[session.key]
+            return noteText(session.text) != note?.text.orEmpty() || (note != null && session.draft != note.draft)
+        }
+
+    /** Whether the note in the editor was never saved: discarded, there is
+     * none. */
+    val isNew: Boolean get() = editing?.let { it.key !in saved } == true
+
+    /** Leaves the editor without what was typed, now or before: the note is
+     * again as it was last saved (developer, 2026-12-26). */
+    fun discard() {
+        val key = editing?.key ?: return
+        if (saving != null) return
+        try {
+            store.drop(key)
+            finished(key)
+        } catch (e: Exception) {
+            problem = "The changes could not be discarded: ${e.message}"
+        }
     }
 
     /** Keeps what is typed; called a second after the last keystroke. */
@@ -140,14 +176,14 @@ class NotesState(
         val key = session.key
         val text = session.text
         try {
-            if (noteText(text) == saved[key]?.text.orEmpty()) {
+            if (!isChanged) {
                 // As the note is, or still an empty page: nothing to save.
                 if (key in unsaved) {
                     unsaved = unsaved - key
                     store.drop(key)
                 }
-            } else if (unsaved[key]?.text != text) {
-                unsaved = unsaved + (key to store.keep(key, text, session.base))
+            } else if (unsaved[key]?.text != text || unsaved[key]?.draft != session.draft) {
+                unsaved = unsaved + (key to store.keep(key, text, session.base, session.draft))
             }
         } catch (e: Exception) {
             problem = "The text could not be kept on this device: ${e.message}"
@@ -172,26 +208,27 @@ class NotesState(
         val session = editing ?: return
         if (saving != null) return
         keep()
-        save(session.key, session.text, saved[session.key]?.draft ?: true, session.base)
+        save(session.key, session.text, session.draft, session.base)
     }
 
-    /** Deletes the note being edited, which goes to the trash with the text
-     * in the editor. */
-    fun delete() {
-        val session = editing ?: return
-        if (saving != null) return
-        save(session.key, "", saved[session.key]?.draft ?: true, session.base, trashed = session.text)
+    /** Deletes [key]'s note as it is shown, a text not saved yet included:
+     * both go to the trash. If it fails, both stay. */
+    fun delete(key: String) {
+        if (saving != null || editing != null || !has(key)) return
+        val text = unsaved[key]
+        val note = saved[key]
+        save(key, "", note?.draft ?: true, text?.base ?: note?.version ?: 0, trashed = text?.text.orEmpty())
     }
 
-    /** The Draft switch: saved at once, being as deliberate as a tap on Save.
+    /** Makes the note a draft or a fair copy: saved at once, being as deliberate as a tap on Save.
      * Not for a text not saved yet, which it would leave behind. */
     fun setDraft(key: String, draft: Boolean) {
         val note = saved[key] ?: return
         if (key !in unsaved && saving == null) save(key, note.text, draft, note.version)
     }
 
-    /** [trashed]: what goes to the trash when [text] is blank, instead of the
-     * note as it was. */
+    /** [trashed]: a text not saved that goes to the trash with the note, when
+     * [text] is blank. */
     private fun save(key: String, text: String, draft: Boolean, base: Long, trashed: String = "") {
         val remote = remote
         if (remote == null) {
@@ -324,14 +361,16 @@ class NotesState(
 
     // --- The trash (developer, 2026-12-26: as a photo deleted on Google Drive) ---
 
-    /** Puts [text] in the trash, or [note]'s own when it is blank; nothing
-     * when there is neither. */
+    /** Puts in the trash [text], not saved, and [note]: those there are, and
+     * once if they are the same. */
     private fun bury(key: String, text: String, note: Note?) {
-        val kept = noteText(text).ifEmpty { note?.text.orEmpty() }
-        if (kept.isEmpty()) return
-        val gone = DeletedNote(key, kept, note?.draft ?: true, note?.header.orEmpty(), store.now())
-        store.bury(gone)
-        deleted = listOf(gone) + deleted
+        val now = store.now()
+        listOf(noteText(text), note?.text.orEmpty()).filter { it.isNotEmpty() }.distinct().forEachIndexed { i, kept ->
+            // A millisecond apart: the time tells them apart in the trash.
+            val gone = DeletedNote(key, kept, note?.draft ?: true, note?.header.orEmpty(), now - i)
+            store.bury(gone)
+            deleted = (deleted + gone).sortedByDescending { it.deleted }
+        }
     }
 
     /** Brings [gone] back, not saved: Save puts it on GitHub again. Over a
@@ -350,7 +389,7 @@ class NotesState(
                 store.put(note)
                 saved = saved + (key to note)
             } else if (current.text != gone.text) {
-                unsaved = unsaved + (key to store.keep(key, gone.text, current.version))
+                unsaved = unsaved + (key to store.keep(key, gone.text, current.version, gone.draft))
             }
             store.unbury(gone)
             deleted = deleted - gone

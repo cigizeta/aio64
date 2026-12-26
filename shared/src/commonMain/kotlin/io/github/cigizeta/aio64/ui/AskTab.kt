@@ -67,7 +67,7 @@ import io.github.cigizeta.aio64.sharesText
 
 /** The menu opens without taking the focus from the text: the keyboard would
  * close at every tap on it. */
-private val KEEP_KEYBOARD = PopupProperties(focusable = false)
+internal val KEEP_KEYBOARD = PopupProperties(focusable = false)
 
 /** The AI apps here; read again when the app comes back to the screen, since
  * one may have been installed or removed, and when an icon arrives. */

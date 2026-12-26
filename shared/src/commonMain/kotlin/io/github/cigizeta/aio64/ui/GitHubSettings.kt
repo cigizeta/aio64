@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -17,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -36,6 +38,11 @@ internal fun GitHubSettings(github: GitHubState) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
             "Your notes can be saved in a private repository of yours on GitHub, and so be the same on all your devices.",
+            // On return to the app (from copying the token) with nothing
+            // focused, Android focuses the first thing that takes it: this
+            // text, unseen, not the repository's field (developer,
+            // 2026-12-26). Not focusable(), which would also scroll to it.
+            Modifier.focusTarget(),
             style = MaterialTheme.typography.bodyMedium,
         )
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -85,11 +92,36 @@ private fun Connected(github: GitHubState, login: String) {
     Text("Connected as $login", fontWeight = FontWeight.Bold)
     RepositoryField(github)
     if (github.repository != null) SyncNotes(github.notes)
-    OutlinedButton(onClick = github::disconnect, enabled = !github.notes.busy) {
+    // Asked first, as for the Lichess token: GitHub never shows a token
+    // again, so one removed by mistake means making another.
+    var removing by remember { mutableStateOf(false) }
+    if (removing) {
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("Remove the token?") },
+            text = {
+                Text(
+                    "It is deleted from this device only. Your notes stay here and on GitHub, but are no longer synced. " +
+                        "GitHub does not show a token again: without a copy, you will need a new one.",
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        removing = false
+                        github.disconnect()
+                    },
+                    enabled = !github.notes.busy,
+                ) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { removing = false }) { Text("Cancel") } },
+        )
+    }
+    OutlinedButton(onClick = { removing = true }, enabled = !github.notes.busy) {
         Text("Remove token", color = MaterialTheme.colorScheme.error)
     }
     Text(
-        "Removing it leaves your notes here and on GitHub. The token itself is deleted on GitHub's page.",
+        "Removing the token leaves your notes here and on GitHub. To delete the token itself, use GitHub's page.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )

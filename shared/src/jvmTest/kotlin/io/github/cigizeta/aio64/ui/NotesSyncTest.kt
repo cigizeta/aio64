@@ -174,8 +174,7 @@ class NotesSyncTest {
         val desktop = device().notes
         phone.write("precious")
         desktop.sync()
-        phone.startEditing(key, "")
-        phone.delete()
+        phone.delete(key)
         assertFalse(phone.has(key))
         assertNull(github.text(key))
         assertEquals(listOf("precious"), phone.deleted.map { it.text })
@@ -196,11 +195,76 @@ class NotesSyncTest {
     }
 
     @Test
+    fun aTextNotSavedIsDeletedWithItsNote() {
+        val phone = device()
+        phone.notes.write("saved")
+        phone.notes.startEditing(key, "")
+        phone.notes.type("saved, and more")
+        phone.notes.leave()
+        github.broken = true
+        phone.notes.delete(key)
+        assertNotNull(phone.notes.problem)
+        assertEquals("saved, and more", phone.notes.text(), "nothing is lost when it fails")
+        assertTrue(phone.notes.deleted.isEmpty())
+
+        github.broken = false
+        phone.notes.delete(key)
+        assertFalse(phone.notes.has(key))
+        assertNull(github.text(key))
+        val texts = listOf("saved, and more", "saved")
+        assertEquals(texts, phone.notes.deleted.map { it.text })
+        assertEquals(texts, device(phone.dir).notes.deleted.map { it.text }, "after a restart")
+    }
+
+    @Test
+    fun discardGoesBackToTheSavedNote() {
+        val phone = device().notes
+        phone.startEditing(key, "")
+        assertFalse(phone.isChanged)
+        phone.choose(draft = false)
+        assertFalse(phone.isChanged, "an empty page has nothing to discard")
+        phone.type("saved")
+        assertTrue(phone.isChanged)
+        phone.save()
+
+        phone.startEditing(key, "")
+        phone.type("regretted")
+        phone.leave()
+        phone.startEditing(key, "")
+        phone.discard()
+        assertNull(phone.editing)
+        assertEquals("saved", phone.text())
+        assertEquals(true, phone.view(key)?.isSaved)
+        assertTrue(phone.deleted.isEmpty())
+        assertEquals("saved", github.text(key))
+        assertEquals(1, github.writes)
+    }
+
+    @Test
+    fun draftOrFairCopyIsSavedWithTheText() {
+        val phone = device()
+        phone.notes.write("text")
+        assertEquals(true, phone.notes.view(key)?.draft)
+        phone.notes.startEditing(key, "")
+        phone.notes.choose(draft = false)
+        assertTrue(phone.notes.isChanged)
+        assertEquals(1, github.writes, "not before Save")
+        phone.notes.leave()
+
+        val again = device(phone.dir).notes
+        assertEquals(false, again.view(key)?.draft, "kept, though not saved")
+        assertEquals(false, again.view(key)?.isSaved)
+        again.startEditing(key, "")
+        again.save()
+        assertEquals(true, again.view(key)?.isSaved)
+        assertTrue("draft: false" in github.files.getValue(key).content)
+    }
+
+    @Test
     fun theTrashIsEmptiedAfterThirtyDays() {
         val phone = device()
         phone.notes.write("old")
-        phone.notes.startEditing(key, "")
-        phone.notes.delete()
+        phone.notes.delete(key)
         later(29L * 24 * 60 * 60_000)
         assertEquals(1, device(phone.dir).notes.deleted.size)
         later(2L * 24 * 60 * 60_000)

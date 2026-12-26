@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,14 +17,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -44,7 +43,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Dp
@@ -77,6 +75,10 @@ internal const val NOT_SAVED = "Not saved"
 /** In place of a note's text emptied and not saved yet. */
 internal const val EMPTIED = "Emptied: saving it deletes the note."
 
+/** What a note is: a draft, or ready for the book, which is a draft's old
+ * counterpart in publishing (developer, 2026-12-26). */
+internal fun draftWord(draft: Boolean): String = if (draft) "Draft" else "Fair copy"
+
 /** While GitHub has not answered yet. */
 private const val SAVING = "Saving..."
 
@@ -86,7 +88,7 @@ private const val SAVING = "Saving..."
  * editing), and "Edit" pinned in the lower right corner, where Ask AI has
  * its button. On the playing board too, editable: notes are allowed in
  * correspondence, as books are (developer). A text not saved yet is shown as
- * it was left, "Not saved" in the Draft switch's place.
+ * it was left, "Not saved" in the place of "Draft".
  */
 @Composable
 internal fun NotesTab(state: AnalysisState, modifier: Modifier) {
@@ -99,19 +101,46 @@ internal fun NotesTab(state: AnalysisState, modifier: Modifier) {
     }
     val note = state.noteHere?.let { notes.view(it) }
     val text = note?.text?.takeIf { it.isNotBlank() }
-    // No Clear here: one tap would delete the note for good (developer).
+    val free = notes.saving == null || notes.saving != state.noteHere
+    // Of this position's note alone: a move of the opponent's, arriving
+    // meanwhile, takes the question away.
+    var deleting by remember(note?.key) { mutableStateOf(false) }
+    if (deleting && note != null) {
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("Delete this note?") },
+            text = { Text("It goes to \"Recently deleted\", at the bottom of the Notes page, where you can restore it for 30 days.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    deleting = false
+                    notes.delete(note.key)
+                }) { Text("Delete", color = colors.error) }
+            },
+            dismissButton = { TextButton(onClick = { deleting = false }) { Text("Cancel") } },
+        )
+    }
     NoteFrame(
         modifier,
         "Edit",
         state::editNote,
         // Left while it was being sent: not again until GitHub answers.
-        enabled = notes.saving == null || notes.saving != state.noteHere,
+        enabled = free,
+        // Here, not in the editor, so that what is deleted is in sight and
+        // Save has no dangerous neighbour. It asks first, though the note
+        // only goes to the trash (developer, 2026-12-26).
+        beside = {
+            if (note != null) {
+                TextButton(onClick = { deleting = true }, enabled = notes.saving == null) {
+                    Text("Delete", color = if (notes.saving == null) colors.error else colors.outline)
+                }
+            }
+        },
         left = {
             when {
                 note == null -> {}
                 !note.isSaved -> Text(NOT_SAVED, Modifier.padding(start = 10.dp), style = MaterialTheme.typography.bodyMedium)
                 notes.saving == note.key -> Text(SAVING, Modifier.padding(start = 10.dp), style = MaterialTheme.typography.bodyMedium)
-                else -> DraftSwitch(note.draft, onChange = { notes.setDraft(note.key, it) })
+                else -> DraftMenu(note.draft, onChange = { notes.setDraft(note.key, it) })
             }
         },
     ) {
@@ -134,22 +163,41 @@ internal fun NotesTab(state: AnalysisState, modifier: Modifier) {
     }
 }
 
-/** On, the note is not for the book yet. The word is part of the switch: a
- * tap on either moves it. */
+/** What the note is, a draft or a fair copy, and a menu to change it. No
+ * switch: neither of the two is the other one turned off. No two halves side
+ * by side: with a large font they would not fit a phone (developer,
+ * 2026-12-26). */
 @Composable
-private fun DraftSwitch(draft: Boolean, onChange: (Boolean) -> Unit) {
-    Row(
-        Modifier.toggleable(draft, role = Role.Switch, onValueChange = onChange).padding(horizontal = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Switch(checked = draft, onCheckedChange = null)
-        Text("Draft", style = MaterialTheme.typography.bodyMedium)
+private fun DraftMenu(draft: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Row(
+            Modifier.clickable(enabled = enabled) { open = true }.padding(horizontal = 10.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(draftWord(draft), style = MaterialTheme.typography.bodyMedium)
+            DropTriangle()
+        }
+        // In the editor, the keyboard closing would leave it.
+        DropdownMenu(open, onDismissRequest = { open = false }, properties = KEEP_KEYBOARD) {
+            listOf(true, false).forEach { choice ->
+                DropdownMenuItem(
+                    text = { Text(draftWord(choice)) },
+                    leadingIcon = { if (choice == draft) CheckIcon() },
+                    onClick = {
+                        open = false
+                        if (choice != draft) onChange(choice)
+                    },
+                )
+            }
+        }
     }
 }
 
 /** The note's outlined frame, and below it, never over the text, a row
- * with [left] on the left and the [button] on the right, as the question's
+ * with [left] on the left and the [button] on the right, after what stands
+ * [beside] it, as the question's
  * (developer, 2026-12-22): as tall as the board's bottom bar, which it
  * lines up with in landscape. */
 @Composable
@@ -158,7 +206,8 @@ private fun NoteFrame(
     button: String,
     onClick: () -> Unit,
     enabled: Boolean,
-    left: @Composable () -> Unit,
+    left: @Composable () -> Unit = {},
+    beside: @Composable () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -172,6 +221,8 @@ private fun NoteFrame(
         ) {
             left()
             Spacer(Modifier.weight(1f))
+            beside()
+            Spacer(Modifier.width(8.dp))
             Button(onClick = onClick, enabled = enabled) { Text(button) }
         }
     }
@@ -180,11 +231,9 @@ private fun NoteFrame(
 /**
  * The note being edited. In portrait ([bar]), over the whole screen above
  * the keyboard (the keyboard rules the board out): a top bar with the
- * position written about, Save and a back arrow, then the text. In
- * landscape, under the tab row: no bar, which would repeat the screen's title
- * and back arrow (developer), but the frame of the note read, Save where Edit
- * was. Delete asks nothing: the note goes to the trash. The cursor starts at
- * the text's start, what is in view, then goes
+ * position written about and a back arrow. In landscape, under the tab row:
+ * no bar, which would repeat the screen's title and back arrow (developer).
+ * In both, the frame of the note read, Save where Edit was. The cursor starts at the text's start, what is in view, then goes
  * where tapped. Kept a second after the last keystroke. Only Save saves; the
  * back arrow, the keyboard closing (Android's Back closes it first), or this
  * screen going, leave the text unsaved, as it is.
@@ -200,16 +249,17 @@ internal fun NoteEditor(notes: NotesState, keyboardOpen: Boolean, modifier: Modi
         focus.requestFocus()
         keyboard?.show()
     }
-    LaunchedEffect(value.text) {
+    LaunchedEffect(value.text, session.draft) {
         delay(1000)
         notes.keep()
     }
     // The keyboard is not open yet when this screen appears: only its
-    // closing after it opened leaves the editor. Not when a failed save's
-    // dialog closes it: the editor stays, to try again.
+    // closing after it opened leaves the editor. Not when a dialog closes it
+    // (a failed save's, Discard's): the editor stays, to go on.
     var opened by remember(session) { mutableStateOf(false) }
+    var discarding by remember(session) { mutableStateOf(false) }
     LaunchedEffect(keyboardOpen) {
-        val asked = notes.problem != null || notes.conflict != null
+        val asked = notes.problem != null || notes.conflict != null || discarding
         if (keyboardOpen) opened = true else if (opened && !asked) notes.leave()
     }
     DisposableEffect(session) { onDispose { notes.leave() } }
@@ -217,13 +267,6 @@ internal fun NoteEditor(notes: NotesState, keyboardOpen: Boolean, modifier: Modi
     // What is sent is what is shown: nothing is typed meanwhile. The field
     // stays enabled, or the keyboard would close, which leaves the editor.
     val saving = notes.saving != null
-    // An empty page on a position without a note: nothing to delete.
-    val canDelete = !saving && (value.text.isNotBlank() || notes.has(session.key))
-    val delete = @Composable {
-        TextButton(onClick = notes::delete, enabled = canDelete) {
-            Text("Delete", color = if (canDelete) colors.error else colors.outline)
-        }
-    }
     val field = @Composable { fieldModifier: Modifier ->
         BasicTextField(
             value = value,
@@ -238,45 +281,53 @@ internal fun NoteEditor(notes: NotesState, keyboardOpen: Boolean, modifier: Modi
             cursorBrush = SolidColor(colors.primary),
         )
     }
-    if (!bar) {
+    if (discarding) {
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("Discard your changes?") },
+            text = {
+                Text(
+                    if (notes.isNew) "This note was never saved: what you wrote is lost."
+                    else "The note goes back to how it was last saved. What you wrote since then is lost.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    discarding = false
+                    notes.discard()
+                }) { Text("Discard", color = colors.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    discarding = false
+                    keyboard?.show()
+                }) { Text("Cancel") }
+            },
+        )
+    }
+    Column(modifier.background(colors.surface)) {
+        // Under it, one day, the rich editor's actions: so the button is at
+        // the bottom (developer, 2026-12-26).
+        if (bar) TopBar(session.title, { NoteIcon() }, onBack = notes::leave)
         // As the note read (NotesTab), so editing looks like the same text
         // made editable.
         NoteFrame(
-            modifier,
+            Modifier.fillMaxWidth().weight(1f),
             if (saving) SAVING else "Save",
             { notes.save() },
             enabled = !saving,
-            left = {
-                delete()
-                Spacer(Modifier.width(8.dp))
-                // As the question's Clear (AskTab).
-                val canClear = !saving && value.text.isNotEmpty()
-                OutlinedButton(
-                    onClick = {
-                        value = TextFieldValue("")
-                        notes.type("")
-                    },
-                    enabled = canClear,
-                    modifier = Modifier.height(40.dp),
-                    border = BorderStroke(1.dp, if (canClear) colors.primary else colors.outline),
-                ) { Text("Clear") }
+            // Saved with the text, by Save.
+            left = { DraftMenu(session.draft, enabled = !saving, onChange = notes::choose) },
+            // Not Delete, which here could mean the note or what was just
+            // typed (developer, 2026-12-26).
+            beside = {
+                if (notes.isChanged) {
+                    TextButton(onClick = { discarding = true }, enabled = !saving) { Text("Discard") }
+                }
             },
         ) {
             field(Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 8.dp))
         }
-        return
-    }
-    Column(modifier.background(colors.surface)) {
-        TopBar(
-            session.title,
-            { NoteIcon() },
-            action = {
-                delete()
-                Button(onClick = { notes.save() }, Modifier.height(36.dp), enabled = !saving) { Text(if (saving) SAVING else "Save") }
-            },
-            onBack = notes::leave,
-        )
-        field(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp, vertical = 12.dp))
     }
 }
 

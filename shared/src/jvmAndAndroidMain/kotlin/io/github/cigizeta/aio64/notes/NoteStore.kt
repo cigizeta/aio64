@@ -32,8 +32,8 @@ class NoteStore(dir: File, private val clock: () -> Long = System::currentTimeMi
 
     override fun unsaved(): List<UnsavedNote> = readAll(unsaved, UnsavedNote.serializer())
 
-    override fun keep(key: String, text: String, base: Long): UnsavedNote {
-        val kept = UnsavedNote(key, text, base, now())
+    override fun keep(key: String, text: String, base: Long, draft: Boolean?): UnsavedNote {
+        val kept = UnsavedNote(key, text, base, now(), draft)
         write(file(unsaved, key), json.encodeToString(UnsavedNote.serializer(), kept))
         return kept
     }

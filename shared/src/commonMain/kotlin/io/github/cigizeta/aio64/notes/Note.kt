@@ -24,13 +24,15 @@ data class Note(
 /** A text typed and not saved yet, begun from the note's version [base] (0
  * for a new note). It stays until it is saved, however long that takes: the
  * editor is left many times, to ask an AI for instance (developer,
- * 2026-12-26). */
+ * 2026-12-26). [draft]: as chosen in the editor; null in a file from before it
+ * could be, which means as the note is. */
 @Serializable
 data class UnsavedNote(
     val key: String,
     val text: String,
     val base: Long,
     val changed: Long,
+    val draft: Boolean? = null,
 )
 
 /** A note in this device's trash since [deleted] (epoch milliseconds). A
@@ -59,7 +61,7 @@ interface Notes {
     fun unsaved(): List<UnsavedNote>
 
     /** Keeps [text] as typed, apart from the note. */
-    fun keep(key: String, text: String, base: Long): UnsavedNote
+    fun keep(key: String, text: String, base: Long, draft: Boolean? = null): UnsavedNote
 
     /** Drops [key]'s text not saved yet, if any. */
     fun drop(key: String)

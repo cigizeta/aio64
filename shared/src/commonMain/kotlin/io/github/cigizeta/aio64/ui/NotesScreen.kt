@@ -88,14 +88,10 @@ private fun DeletedRow(note: DeletedNote, onRestore: () -> Unit) {
     }
 }
 
-/** Under the note, whether it is a draft or not saved. */
+/** Under the note, whether it is a draft, a fair copy or not saved. */
 @Composable
 private fun NoteRow(note: NotesState.View, onOpen: () -> Unit) {
-    val status = when {
-        !note.isSaved -> NOT_SAVED
-        note.draft -> "Draft"
-        else -> null
-    }
+    val status = if (note.isSaved) draftWord(note.draft) else NOT_SAVED
     NoteLine(note.key, note.text, status, Modifier.clickable(onClick = onOpen))
 }
 

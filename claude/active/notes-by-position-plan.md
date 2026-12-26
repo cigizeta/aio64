@@ -28,8 +28,11 @@ and, in position-notes-desiderata-v1.md, the notes server on the LAN.
 - **A new note is an empty page.** No template.
 - **Markdown, typed by hand**, shown formatted when reading. Version 2: a rich
   editor for a subset of it, the files unchanged.
-- **Draft:** on for every new note, off when it is ready for the book. A switch
-  at the left of the row below the note.
+- **Draft or Fair copy:** every new note is a draft; a fair copy is ready for the
+  book. The word stands at the left of the row below the note and opens a menu
+  with the two. Not a switch: neither is the other turned off. Not two halves
+  side by side: with a large font they would not fit a phone. The Notes page
+  shows the word too. The file says `draft: true` or `draft: false`.
 - **No title in Aio64:** the exporter makes it. No path of moves either: a
   position has several, none of them special. No game IDs: the book is not
   about the developer's games.
@@ -62,25 +65,33 @@ and `N` and `n` are different pieces.
 ```
 [ the note, formatted                     ]
 
- (o ) Draft                       [ Edit ]
+ Draft v                 Delete   [ Edit ]
 ```
 
 - The note of the position on the board; it changes with every move.
-- "No note for this position." without one, and no switch.
+- "No note for this position." without one, and no menu.
 - **A text not saved yet:** shown as it was left, with "Not saved" in the
-  switch's place. Edit goes on from there.
-- **Moving the switch commits at once:** it is a deliberate tap too.
+  menu's place. Edit goes on from there.
+- **Choosing the other word commits at once** when reading: it is deliberate
+  too. The menu is in the editor as well (developer, 2026-12-26), where the
+  choice is saved with the text, by Save.
+- **Discard** (developer, 2026-12-26), in the editor, beside Save, only when
+  something changed: after a dialog, the note is again as it was last saved.
+  Nothing is deleted, and nothing goes to the trash. Not Delete, which there
+  could mean the note or what was just typed.
 - **Saving:** the button reads "Saving..." until GitHub answers. Done, the
   editor closes. Failed, a dialog says why, and the editor stays with its text.
-- **Delete** (developer, 2026-12-26), in the editor: at the left of its bottom
-  row in landscape, beside Save in portrait. No confirmation: the note goes to
-  the trash (see "GitHub"). If GitHub cannot be reached, a dialog says why and
-  the note stays.
+- **Delete** (developer, 2026-12-26), beside Edit, only when there is a note:
+  what is deleted is in sight. No Clear in the editor, too much like it. A text not saved goes with it. A dialog asks first; both go to
+  the trash (see "GitHub"). If GitHub cannot be reached, a dialog says why and the
+  note stays.
 - **Emptied and saved,** the note is deleted too. An empty new one is not
   created.
 - **Portrait:** the editor covers the board, as now. Its top bar reads "Note
-  after 3. Bc4" and gets the Save button. The back arrow and the keyboard
-  closing leave without saving.
+  after 3. Bc4". The text has its rounded frame, and Save is at the bottom
+  right, above the keyboard, as in landscape (developer, 2026-12-26): the rich
+  editor's actions (version 2) will go at the top, below the bar. The back arrow
+  and the keyboard closing leave without saving.
 - **The move list** marks the moves whose position has a note, with the Notes
   symbol, in variations too.
 

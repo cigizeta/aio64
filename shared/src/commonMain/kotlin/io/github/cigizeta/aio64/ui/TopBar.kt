@@ -30,8 +30,7 @@ internal val TOP_BAR_ICON = 24.dp
  * or, for a finished game marked as [studied], a checkmark: it only tells, ☰
  * changes it. At the far right the back arrow, when there is somewhere to
  * go back to ([onBack]): so the titles start at one place on every screen,
- * and the arrow is not beside the symbol (developer, 2026-12-25). Before the
- * arrow, the screen's [action], if it has one (a note's Save).
+ * and the arrow is not beside the symbol (developer, 2026-12-25).
  */
 @Composable
 internal fun TopBar(
@@ -39,7 +38,6 @@ internal fun TopBar(
     icon: @Composable () -> Unit,
     badge: Int = 0,
     studied: Boolean = false,
-    action: (@Composable () -> Unit)? = null,
     onBack: (() -> Unit)? = null,
 ) {
     Row(
@@ -65,7 +63,6 @@ internal fun TopBar(
             if (studied) CheckIcon(Modifier.padding(start = 8.dp).semantics { contentDescription = "Studied" })
             Spacer(Modifier.width(8.dp))
         }
-        action?.invoke()
         if (onBack != null) {
             TextButton(onClick = onBack, modifier = Modifier.semantics { contentDescription = "Back" }) { BackIcon() }
         }
