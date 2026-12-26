@@ -23,7 +23,7 @@ and, in position-notes-desiderata-v1.md, the notes server on the LAN.
 - **Leaving without Save loses nothing and asks nothing** (to ask AI, for
   instance): the text stays on the device, and is there as it was left.
 - **The same note changed elsewhere meanwhile:** the commit is refused, and a
-  dialog asks which text to keep. No merged text, no trash.
+  dialog asks which text to keep. No merged text.
 - **A new note is an empty page.** No template.
 - **Markdown, typed by hand**, shown formatted when reading. Version 2: a rich
   editor for a subset of it, the files unchanged.
@@ -71,7 +71,12 @@ and `N` and `n` are different pieces.
 - **Moving the switch commits at once:** it is a deliberate tap too.
 - **Saving:** the button reads "Saving..." until GitHub answers. Done, the
   editor closes. Failed, a dialog says why, and the editor stays with its text.
-- **Emptied and saved,** the note is deleted. An empty new one is not created.
+- **Delete** (developer, 2026-12-26), in the editor: at the left of its bottom
+  row in landscape, beside Save in portrait. No confirmation: the note goes to
+  the trash (see "GitHub"). If GitHub cannot be reached, a dialog says why and
+  the note stays.
+- **Emptied and saved,** the note is deleted too. An empty new one is not
+  created.
 - **Portrait:** the editor covers the board, as now. Its top bar reads "Note
   after 3. Bc4" and gets the Save button. The back arrow and the keyboard
   closing leave without saving.
@@ -156,29 +161,77 @@ text still holds no numbers; whoever shows it adds them.
 
 ## GitHub
 
-Settings, a section of its own: the repository (`owner/name`), the token, the
-last fetch or error, and "Fetch now". The token is a fine-grained one, for that
-repository alone, with Contents: read and write. It is stored encrypted as the
+Settings, a section of its own: the repository (`owner/name`), "Connect to
+GitHub", the last sync or error, and "Sync notes".
+
+**The token** (developer, 2026-12-26) is never typed: Aio64 is a GitHub App,
+registered once by the developer, with Contents: read and write, for any account
+to install: whoever clones Aio64 uses the same client ID with a GitHub account
+and a repository of their own, and nobody reaches anybody else's. Each installs
+it on the notes' repository alone. So nothing is taken for granted in the code:
+the repository comes from Settings and its default branch is asked of GitHub
+(wherever this plan says `main`). If the app is not installed on the
+repository, Settings says so and opens the page that installs it.
+
+The section itself holds the instructions (developer, 2026-12-26), until
+connected:
+1. Create a private repository on GitHub for your notes, with a README.
+2. Type its name here, as `owner/name`.
+3. Install Aio64 on that repository only. (Button: opens the page.)
+4. Connect, and enter on GitHub the code shown here. (Button.) Never enter a
+   code that somebody sent you.
+
+Once connected: the account, the repository, the last sync or error, "Sync
+notes" and "Disconnect". Each device connects by GitHub's device flow: Aio64 shows
+a short code and opens GitHub's page, where it is entered. That needs the app's
+client ID only, which is public and committed; no client secret is ever made.
+The token lasts 8 hours and is renewed with a refresh token (6 months, a new
+one at each renewal: both stored before the new token is used); when that
+fails, Settings asks to connect again. Both are stored encrypted as the
 Lichess token is (Android Keystore, Windows Credential Manager), never logged
-nor shown again. Without a repository, Save keeps the note on the device only,
+nor shown.
+
+From GitHub's documentation (read 2026-12-26): `POST
+https://github.com/login/device/code` with `client_id`; then
+`POST https://github.com/login/oauth/access_token` every `interval` seconds
+until the code expires (15 minutes): `authorization_pending`, `slow_down`,
+`expired_token`, `access_denied`. A token from the device flow is renewed
+without the client secret.
+ Without a repository, Save keeps the note on the device only,
 as "Not saved".
 
 **What the device remembers** for each note: the text last seen on GitHub with
 its blob SHA, and the text not saved yet with the SHA it started from.
 
-**Fetching**, at the start, on return to the screen, and with "Fetch now":
+**Syncing** (the developer's word, 2026-12-26, as "Sync games", which only
+brings in too), at the start, on return to the screen, and with "Sync notes",
+in Settings and on the Notes page, where "Last synced at ..." stands above the
+list. It never sends a text not saved: it only says how many there are.
 1. One call lists the branch's files with their SHAs (`git/trees/notes`,
    recursive). Without the branch, `main` is read: it has the same files after
    a squash merge.
 2. Only the notes whose SHA changed are downloaded.
 3. A text not saved yet is never touched.
-4. Notes that are gone from GitHub: one dialog says how many, and asks whether
-   to remove them from the device or keep them, as not saved. They were deleted
-   on another device, or a pull request was closed without merging.
+4. Notes that are gone from GitHub go to the device's trash, without a word
+   (developer, 2026-12-26: like a photo deleted on Google Drive). Only when
+   GitHub gave the complete list: offline, after an error or with a list marked
+   `truncated`, nothing is removed. Nor when the repository was changed in
+   Settings: the old one's notes were not deleted.
+
+**The trash** (developer, 2026-12-26), each device its own:
+- A deleted note goes there, whether deleted here, on another device, or lost
+  with a pull request closed without merging.
+- "Recently deleted (3)" at the bottom of the Notes page opens it; no such line
+  when it is empty. "Restore" brings a note back as "Not saved"; Save puts it
+  on GitHub again.
+- After 30 days a note there is removed for good, without a word.
+- A text not saved, on a note deleted elsewhere, stays; saving it creates the
+  note again, without asking.
 
 **Saving:** one `PUT`, or `DELETE`, of the one file, with the SHA it started
 from. One at a time: GitHub refuses parallel writes. Without the branch `notes`,
-it is created from `main` first. If GitHub has another SHA, the write is
+it is created first, from the latest commit of `main`; only a write creates it,
+never a sync. If GitHub has another SHA, the write is
 refused, the note there is downloaded, and the dialog asks. The commit message:
 `Note: <key>`, or `Note deleted: <key>`.
 
@@ -203,7 +256,7 @@ Each can be tried before the next.
    on the device.
 3. **Markdown,** shown formatted.
 4. **GitHub:** the API behind an interface, with a fake for the tests; Settings
-   and the token; Save and fetch.
+   and the token; Save and sync.
 5. **The first real note,** from the phone to Windows and back; then a pull
    request, squash-merged.
 
@@ -218,8 +271,12 @@ Each can be tried before the next.
   after the app is killed.
 - Save sends once; failed, the text stays; emptied, the note is deleted.
 - Changed elsewhere: refused, and each answer to the dialog.
-- Fetching: a new, a changed, a deleted note; one with a text not saved.
-- The branch missing: read from `main`, created at the next Save.
+- Syncing: a new, a changed, a deleted note; one with a text not saved.
+- Nothing removed after an error, with a truncated list, or when the repository
+  was changed.
+- The trash: filled by Delete and by a sync, Restore, emptied after 30 days.
+- The branch missing: read from `main`, created at the next Save, not by a
+  sync.
 - `3. Bc4` at a line's start, alone and on several lines, stays text; a list
   with dashes is a list.
 
