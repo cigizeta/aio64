@@ -89,7 +89,52 @@ class AnalysisState(val trees: Trees = Trees()) {
     /** A message to show once (e.g. the tree cap), or null. */
     var notice by mutableStateOf<String?>(null)
 
-    val tree: GameTree get() = trees.current
+    /** The board's tree: the calculation while there is one. */
+    val tree: GameTree get() = calculation ?: trees.current
+
+    /**
+     * The calculation: moves tried in your ongoing game, both sides', in one
+     * line (developer, 2026-12-29). A tree of its own, a copy of the game up
+     * to the position it started from, and never one of [trees]: whatever is
+     * played on it, the game is untouched, nothing can be sent, and nothing
+     * is saved. Not live, so the game's stream closes meanwhile, as when
+     * another board is shown: the opponent's move is seen on return.
+     */
+    private var calculation by mutableStateOf<GameTree?>(null)
+
+    /** Whether the board shows a calculation. */
+    val calculating: Boolean get() = calculation != null
+
+    /** Whether a calculation can start: in your ongoing game, not over, with
+     * nothing waiting for an answer or on its way to Lichess. */
+    fun canCalculate(): Boolean {
+        revision
+        return tree.isLive && !liveIsOver() && pendingMove == null && asking == null && outgoing == null && !opponentOffersDraw()
+    }
+
+    /** ☰'s Calculate: from the position shown, on either side's turn. */
+    fun calculate() {
+        if (!canCalculate()) return
+        val game = tree
+        val moves = game.current.path().map { it.move!!.uci }
+        val copy = GameTree.fromUci(game.root.position.fen, moves, game.headers, game.ref) ?: return
+        copy.last()
+        copy.flipped = game.flipped
+        copy.calculatedFrom = moves.size
+        playCardOpen = false
+        // The position stays the same, so the note's editor (open beside the
+        // board in landscape) would too: notes are only read in a calculation.
+        notes?.leave()
+        calculation = copy
+        changed()
+    }
+
+    /** Back to the game; the line is gone. */
+    fun leaveCalculation() {
+        if (calculation == null) return
+        calculation = null
+        changed()
+    }
 
     /**
      * True while the board shows a Lichess correspondence game still being
@@ -211,6 +256,7 @@ class AnalysisState(val trees: Trees = Trees()) {
 
     /** Portrait: a bottom tab, its list (or More) in place of the board. */
     fun showTab(tab: HomeTab) {
+        calculation = null
         cancelMove()
         playCardOpen = false
         asking = null
@@ -219,8 +265,10 @@ class AnalysisState(val trees: Trees = Trees()) {
         changed()
     }
 
-    /** The board is shown, over the current tab. */
+    /** The board is shown, over the current tab: one of [trees], so a
+     * calculation ends (a notification tapped opens its game). */
     private fun showBoard() {
+        calculation = null
         boardShown = true
         fromNotes = false
     }
@@ -306,7 +354,7 @@ class AnalysisState(val trees: Trees = Trees()) {
 
     /**
      * Portrait's Back, the system's and the title row's alike: a note being
-     * written, a move waiting to be sent, then the play card, then the board
+     * written, a calculation (back to its game), a move waiting to be sent, then the play card, then the board
      * back to its list (the playing board to Ongoing, a watched game to TV, a
      * note's position to Notes). False on a bottom tab: the system then does
      * what it does (the app closes).
@@ -314,6 +362,7 @@ class AnalysisState(val trees: Trees = Trees()) {
     fun portraitBack(): Boolean {
         when {
             notes?.editing != null -> notes?.leave()
+            calculating -> leaveCalculation()
             isLive && pendingMove != null -> cancelMove()
             playCardOpen -> closePlayCard()
             boardShown && tree.watched != null -> {
@@ -448,8 +497,10 @@ class AnalysisState(val trees: Trees = Trees()) {
         return notes.has(noteKey(node.position))
     }
 
-    /** Starts editing the note on the board's position. */
+    /** Starts editing the note on the board's position. Not in a
+     * calculation, which is for trying moves alone (developer, 2026-12-29). */
     fun editNote() {
+        if (calculating) return
         val key = noteHere ?: return
         val node = tree.current
         positionShown = key
@@ -1042,7 +1093,8 @@ class AnalysisState(val trees: Trees = Trees()) {
      * game (no live boards, no anonymous ones, developer 2026-12-23). */
     fun reviewKey(): Pair<Site, String>? {
         val t = tree
-        if (t.live != null) return null
+        // A calculation keeps its game's reference: that game is not finished.
+        if (t.live != null || t.isCalculation) return null
         val ref = t.ref ?: return null
         val site = Site.entries.firstOrNull { it.key == ref.site } ?: return null
         return site to ref.id
@@ -1229,14 +1281,14 @@ class AnalysisState(val trees: Trees = Trees()) {
         if (t !in boardReviews) boardReviews[t] = BoardReview(stored.classes, stored.rules, stored.losses)
     }
 
-    /** Whether a piece may be moved on the board. Always in an analysis; in
-     * a live game only your own pieces, on your turn, at the game's last
-     * position (no variations: trying lines on the board is analysis); in a
+    /** Whether a piece may be moved on the board. Always in an analysis and
+     * in a calculation; in a live game only your own pieces, on your turn, at
+     * the game's last position (lines are tried in a calculation); in a
      * watched game none, whoever plays, nor once it is over (developer,
      * 2026-12-24). */
     fun canMoveHere(): Boolean {
         revision
-        val live = tree.live ?: return tree.analysisAllowed
+        val live = tree.live ?: return calculating || tree.analysisAllowed
         if (pendingMove != null || asking != null || !canPlay()) return false
         val position = tree.current.position
         return tree.current === tree.end && position.sideToMove == live.myColor && position.legalMoves.isNotEmpty()
@@ -1543,9 +1595,9 @@ class AnalysisState(val trees: Trees = Trees()) {
     var pendingMove by mutableStateOf<Node?>(null)
         private set
 
-    // A live game is only played, never analysed (the developer dropped
-    // in-game analysis): its tree holds the real moves, plus at most the
-    // move waiting for confirmation or on its way. The board is blue.
+    // A live game's own board is only played on: its tree holds the real
+    // moves, plus at most the move waiting for confirmation or on its way.
+    // The board is blue. Moves are tried on a copy, the [calculation].
 
     /** How many moves of each live game's main line are real (played on
      * Lichess); anything after them is a move not yet played there. */
@@ -1759,11 +1811,21 @@ class AnalysisState(val trees: Trees = Trees()) {
 
     fun play(move: Move) {
         if (!canMoveHere()) return
+        calculation?.let { makeWay(it, move) }
         val node = tree.play(move)
         // A live game in play mode: shown, but sent only once confirmed.
         if (inPlayMode) pendingMove = node
         changed()
         sound(node)
+    }
+
+    /** A calculation is one line: [move], when it is not the next one there,
+     * replaces all that followed, the game's own moves too in this copy. */
+    private fun makeWay(line: GameTree, move: Move) {
+        val others = line.current.children.filter { it.move != move }
+        if (others.isEmpty()) return
+        others.forEach { line.delete(it) }
+        line.calculatedFrom = minOf(line.calculatedFrom ?: 0, line.current.ply)
     }
 
     fun cancelPromotion() {
@@ -1808,6 +1870,7 @@ class AnalysisState(val trees: Trees = Trees()) {
     /** Closes the current tree. */
     fun closeTree() {
         if (!trees.canClose) return
+        calculation = null
         cancelMove()
         asking = null
         trees.close(trees.currentIndex)

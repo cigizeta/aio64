@@ -86,12 +86,22 @@ class GameTree(
     /** A watched game still being played: the board only follows it. */
     val isWatching: Boolean get() = watched?.over == false
 
+    /**
+     * Set on a calculation, null on every other board: a copy of your ongoing
+     * game, on which moves are tried and never sent (developer, 2026-12-29).
+     * How many of its moves are the game's own; the others were tried.
+     */
+    var calculatedFrom: Int? = null
+
+    val isCalculation: Boolean get() = calculatedFrom != null
+
     /*
      * What a game's board allows, in one place (developer, 2026-12-24). On
      * every other board, all of it is.
      *
      *                          engine   copying     books   AI, own analysis
      *   your own game          no       no          yes     no
+     *   its calculation        no       no          yes     no
      *   watched, two bots      yes      yes         no      no
      *   watched, a human       no       once over   no      no
      *
@@ -102,17 +112,17 @@ class GameTree(
      */
 
     /** Stockfish. */
-    val engineAllowed: Boolean get() = !isLive && watched?.betweenBots != false
+    val engineAllowed: Boolean get() = !isLive && !isCalculation && watched?.betweenBots != false
 
     /** Copying the game or the position: while a human plays, one step from
      * an engine elsewhere. */
-    val copyAllowed: Boolean get() = !isLive && (!isWatching || watched?.betweenBots == true)
+    val copyAllowed: Boolean get() = !isLive && !isCalculation && (!isWatching || watched?.betweenBots == true)
 
     /** The Explorer and the Wikibook. */
     val booksAllowed: Boolean get() = watched == null
 
-    /** Asking an AI, pasting, trying moves on the board. */
-    val analysisAllowed: Boolean get() = !isLive && watched == null
+    /** Asking an AI, pasting, analyzing on the board. */
+    val analysisAllowed: Boolean get() = !isLive && !isCalculation && watched == null
 
     val root: Node = Node(null, null, null, Position.fromFen(startFen) ?: error("bad FEN: $startFen"))
 

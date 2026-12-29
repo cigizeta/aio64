@@ -10,7 +10,9 @@ tried. Next, in this order:
    the first item (Restore and the trash) is done, the second (Proofread in
    place of Draft and Fair copy, proofread-plan.md) written, being tried; the
    third (plain text notes, moves in brackets checked, move-lines-plan.md)
-   done, tried on Windows and Android. For the exporter, the other repository:
+   done, tried on Windows and Android; the fourth (Calculation, trying moves
+   in an ongoing game, and no Explorer clicks there, calculation-plan.md)
+   approved, step 1 of 3 written, tests to be run. For the exporter, the other repository:
    notes without `draft`, moves in brackets, plain text to be escaped, line
    breaks kept.
 2. Check on Windows (`./gradlew :desktopApp:run`): connecting with a GitHub

@@ -112,7 +112,8 @@ class Trees(initial: GameTree = GameTree()) {
     enum class Kind { LIVE, WATCHED, GAME, ANALYSIS }
 
     fun kind(tree: GameTree): Kind = when {
-        tree.isLive -> Kind.LIVE
+        // A calculation is the live game's, and never in the list.
+        tree.isLive || tree.isCalculation -> Kind.LIVE
         tree.watched != null -> Kind.WATCHED
         tree.ref != null -> Kind.GAME
         else -> Kind.ANALYSIS
