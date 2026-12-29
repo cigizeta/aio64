@@ -8,7 +8,9 @@ tried. Next, in this order:
 
 1. Ask the developer for the rest of the list of things to fix, kept on paper;
    the first item (Restore and the trash) is done, the second (Proofread in
-   place of Draft and Fair copy, proofread-plan.md) written, to be tried.
+   place of Draft and Fair copy, proofread-plan.md) written, being tried; the
+   third (plain text notes, moves in brackets checked, move-lines-plan.md)
+   in progress, step 1 written.
 2. Check on Windows (`./gradlew :desktopApp:run`): connecting with a GitHub
    token (Settings, Notes on GitHub), a note from the phone to Windows and back,
    Delete and Restore, the editor's row (Discard, Save), and
