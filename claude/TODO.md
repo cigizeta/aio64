@@ -644,8 +644,19 @@ resume, read this file, then mentes-v1-design.md.
     games): about 6 hours at one second each, eight at once; resumable; about
     350 KB more, and a new format version;
   - symbols from the score, for either side: `=` below 0.3, then slightly
-    better, from 0.7 better, from 1.5 winning; never "unclear", which only a
-    person can say;
+    better, from 0.7 better, from 1.5 winning;
+  - "unclear" (`∞`) by an algorithm (developer's idea: a balanced position with
+    few draws). First rule to try: the score near zero, and the book's games
+    from there drawn clearly less than usual, with enough of them (100?) for the
+    share to mean something. Not Stockfish's own draw chance: it comes from the
+    score and the material, so in the opening it says nothing more than the
+    score. Leela's would, but it is a second engine.
+    If that marks the wrong lines, a second signal: a score that changes from
+    depth to depth. So the search keeps the scores of its last depths, or it
+    would have to be run again. Dearer: only one good move, several in a row.
+    To be judged on known lines: the Poisoned Pawn Najdorf (6. Bg5 e6 7. f4 Qb6)
+    yes, the Exchange French (3. exd5) no. Before any search, compare their
+    draws in the Explorer's list;
   - the room, tried on the phone with `+-` in every row: it fits beside six
     columns, about 12 dp (measured from the font), at the right end, midway
     between White's move and Black's. It gets its space first, the moves share
