@@ -38,6 +38,11 @@ other way round:
 2. The most played alternative not shown yet, anywhere along the rows there are,
    opens a new row, which goes on in the same way.
 3. Until there are ten rows, or nothing is left.
+4. A line that reaches a position already in the table is left out, and the next
+   most played takes its place (developer): it would go on with the very same
+   moves. Seen with 1. d4 Nf6 2. c4 e6 3. Nf3 and 2. Nf3 e6 3. c4. SCID does not
+   notice: it compares the written moves, but its rows come from real games, and
+   have footnotes. The replies on the way that lead elsewhere can still open rows.
 
 An alternative counts at most the games of the move that leads to it: the book
 pools transpositions, so a rare move can lead to a very popular position.

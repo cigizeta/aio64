@@ -133,7 +133,8 @@ class MoveLinesTest {
 
     @Test
     fun oneEvaluationAtTheEnd() {
-        for (sign in EVALUATIONS) {
+        // With a true minus, and with the keyboard's hyphen.
+        for (sign in EVALUATIONS + listOf("+-", "-+")) {
             assertRight("[$sign]")
             assertRight("[e4 $sign]")
             assertRight("[e4 e5; $sign]")
@@ -143,8 +144,9 @@ class MoveLinesTest {
         assertWrong("=", "the evaluation comes last", "[e4 = ±]")
         assertWrong("Nf3±", "put a space before ±", "[Nf3±]")
         assertWrong("Qh5+-", "put a space before +-", "[e4 f6; Qh5+-]")
+        assertWrong("Qh5+\u2212", "put a space before +\u2212", "[e4 f6; Qh5+\u2212]")
         assertRight("[e4 f6; Qh5+ +-]")
-        for (sign in listOf("+=", "+", "-")) assertWrong(sign, "not a move", "[e4 $sign]")
+        for (sign in listOf("+=", "+", "-", "\u2212")) assertWrong(sign, "not a move", "[e4 $sign]")
     }
 
     @Test

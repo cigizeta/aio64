@@ -89,6 +89,9 @@ enum class Shared {
  * the desktop. Only where [sharesText]. */
 expect fun shareText(text: String, app: ShareApp): Shared
 
+/** Whether [VerticalScrollbarFor] draws anything, and needs its room. */
+expect val hasScrollbars: Boolean
+
 /** A vertical scroll bar for [state] (desktop only in Compose). */
 @androidx.compose.runtime.Composable
 expect fun VerticalScrollbarFor(state: androidx.compose.foundation.ScrollState, modifier: androidx.compose.ui.Modifier)

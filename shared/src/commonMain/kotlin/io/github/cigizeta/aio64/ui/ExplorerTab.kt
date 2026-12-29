@@ -58,6 +58,7 @@ import io.github.cigizeta.aio64.chess.Move
 import io.github.cigizeta.aio64.chess.Position
 import io.github.cigizeta.aio64.chess.START_FEN
 import io.github.cigizeta.aio64.chess.Color as PieceColor
+import io.github.cigizeta.aio64.hasScrollbars
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -88,9 +89,10 @@ fun ExplorerTab(state: AnalysisState, modifier: Modifier) {
     val lines = shown.lines?.takeIf { state.explorerLines }
     val listState = shown.scroll
     BoxWithConstraints(modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-        val columns = tableColumns(maxWidth - 12.dp)
+        val scrollbar = if (hasScrollbars) 12.dp else 0.dp
+        val columns = tableColumns(maxWidth - scrollbar)
         SideEffect { state.explorerColumns = columns }
-        LazyColumn(Modifier.fillMaxSize().padding(end = 12.dp), state = listState) {
+        LazyColumn(Modifier.fillMaxSize().padding(end = scrollbar), state = listState) {
             item(key = "title") {
                 Column(Modifier.padding(bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -203,10 +205,14 @@ private const val MIN_TABLE_COLUMNS = 3
 /** How many of the table's columns fit in [width] at the current font size:
  * a move cut short could be read as another (developer, 2026-12-29). */
 @Composable
-private fun tableColumns(width: Dp): Int {
-    val move = rememberTextMeasurer().measure("Nbxd5+", MaterialTheme.typography.bodySmall).size.width
-    return with(LocalDensity.current) { (width.toPx() / (move + 6.dp.toPx())).toInt() }
-        .coerceIn(MIN_TABLE_COLUMNS, MAX_TABLE_COLUMNS)
+private fun tableColumns(width: Dp): Int =
+    (width / (widthOf("Nbxd5+") + 6.dp)).toInt().coerceIn(MIN_TABLE_COLUMNS, MAX_TABLE_COLUMNS)
+
+/** The width of [text] in the table, at the current font size. */
+@Composable
+private fun widthOf(text: String): Dp {
+    val width = rememberTextMeasurer().measure(text, MaterialTheme.typography.bodySmall).size.width
+    return with(LocalDensity.current) { width.toDp() }
 }
 
 /** The list of moves or the table of lines. A choice between views shows all
@@ -251,7 +257,7 @@ private fun LazyListScope.linesTable(position: Position, lines: List<BookLine>, 
     // With Black to move, the first column has no move of White's.
     val missing = if (position.sideToMove == PieceColor.BLACK) 1 else 0
     item {
-        TableRow(columns, MaterialTheme.colorScheme.onSurfaceVariant,Modifier.padding(bottom = 4.dp)) { "${position.fullmoveNumber + it}" }
+        TableRow(columns, MaterialTheme.colorScheme.onSurfaceVariant, Modifier.padding(bottom = 4.dp)) { "${position.fullmoveNumber + it}" }
         HorizontalDivider()
     }
     items(lines) { line ->

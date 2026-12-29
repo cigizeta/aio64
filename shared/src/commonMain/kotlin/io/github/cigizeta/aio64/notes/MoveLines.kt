@@ -19,8 +19,13 @@ import kotlin.math.abs
  */
 
 /** The judgements on a position, at a line's end, as chess books print them:
- * one character each, but for the two that have none. */
-val EVALUATIONS: List<String> = listOf("+-", "±", "⩲", "=", "⩱", "∓", "-+", "∞")
+ * one character each, but for the two that have none, written with a true minus
+ * (U+2212, developer, 2026-12-29). */
+val EVALUATIONS: List<String> = listOf("+\u2212", "±", "⩲", "=", "⩱", "∓", "\u2212+", "∞")
+
+/** Right too: the same two with the hyphen every keyboard has, as the first
+ * notes were written. Left as typed. */
+private val ACCEPTED = EVALUATIONS + listOf("+-", "-+")
 
 /** A stretch of a note's text, [end] excluded, that is wrong for [reason], or
  * not checked (null), coming after a mistake in its line. */
@@ -101,7 +106,7 @@ private fun checkLine(text: String, open: Int, close: Int, start: Position): Lis
         }
         if (blackMove >= 0) return wrong(blackMove, "semicolon missing after ${tokens[blackMove].text}")
         if (evaluation >= 0) return wrong(evaluation, "the evaluation comes last")
-        if (token.text in EVALUATIONS) {
+        if (token.text in ACCEPTED) {
             evaluation = i
             continue
         }
@@ -148,7 +153,7 @@ private fun readMove(token: String, position: Position): Read {
     val unannotated = token.trimEnd('!', '?')
     if (token.substring(unannotated.length) !in ANNOTATIONS) return Read.Wrong("not a move")
     if (NO_PIECE_AFTER_EQUALS.matches(unannotated)) return Read.Wrong("promotion piece missing")
-    val evaluation = EVALUATIONS.firstOrNull { token.endsWith(it) }
+    val evaluation = ACCEPTED.firstOrNull { token.endsWith(it) }
     if (evaluation != null && token.first().isLetterOrDigit()) return Read.Wrong("put a space before $evaluation")
     val sign = unannotated.takeLast(1).takeIf { it == "+" || it == "#" }.orEmpty()
     val name = unannotated.removeSuffix(sign)

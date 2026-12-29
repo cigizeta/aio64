@@ -101,6 +101,8 @@ actual fun shareText(text: String, app: ShareApp): Shared = try {
     Shared.Gone
 }
 
+actual val hasScrollbars: Boolean = false
+
 // Android shows no scroll bars.
 @Composable
 actual fun VerticalScrollbarFor(state: ScrollState, modifier: Modifier) {

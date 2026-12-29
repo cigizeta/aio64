@@ -16,7 +16,7 @@ tried. Next, in this order:
    lines in the Explorer, ECO's style, explorer-lines-plan.md) written, to be
    tested and tried. For the exporter, the other repository:
    notes without `draft`, moves in brackets, plain text to be escaped, line
-   breaks kept.
+   breaks kept, `+-` with a hyphen or a true minus.
 2. Check on Windows (`./gradlew :desktopApp:run`): connecting with a GitHub
    token (Settings, Notes on GitHub), a note from the phone to Windows and back,
    Delete and Restore, the editor's row (Discard, Save), and
@@ -645,7 +645,14 @@ resume, read this file, then mentes-v1-design.md.
     350 KB more, and a new format version;
   - symbols from the score, for either side: `=` below 0.3, then slightly
     better, from 0.7 better, from 1.5 winning; never "unclear", which only a
-    person can say.
+    person can say;
+  - the room, tried on the phone with `+-` in every row: it fits beside six
+    columns, about 12 dp (measured from the font), at the right end, midway
+    between White's move and Black's. It gets its space first, the moves share
+    the rest: with a larger font, a column fewer rather than no evaluation.
+    Hidden, its space goes to the moves;
+  - winning is written with a true minus (U+2212), not a hyphen: `+−` and `−+`
+    (developer), as the note editor's buttons type it.
 
 - Distribution (decided 2026-12-18, see the top of this file): no
   releases and no support; build it yourself. Aio64 is

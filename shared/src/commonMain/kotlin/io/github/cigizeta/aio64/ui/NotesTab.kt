@@ -478,13 +478,13 @@ private fun EvaluationKeys(onType: (String) -> Unit) {
 }
 
 private fun meaning(evaluation: String): String = when (evaluation) {
-    "+-" -> "White is winning"
+    "+\u2212" -> "White is winning"
     "±" -> "White is clearly better"
     "⩲" -> "White is slightly better"
     "=" -> "Equal"
     "⩱" -> "Black is slightly better"
     "∓" -> "Black is clearly better"
-    "-+" -> "Black is winning"
+    "\u2212+" -> "Black is winning"
     else -> "Unclear"
 }
 

@@ -43,6 +43,9 @@ notes-by-position-plan.md.
 - **Evaluation:** at most one, last, after a space. Alone, it judges the note's
   own position: `[⩲]`. From White winning to Black winning: `+-` `±` `⩲` `=` `⩱`
   `∓` `-+`, and `∞` for unclear. No typed stand-ins: `+=` is an error.
+- Changed later (developer, 2026-12-29): the buttons write `+−` and `−+`, with a
+  true minus (U+2212). With the keyboard's hyphen, `+-` and `-+` are right too,
+  and stay as typed.
 - An empty line, a bracket inside a bracket, a `]` alone, or a `[` not closed
   before the paragraph's end are errors.
 
@@ -107,6 +110,8 @@ some.
 ## For the exporter, the other repository
 
 - Moves in brackets, with this syntax, no longer between backticks.
+- Winning can come with a hyphen or a true minus: both to be printed as the
+  latter.
 - The text is plain: Markdown's characters are to be escaped (`3. Bc4`, `*`,
   `_`, `#`, `$`, `@`) and line breaks kept.
 

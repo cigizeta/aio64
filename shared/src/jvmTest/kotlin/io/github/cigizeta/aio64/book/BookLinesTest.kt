@@ -65,17 +65,25 @@ class BookLinesTest {
     }
 
     @Test
-    fun aRareMoveToAPopularPositionStaysRare() {
-        // 1. Nf3 d5 2. d4 is rare, but its position is that of 1. d4 d5 2. Nf3.
+    fun anotherOrderOfTheSameMovesIsNoRow() {
+        // 1. Nf3 d5 2. d4 is the position of 1. d4 d5 2. Nf3.
         val pooled = bookOf(
             "d2d4 d7d5 g1f3 g8f6" to 100,
             "d2d4 d7d5 g1f3 e7e6" to 60,
             "d2d4 g8f6" to 20,
-            "g1f3 d7d5 d2d4 g8f6" to 3,
+            "g1f3 d7d5 d2d4 g8f6" to 30,
+            "g1f3 g8f6" to 10,
+            "a2a3" to 5,
         )
+        // 1. Nf3 is still there, with the reply that leads elsewhere.
         assertEquals(
-            listOf(line("d4 d5 Nf3 Nf6", 0), line("d4 d5 Nf3 e6", 3), line("d4 Nf6", 1), line("Nf3 d5 d4 Nf6", 0)),
-            bookLines(start, 4, 6, pooled::moves),
+            listOf(
+                line("d4 d5 Nf3 Nf6", 0), line("d4 d5 Nf3 e6", 3), line("d4 Nf6", 1),
+                line("Nf3 Nf6", 0), line("a3", 0),
+            ),
+            bookLines(start, 10, 6, pooled::moves),
         )
+        // The next most played takes the place of the one left out.
+        assertEquals(3, bookLines(start, 3, 6, pooled::moves).size)
     }
 }

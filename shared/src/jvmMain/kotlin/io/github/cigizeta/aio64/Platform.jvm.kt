@@ -69,8 +69,10 @@ actual fun shareText(text: String, app: ShareApp): Shared {
     }
 }
 
+actual val hasScrollbars: Boolean = true
+
 @Composable
-actual fun VerticalScrollbarFor(state: ScrollState, modifier: Modifier) {
+actual fun VerticalScrollbarFor(state: ScrollState,modifier: Modifier) {
     VerticalScrollbar(rememberScrollbarAdapter(state), modifier)
 }
 
