@@ -56,7 +56,7 @@ class PromptTest {
     @Test
     fun proofreadingSendsTheNoteAndItsPosition() {
         val expected = """
-            List the English mistakes in this chess note. Do not repeat the note.
+            List only the definite English mistakes in this chess note, not matters of style. If there are none, just say so. Do not repeat the note.
 
             Position (FEN): 4k3/8/8/8/8/8/8/4K3 w - - 0 1
 

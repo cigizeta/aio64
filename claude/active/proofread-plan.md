@@ -30,10 +30,12 @@ concept: the distinction is of no use.
 The prompt (developer: a frontier model knows what proofreading is; to be
 changed if one starts discussing chess). The first one, "Proofread this chess
 note without rewriting it.", made ChatGPT give the whole note back, a title put
-in italics (2026-12-29); this one, being tried, says what to answer:
+in italics (2026-12-29). The second, "List the English mistakes in this chess
+note. Do not repeat the note.", made it fill the list with matters of style, and
+advise the opposite once they were followed. The third, being tried:
 
 ```
-List the English mistakes in this chess note. Do not repeat the note.
+List only the definite English mistakes in this chess note, not matters of style. If there are none, just say so. Do not repeat the note.
 
 Position (FEN): <fen>
 
