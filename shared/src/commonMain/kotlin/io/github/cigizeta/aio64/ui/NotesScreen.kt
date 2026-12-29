@@ -118,8 +118,7 @@ private fun Trash(state: AnalysisState, notes: NotesState, modifier: Modifier) {
     }
 }
 
-/** A page of [notes], [PAGE] at a time, with the Finished games' pager above
- * and below when there is more than one page; [empty] without any. */
+/** [notes] in pages ([paged]), [empty] without any. */
 @Composable
 private fun <T> PagedNotes(
     state: AnalysisState,
@@ -129,7 +128,7 @@ private fun <T> PagedNotes(
     modifier: Modifier,
     row: @Composable (T) -> Unit,
 ) {
-    val pages = maxOf((notes.size + PAGE - 1) / PAGE, 1)
+    val pages = pageCount(notes.size)
     // The last page may be gone: its only note saved or restored.
     val page = state.notesPage.coerceIn(0, pages - 1)
     Box(modifier) {
@@ -147,12 +146,9 @@ private fun <T> PagedNotes(
                         )
                     }
                 }
-                fun pager() {
-                    if (pages > 1) item { Pager(page, pages, hasNext = page < pages - 1, onPage = { state.notesPage = it }) }
+                paged(page, pages, onPage = { state.notesPage = it }) {
+                    items(notes.drop(page * PAGE).take(PAGE), key = id) { row(it) }
                 }
-                pager()
-                items(notes.drop(page * PAGE).take(PAGE), key = id) { row(it) }
-                pager()
             }
             VerticalScrollbarFor(scroll, Modifier.align(Alignment.CenterEnd).fillMaxHeight())
         }

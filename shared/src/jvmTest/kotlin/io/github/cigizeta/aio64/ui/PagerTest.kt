@@ -13,6 +13,11 @@ class PagerTest {
     private fun shown(page: Int, pages: Int) = pagerSlots(page, pages).joinToString(" ") { "${it + 1}" }
 
     @Test
+    fun aPageMoreOnlyWhenTheLastIsFull() {
+        assertEquals(listOf(1, 1, 1, 2, 2, 3), listOf(0, 1, 20, 21, 40, 41).map(::pageCount))
+    }
+
+    @Test
     fun fewPagesAreAllShown() {
         assertEquals("1", shown(0, 1))
         assertEquals("1 2", shown(1, 2))

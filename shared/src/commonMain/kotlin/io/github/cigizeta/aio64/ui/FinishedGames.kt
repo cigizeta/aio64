@@ -1,6 +1,5 @@
 package io.github.cigizeta.aio64.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -10,12 +9,8 @@ import kotlinx.coroutines.CancellationException
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -50,18 +45,9 @@ import io.github.cigizeta.aio64.games.toLine
 import io.github.cigizeta.aio64.settings.Account
 import kotlinx.coroutines.launch
 
-/** Games on a page of Finished games, and notes on one of the Notes page's
- * lists. */
-internal const val PAGE = 20
-
-/** The page numbers shown, around the current one. */
-private const val PAGE_NUMBERS = 3
-
 /**
- * Finished games: every followed account's games, newest first, a page of
- * [PAGE] at a time, with Google's old pager at the end of the page:
- * Previous, the page numbers around the current one, Next (no endless
- * scrolling, developer). One filter, the followed account; Sync is in More. A tap on a row opens
+ * Finished games: every monitored account's games, newest first, in pages
+ * ([paged]; no endless scrolling, developer). One filter, the followed account; Sync is in More. A tap on a row opens
  * the game on the one board, at its end, in place of what it held.
  */
 @Composable
@@ -163,25 +149,26 @@ fun FinishedGames(state: AnalysisState, modifier: Modifier, header: (@Composable
             accounts.isEmpty() -> item { Text("No monitored accounts: add them in Settings.", color = muted) }
             list.isEmpty() && page == 0 -> item { Text("No games yet: Sync games is in More.", color = muted) }
             else -> {
-                // The pager both above and below the page, as on a forum.
-                val pages = maxOf((total + PAGE - 1) / PAGE, page + if (hasNext) 2 else 1)
-                item { Pager(page, pages, hasNext, onPage = { page = it }) }
-                items(list, key = ::key) { game ->
-                    val line = game.toLine(accounts)
-                    GameLineRow(
-                        line,
-                        Modifier.fillMaxWidth(),
-                        onOpen = {
-                            scope.launch {
-                                val record = games.game(game.account, game.siteId)
-                                if (record == null) state.notice = "This game is no longer stored." else state.openPlayed(record)
-                            }
-                        },
-                        trailing = { ReviewMark(state, game, line.whiteIsYou, line.blackIsYou) },
-                        studied = (game.account.site to game.siteId) in state.studiedGames,
-                    )
+                // The total is an estimate; whether this is the last page is
+                // exact.
+                val pages = if (hasNext) maxOf(pageCount(total), page + 2) else page + 1
+                paged(page, pages, onPage = { page = it }) {
+                    items(list, key = ::key) { game ->
+                        val line = game.toLine(accounts)
+                        GameLineRow(
+                            line,
+                            Modifier.fillMaxWidth(),
+                            onOpen = {
+                                scope.launch {
+                                    val record = games.game(game.account, game.siteId)
+                                    if (record == null) state.notice = "This game is no longer stored." else state.openPlayed(record)
+                                }
+                            },
+                            trailing = { ReviewMark(state, game, line.whiteIsYou, line.blackIsYou) },
+                            studied = (game.account.site to game.siteId) in state.studiedGames,
+                        )
+                    }
                 }
-                item { Pager(page, pages, hasNext, onPage = { page = it }) }
             }
         }
     }
@@ -272,87 +259,3 @@ private suspend fun findGame(games: GamesService, filter: GameFilter, anchor: St
  * leaves the page as it is. */
 private const val FOLLOW_LIMIT = 2000
 private const val FOLLOW_CHUNK = 200
-
-/**
- * The pages to show, from 0: [PAGE_NUMBERS] around [page], nothing else
- * (no first or last page, no dots: developer), so "< 1 2 3 >", then
- * "< 2 3 4 >". All of them when fewer.
- */
-internal fun pagerSlots(page: Int, pages: Int): List<Int> {
-    if (pages <= PAGE_NUMBERS) return (0 until pages).toList()
-    val start = (page - PAGE_NUMBERS / 2).coerceIn(0, pages - PAGE_NUMBERS)
-    return (start until start + PAGE_NUMBERS).toList()
-}
-
-/**
- * Previous, the page numbers ([pagerSlots]), Next, each in a box as on a
- * forum's pager; the current page filled. Pages count from 0 here, from 1
- * on screen.
- */
-@Composable
-internal fun Pager(page: Int, pages: Int, hasNext: Boolean, onPage: (Int) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // The arrows are the bottom bar's own, as large: |< to page 1 (no
-        // >|: the oldest games are rarely wanted, developer), < and >.
-        PageBox(enabled = page > 0, current = false, onClick = { onPage(0) }) { ArrowIcon(forward = false, toEnd = true) }
-        PageBox(enabled = page > 0, current = false, onClick = { onPage(page - 1) }) { ArrowIcon(forward = false, toEnd = false) }
-        // Up to page 99, three numbers; past it (2,000 games, hardly ever),
-        // the current page alone, in a box as wide as its digits.
-        val slots = pagerSlots(page, pages)
-        val wide = slots.any { it + 1 >= 100 }
-        for (p in if (wide) listOf(page) else slots) {
-            PageBox(enabled = true, current = p == page, onClick = { onPage(p) }, fit = wide) {
-                Text(
-                    "${p + 1}",
-                    fontWeight = if (p == page) FontWeight.Bold else FontWeight.Normal,
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            }
-        }
-        PageBox(enabled = hasNext, current = false, onClick = { onPage(page + 1) }) { ArrowIcon(forward = true, toEnd = false) }
-    }
-}
-
-/**
- * One box of the pager, all the same size: wide enough for a two-digit
- * page, so the row neither grows nor moves as the numbers do; six boxes,
- * their gaps and the list's margins take 352 dp, within a common phone's
- * 360 dp or more. [fit]: as wide as its digits instead (the lone page past
- * 99). Outlined, filled when [current]; dimmed when not [enabled] (an arrow
- * at an end), keeping its place.
- */
-@Composable
-private fun PageBox(enabled: Boolean, current: Boolean, onClick: () -> Unit, fit: Boolean = false, content: @Composable () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(6.dp)
-    val color = when {
-        current -> colors.onPrimary
-        enabled -> colors.primary
-        else -> colors.outlineVariant
-    }
-    Box(
-        Modifier
-            // Wider than tall: a rectangle (a square looked too tall).
-            .then(
-                if (fit) Modifier.height(34.dp).widthIn(min = PAGE_BOX_WIDTH)
-                else Modifier.size(PAGE_BOX_WIDTH, 34.dp),
-            )
-            .then(if (current) Modifier.background(colors.primary, shape) else Modifier)
-            .border(1.dp, if (enabled || current) colors.primary else colors.outlineVariant, shape)
-            .then(if (enabled && !current) Modifier.clickable(onClick = onClick) else Modifier),
-        contentAlignment = Alignment.Center,
-    ) {
-        CompositionLocalProvider(LocalContentColor provides color) {
-            // A margin around the digits of a box as wide as they are.
-            Box(if (fit) Modifier.padding(horizontal = 12.dp) else Modifier) { content() }
-        }
-    }
-}
-
-/** Fits "99" in the body font with a margin, and the arrows. */
-private val PAGE_BOX_WIDTH = 48.dp
