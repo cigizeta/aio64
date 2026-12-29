@@ -1,7 +1,7 @@
 # Moves in the notes: plain text, checked lines -- Plan
 
-Status: in progress (2026-12-29). Step 1 pushed; step 2 written, not yet
-compiled or tried; steps 3 and 4 not started. It starts from
+Status: in progress (2026-12-29). Step 1 pushed; step 2 seen on the desktop;
+step 3 written, not yet compiled or tried; step 4 not started. It starts from
 aio64-notes-move-lines-spec.md, written in a Claude.ai chat, and replaces it
 wherever they differ. It also replaces "Moves in the text" and "Markdown" in
 notes-by-position-plan.md.
@@ -55,7 +55,7 @@ no longer known. The other lines are still checked.
 A missing semicolon underlines the Black move it should follow. The moves after
 it are still clear, but the rule is the same: one error at a time.
 
-The reasons, in a few words: "not a move", "illegal move", "ambiguous: Nbd2 or
+The reasons, in a few words: "not a move", "write ; instead of :", "illegal move", "ambiguous: Nbd2 or
 Nfd2", "not a capture", "check: + missing", "mate: # missing", "not check",
 "mate: # instead of +", "not mate", "promotion piece missing", "semicolon
 missing after Nc6", "semicolon only after a Black move", "the evaluation comes

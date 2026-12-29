@@ -140,8 +140,16 @@ class NotesStateTest {
     @Test
     fun emptiedAndSavedTheNoteIsGone() {
         val state = state()
+        state.editNote()
+        state.notes!!.type(" \n")
+        assertFalse(state.notes!!.saveDeletes, "a new one: nothing to delete")
+        state.notes!!.leave()
+
         state.write("something")
         state.editNote()
+        assertFalse(state.notes!!.saveDeletes)
+        state.notes!!.type(" \n")
+        assertTrue(state.notes!!.saveDeletes, "asked first")
         state.notes!!.type("")
         state.notes!!.leave()
         assertEquals("", state.shown()?.text, "not before it is saved")

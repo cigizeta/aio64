@@ -42,9 +42,16 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.github.cigizeta.aio64.notes.checkMoveLines
+import io.github.cigizeta.aio64.notes.movedTo
+import io.github.cigizeta.aio64.notes.notePosition
 import io.github.cigizeta.aio64.prompt.Prompt
 import io.github.cigizeta.aio64.shareText
 import kotlinx.coroutines.delay
@@ -113,17 +120,12 @@ internal fun NotesTab(state: AnalysisState, modifier: Modifier) {
     // meanwhile, takes the question away.
     var deleting by remember(note?.key) { mutableStateOf(false) }
     if (deleting && note != null) {
-        AlertDialog(
-            onDismissRequest = {},
-            title = { Text("Delete this note?") },
-            text = { Text("It goes to the trash, in More > Notes, where you can restore it for 30 days.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    deleting = false
-                    notes.delete(note.key)
-                }) { Text("Delete", color = colors.error) }
+        DeleteDialog(
+            onDelete = {
+                deleting = false
+                notes.delete(note.key)
             },
-            dismissButton = { TextButton(onClick = { deleting = false }) { Text("Cancel") } },
+            onCancel = { deleting = false },
         )
     }
     NoteFrame(
@@ -210,6 +212,18 @@ internal fun NotesTab(state: AnalysisState, modifier: Modifier) {
     }
 }
 
+/** Before a note is deleted, by Delete or by saving it emptied. */
+@Composable
+private fun DeleteDialog(onDelete: () -> Unit, onCancel: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = {},
+        title = { Text("Delete this note?") },
+        text = { Text("It goes to the trash, in More > Notes, where you can restore it for 30 days.") },
+        confirmButton = { TextButton(onClick = onDelete) { Text("Delete", color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { TextButton(onClick = onCancel) { Text("Cancel") } },
+    )
+}
+
 /** Hands the note's [text] to the AI app chosen in its menu, the last used
  * first, to have its English mistakes pointed out (developer, 2026-12-29).
  * Nothing without an AI app. */
@@ -271,8 +285,8 @@ private fun NoteFrame(
             Modifier.fillMaxWidth().height(BOTTOM_BAR),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            left()
-            Spacer(Modifier.weight(1f))
+            // What the buttons leave: a long reason goes on two lines.
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { left() }
             beside()
             Spacer(Modifier.width(8.dp))
             Button(onClick = onClick, enabled = enabled) { Text(button) }
@@ -301,17 +315,24 @@ internal fun NoteEditor(notes: NotesState, keyboardOpen: Boolean, modifier: Modi
         focus.requestFocus()
         keyboard?.show()
     }
+    // The mistakes in the moves, marked a second after the last keystroke: a
+    // move half typed is not one.
+    val position = remember(session) { notePosition(session.key) }
+    fun check(text: String) = position?.let { checkMoveLines(text, it) }.orEmpty()
+    var marks by remember(session) { mutableStateOf(check(session.text)) }
     LaunchedEffect(value.text) {
         delay(1000)
         notes.keep()
+        marks = check(value.text)
     }
     // The keyboard is not open yet when this screen appears: only its
     // closing after it opened leaves the editor. Not when a dialog closes it
     // (a failed save's, Discard's): the editor stays, to go on.
     var opened by remember(session) { mutableStateOf(false) }
     var discarding by remember(session) { mutableStateOf(false) }
+    var deleting by remember(session) { mutableStateOf(false) }
     LaunchedEffect(keyboardOpen) {
-        val asked = notes.problem != null || notes.conflict != null || discarding
+        val asked = notes.problem != null || notes.conflict != null || discarding || deleting
         if (keyboardOpen) opened = true else if (opened && !asked) notes.leave()
     }
     DisposableEffect(session) { onDispose { notes.leave() } }
@@ -319,18 +340,36 @@ internal fun NoteEditor(notes: NotesState, keyboardOpen: Boolean, modifier: Modi
     // What is sent is what is shown: nothing is typed meanwhile. The field
     // stays enabled, or the keyboard would close, which leaves the editor.
     val saving = notes.saving != null
+    // The colors alone: the text, the cursor and the undo are not touched.
+    val marking = remember(marks, colors) {
+        VisualTransformation { TransformedText(marked(it.text, marks, colors.error, colors.outline), OffsetMapping.Identity) }
+    }
     val field = @Composable { fieldModifier: Modifier ->
         BasicTextField(
             value = value,
             onValueChange = {
                 if (!saving) {
+                    marks = marks.movedTo(value.text, it.text)
                     value = it
                     notes.type(it.text)
                 }
             },
+            visualTransformation = marking,
             modifier = fieldModifier.focusRequester(focus),
             textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.onSurface),
             cursorBrush = SolidColor(colors.primary),
+        )
+    }
+    if (deleting) {
+        DeleteDialog(
+            onDelete = {
+                deleting = false
+                notes.save()
+            },
+            onCancel = {
+                deleting = false
+                keyboard?.show()
+            },
         )
     }
     if (discarding) {
@@ -366,8 +405,30 @@ internal fun NoteEditor(notes: NotesState, keyboardOpen: Boolean, modifier: Modi
         NoteFrame(
             Modifier.fillMaxWidth().weight(1f),
             if (saving) SAVING else "Save",
-            { notes.save() },
+            {
+                // Refused for a mistake: the cursor goes there, and the reason
+                // shows.
+                if (notes.saveDeletes) deleting = true else notes.save()?.let {
+                    marks = check(value.text)
+                    value = value.copy(selection = TextRange(it.end))
+                    focus.requestFocus()
+                }
+            },
             enabled = !saving,
+            // Why the move at the cursor is marked.
+            left = {
+                val cursor = value.selection.end
+                marks.firstOrNull { it.reason != null && cursor in it.start..it.end }?.reason?.let {
+                    Text(
+                        it,
+                        Modifier.padding(start = 10.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.error,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            },
             // Not Delete, which here could mean the note or what was just
             // typed (developer, 2026-12-26).
             beside = {

@@ -74,6 +74,12 @@ class NoteFileTest {
     }
 
     @Test
+    fun invisibleSpacesAreNotStored() {
+        assertEquals("One.\n\n  Two  words.\nThree.", noteText(" \n\nOne.  \n \t\n  Two  words. \r\nThree.\n  \n"))
+        assertEquals("", noteText("  \n \n"))
+    }
+
+    @Test
     fun unknownHeaderFieldsAreWrittenBack() {
         val file = "---\ntags:\n  - gambit\n  draft: true\nweight: 3\n---\n\nText.\n"
         val content = assertNotNull(NoteContent.read(file))

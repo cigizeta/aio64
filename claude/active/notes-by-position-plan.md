@@ -52,7 +52,8 @@ spaces as `_`:
 What matters in this position.
 ```
 
-UTF-8, `\n`, one newline at the end. Header fields Aio64 does not know are kept
+UTF-8, `\n`, one newline at the end; no blank lines at the start or the end of
+the text, no spaces at the end of a line (developer, 2026-12-29). Header fields Aio64 does not know are kept
 as they are, but for `draft`, which older versions wrote: it goes at the next
 save. A file without a header, or whose name is no position, is left
 alone.
@@ -83,8 +84,9 @@ and `N` and `n` are different pieces.
   what is deleted is in sight. No Clear in the editor, too much like it. A text not saved goes with it. A dialog asks first; both go to
   the trash (see "GitHub"). If GitHub cannot be reached, a dialog says why and the
   note stays.
-- **Emptied and saved,** the note is deleted too. An empty new one is not
-  created.
+- **Emptied and saved,** the note is deleted too, after the same dialog as
+  Delete's (developer, 2026-12-29); Cancel goes back to the editor. An empty new
+  one is not created, and nothing is asked.
 - **Portrait:** the editor covers the board, as now. Its top bar reads "Note
   after 3. Bc4". The text has its rounded frame, and Save is at the bottom
   right, above the keyboard, as in landscape (developer, 2026-12-26): the rich

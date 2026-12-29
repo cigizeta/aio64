@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.cigizeta.aio64.notes.DeletedNote
 import io.github.cigizeta.aio64.notes.GitHubException
+import io.github.cigizeta.aio64.notes.MoveMark
 import io.github.cigizeta.aio64.notes.Note
 import io.github.cigizeta.aio64.notes.NoteContent
 import io.github.cigizeta.aio64.notes.Notes
@@ -13,6 +14,7 @@ import io.github.cigizeta.aio64.notes.RemoteChangedException
 import io.github.cigizeta.aio64.notes.RemoteFile
 import io.github.cigizeta.aio64.notes.StaleNoteException
 import io.github.cigizeta.aio64.notes.SyncRecord
+import io.github.cigizeta.aio64.notes.firstMistake
 import io.github.cigizeta.aio64.notes.noteText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -171,9 +173,14 @@ class NotesState(
         editing?.text = text
     }
 
-    /** Whether the editor's text is not the saved note's. */
+    /** Whether the editor's text is not the saved note's. Not for the spaces at
+     * the lines' ends that a note saved long ago can have. */
     val isChanged: Boolean
-        get() = editing?.let { noteText(it.text) != saved[it.key]?.text.orEmpty() } == true
+        get() = editing?.let { noteText(it.text) != noteText(saved[it.key]?.text.orEmpty()) } == true
+
+    /** Whether [save] would delete the note, emptied: to be asked first, as
+     * Delete does (developer, 2026-12-29). Not a new one, which is nothing. */
+    val saveDeletes: Boolean get() = editing?.let { it.key in saved && noteText(it.text).isEmpty() } == true
 
     /** Whether the note in the editor was never saved: discarded, there is
      * none. */
@@ -225,12 +232,16 @@ class NotesState(
     }
 
     /** Saves the text and closes the editor; an emptied note is deleted. If
-     * it fails, the editor stays, with its text. */
-    fun save() {
-        val session = editing ?: return
-        if (saving != null) return
+     * it fails, the editor stays, with its text. Not with a mistake in its
+     * moves, which is returned: a saved note has none (developer,
+     * 2026-12-29). */
+    fun save(): MoveMark? {
+        val session = editing ?: return null
+        if (saving != null) return null
         keep()
+        firstMistake(session.key, session.text)?.let { return it }
         save(session.key, session.text, session.base)
+        return null
     }
 
     /** Deletes [key]'s note as it is shown, a text not saved yet included:
@@ -455,6 +466,13 @@ class NotesState(
         if (saving != null) return
         conflict = null
         val key = c.key
+        if (keepMine) {
+            firstMistake(key, c.mine)?.let {
+                problem = "This device's note has a mistake in its moves, at " +
+                    "\"${c.mine.substring(it.start, it.end)}\": ${it.reason}. Correct it first; both notes are still there."
+                return
+            }
+        }
         val text = unsaved[key]?.text.orEmpty()
         if (keepMine) return save(key, c.mine, c.stored?.version ?: 0, trashed = text, over = c.stored)
         try {

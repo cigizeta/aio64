@@ -41,6 +41,21 @@ class MoveLinesTest {
     }
 
     @Test
+    fun aColonIsNoSemicolon() = assertWrong("e5:", "write ; instead of :", "[e4 e5: Nf3]")
+
+    @Test
+    fun marksFollowTheTextWhileItIsEdited() {
+        val old = "[Ke3] and [Ke4]"
+        val marks = checkMoveLines(old, start)
+        fun edited(new: String) = marks.movedTo(old, new).map { new.substring(it.start, it.end) to it.start }
+        assertEquals(listOf("Ke3" to 1, "Ke4" to 11), edited(old))
+        assertEquals(listOf("Ke3" to 1, "Ke4" to 12), edited("[Ke3] and, [Ke4]"))
+        assertEquals(listOf("Ke3" to 3, "Ke4" to 13), edited("I [Ke3] and [Ke4]"))
+        assertEquals(listOf("Ke4" to 10), edited("[e3] and [Ke4]"), "corrected")
+        assertEquals(emptyList(), edited(""))
+    }
+
+    @Test
     fun aLineStartsFromTheNotesPosition() {
         val black = after("e2e4")
         assertRight("[e5; Nf3 Nc6;] or [c5;]", black)

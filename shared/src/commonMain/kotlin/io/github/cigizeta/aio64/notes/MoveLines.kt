@@ -50,7 +50,27 @@ fun checkMoveLines(text: String, position: Position): List<MoveMark> {
     return marks
 }
 
-private val PARAGRAPH_END = Regex("""\n[ \t\r]*\n""")
+/** The first mistake in the moves of [text], [key]'s note; null without any. */
+fun firstMistake(key: String, text: String): MoveMark? =
+    notePosition(key)?.let { checkMoveLines(text, it) }?.firstOrNull { it.reason != null }
+
+/** The marks of [old] on [new], the same text just edited, until it is checked
+ * again: those before and after the edit, not one the edit touched. */
+fun List<MoveMark>.movedTo(old: String, new: String): List<MoveMark> {
+    if (old == new) return this
+    val before = old.commonPrefixWith(new).length
+    val after = minOf(old.commonSuffixWith(new).length, minOf(old.length, new.length) - before)
+    val shift = new.length - old.length
+    return mapNotNull {
+        when {
+            it.end <= before -> it
+            it.start >= old.length - after -> it.copy(start = it.start + shift, end = it.end + shift)
+            else -> null
+        }
+    }
+}
+
+private val PARAGRAPH_END =Regex("""\n[ \t\r]*\n""")
 
 /** A semicolon, or what stands between spaces and semicolons. */
 private val TOKEN = Regex(""";|[^\s;]+""")
@@ -121,6 +141,9 @@ private val SHORT_CAPTURE = Regex("""([a-h])(x?)([a-h])(?:=?([NBRQ]))?""")
 private val NO_PIECE_AFTER_EQUALS = Regex("""[a-h].*[18]=""")
 
 private fun readMove(token: String, position: Position): Read {
+    // Often on the semicolon's key, and hard to tell from it (developer's
+    // note, 2026-12-29).
+    if (':' in token) return Read.Wrong("write ; instead of :")
     val unannotated = token.trimEnd('!', '?')
     if (token.substring(unannotated.length) !in ANNOTATIONS) return Read.Wrong("not a move")
     if (NO_PIECE_AFTER_EQUALS.matches(unannotated)) return Read.Wrong("promotion piece missing")

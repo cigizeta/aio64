@@ -40,9 +40,10 @@ fun noteKeyAt(path: String): String? {
     return path.removePrefix(FOLDER).removeSuffix(SUFFIX).takeIf { notePosition(it) != null }
 }
 
-/** A text as it is stored: no empty lines at the start, nothing blank at the
- * end; the rest as typed. */
-fun noteText(typed: String): String = typed.replace("\r\n", "\n").trimEnd().trimStart('\n')
+/** A text as it is stored: no blank lines at the start or the end, no spaces at
+ * the end of a line (developer, 2026-12-29); the rest as typed. */
+fun noteText(typed: String): String =
+    typed.replace("\r\n", "\n").split('\n').joinToString("\n") { it.trimEnd() }.trim('\n')
 
 /**
  * What a note's file holds: its [text], and the [header]'s lines, which Aio64

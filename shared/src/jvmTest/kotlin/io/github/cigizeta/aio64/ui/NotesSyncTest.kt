@@ -286,6 +286,37 @@ class NotesSyncTest {
     }
 
     @Test
+    fun aNoteWithAMistakeInItsMovesIsNotSaved() {
+        val phone = device().notes
+        phone.write("first")
+        phone.startEditing(key, "")
+        phone.type("then [Nf9]")
+        assertEquals("not a move", phone.save()?.reason)
+        assertEquals("then [Nf9]", phone.editing?.text)
+        assertEquals("first", github.text(key))
+        phone.leave()
+        assertEquals("then [Nf9]", phone.text(), "kept, not saved")
+
+        // Nor as a conflict's answer.
+        github.set(key, "theirs")
+        later()
+        phone.show(key)
+        phone.compare(key)
+        phone.resolve(keepMine = true)
+        assertNotNull(phone.problem)
+        assertNull(phone.conflict)
+        assertEquals("theirs", github.text(key))
+        assertEquals("then [Nf9]", phone.text())
+        assertTrue(phone.deleted.isEmpty())
+
+        phone.startEditing(key, "")
+        phone.type("then [Nf3]")
+        assertNull(phone.save())
+        phone.resolve(keepMine = true)
+        assertEquals("then [Nf3]", github.text(key))
+    }
+
+    @Test
     fun equalTextsAndANoteGoneAreNoConflict() {
         val same = inConflict().notes
         github.set(key, "mine")
