@@ -45,14 +45,13 @@ fun noteKeyAt(path: String): String? {
 fun noteText(typed: String): String = typed.replace("\r\n", "\n").trimEnd().trimStart('\n')
 
 /**
- * What a note's file holds: its [text], whether it is a [draft] (not for the
- * book yet), and the [header]'s other lines, which Aio64 does not know and
- * writes back as they were.
+ * What a note's file holds: its [text], and the [header]'s lines, which Aio64
+ * does not know and writes back as they were. The header is there even empty:
+ * it is what tells a note from another file.
  */
-data class NoteContent(val text: String, val draft: Boolean, val header: List<String> = emptyList()) {
+data class NoteContent(val text: String, val header: List<String> = emptyList()) {
     fun write(): String = buildString {
         append("---\n")
-        append("draft: $draft\n")
         header.forEach { append(it).append('\n') }
         append("---\n")
         val stored = noteText(text)
@@ -62,9 +61,10 @@ data class NoteContent(val text: String, val draft: Boolean, val header: List<St
     companion object {
         private const val FENCE = "---"
 
-        /** The header's own field, not one nested in another, which is
-         * indented. */
-        private val DRAFT = Regex("""draft:\s*(\S*).*""")
+        /** Written by Aio64 until 2026-12-29, when draft and fair copy were
+         * dropped: left out, so that it goes at the note's next save. Not one
+         * nested in another field, which is indented. */
+        private const val OLD_FIELD = "draft:"
 
         /** Reads a file; null without a header, as it is then no note. */
         fun read(file: String): NoteContent? {
@@ -72,12 +72,9 @@ data class NoteContent(val text: String, val draft: Boolean, val header: List<St
             if (lines.first().trimEnd() != FENCE) return null
             val end = lines.drop(1).indexOfFirst { it.trimEnd() == FENCE } + 1
             if (end == 0) return null
-            val (draft, others) = lines.subList(1, end).partition { DRAFT.matches(it) }
             return NoteContent(
                 text = noteText(lines.drop(end + 1).joinToString("\n")),
-                // Without the field, a file is no draft for the exporter.
-                draft = draft.any { DRAFT.matchEntire(it)?.groupValues?.get(1) == "true" },
-                header = others,
+                header = lines.subList(1, end).filterNot { it.startsWith(OLD_FIELD) },
             )
         }
     }

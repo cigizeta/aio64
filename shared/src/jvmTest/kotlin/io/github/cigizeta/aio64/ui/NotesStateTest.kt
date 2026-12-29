@@ -74,18 +74,14 @@ class NotesStateTest {
     }
 
     @Test
-    fun aNewNoteIsAnEmptyPageAndADraft() {
+    fun aNewNoteIsAnEmptyPage() {
         val state = state()
         state.editNote()
         assertEquals("", state.notes!!.editing?.text)
         state.notes!!.save()
         assertFalse(state.hasNote(), "empty, it is not created")
         state.write("text")
-        assertEquals(true, state.shown()?.draft)
-        state.notes!!.setDraft(state.noteHere!!, false)
-        assertEquals(false, state.shown()?.draft)
-        state.write("text changed")
-        assertEquals(false, state.shown()?.draft, "a save leaves the switch alone")
+        assertEquals("text", state.shown()?.text)
     }
 
     @Test
@@ -99,10 +95,6 @@ class NotesStateTest {
         assertEquals("saved, and more", state.shown()?.text)
         assertEquals(false, state.shown()?.isSaved)
         assertEquals(listOf("saved"), store.saved().map { it.text })
-
-        // The switch would leave the text behind.
-        state.notes!!.setDraft(state.noteHere!!, false)
-        assertEquals(true, state.shown()?.draft)
 
         // Edit goes on from there; typed back as it was, nothing is left.
         state.editNote()
@@ -186,8 +178,8 @@ class NotesStateTest {
     fun aFailedSaveKeepsTheEditorAndItsText() {
         var broken = true
         val state = state(notes = object : Notes by store {
-            override fun save(key: String, text: String, draft: Boolean, base: Long) =
-                if (broken) throw IOException("the disk is full") else store.save(key, text, draft, base)
+            override fun save(key: String, text: String, base: Long) =
+                if (broken) throw IOException("the disk is full") else store.save(key, text, base)
         })
         state.write("text")
         assertNotNull(state.notes!!.problem)
@@ -206,7 +198,7 @@ class NotesStateTest {
             state.editNote()
             state.notes!!.type("mine $mine")
             val stored = store.saved().single()
-            store.save(stored.key, "theirs $mine", draft = true, base = stored.version)
+            store.save(stored.key, "theirs $mine", base = stored.version)
             state.notes!!.save()
             assertEquals("theirs $mine", state.notes!!.conflict?.stored?.text)
             assertEquals("mine $mine", state.notes!!.conflict?.mine)

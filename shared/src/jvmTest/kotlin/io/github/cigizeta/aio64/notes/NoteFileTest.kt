@@ -67,30 +67,30 @@ class NoteFileTest {
 
     @Test
     fun theContentAsWritten() {
-        val content = NoteContent("What matters.\n\n- A plan\n", draft = true)
-        val file = "---\ndraft: true\n---\n\nWhat matters.\n\n- A plan\n"
+        val content = NoteContent("What matters.\n\n- A plan\n")
+        val file = "---\n---\n\nWhat matters.\n\n- A plan\n"
         assertEquals(file, content.write())
-        assertEquals(NoteContent("What matters.\n\n- A plan", draft = true), NoteContent.read(file))
+        assertEquals(NoteContent("What matters.\n\n- A plan"), NoteContent.read(file))
     }
 
     @Test
     fun unknownHeaderFieldsAreWrittenBack() {
-        val file = "---\ndraft: false\ntags:\n  - gambit\n  draft: true\nweight: 3\n---\n\nText.\n"
+        val file = "---\ntags:\n  - gambit\n  draft: true\nweight: 3\n---\n\nText.\n"
         val content = assertNotNull(NoteContent.read(file))
-        assertEquals(false, content.draft, "the nested one is another field")
-        assertEquals(file, content.write())
-        assertEquals(file.replace("draft: false", "draft: true"), content.copy(draft = true).write())
+        assertEquals(file, content.write(), "the nested draft is another field")
+        // The one older versions wrote goes.
+        assertEquals(content, NoteContent.read(file.replace("---\ntags", "---\ndraft: false\ntags")))
     }
 
     @Test
     fun aRuleInTheTextIsNotTheHeadersEnd() {
-        val content = NoteContent("Above.\n\n---\n\nBelow.", draft = false)
+        val content = NoteContent("Above.\n\n---\n\nBelow.")
         assertEquals(content, NoteContent.read(content.write()))
     }
 
     @Test
     fun windowsLinesAreRead() {
-        assertEquals(NoteContent("One.\nTwo.", draft = true), NoteContent.read("---\r\ndraft: true\r\n---\r\n\r\nOne.\r\nTwo.\r\n"))
+        assertEquals(NoteContent("One.\nTwo."), NoteContent.read("---\r\ndraft: true\r\n---\r\n\r\nOne.\r\nTwo.\r\n"))
     }
 
     @Test

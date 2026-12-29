@@ -37,8 +37,8 @@ class NotesSyncTest {
             if (broken) throw GitHubException("no connection")
         }
 
-        fun set(key: String, text: String, draft: Boolean = true, header: List<String> = emptyList()) =
-            put(key, NoteContent(text, draft, header).write())
+        fun set(key: String, text: String, header: List<String> = emptyList()) =
+            put(key, NoteContent(text, header).write())
 
         private fun put(key: String, content: String): String {
             val sha = "sha of $content"
@@ -108,10 +108,10 @@ class NotesSyncTest {
         assertEquals(clock, desktop.checked)
 
         desktop.write("the start, again")
-        phone.setDraft(key, true)
         later()
         phone.show(key)
         assertEquals("the start, again", phone.text())
+        phone.write("the start, again")
         assertEquals(2, github.writes, "nothing changed, nothing sent")
     }
 
@@ -448,8 +448,6 @@ class NotesSyncTest {
         val phone = device().notes
         phone.startEditing(key, "")
         assertFalse(phone.isChanged)
-        phone.choose(draft = false)
-        assertFalse(phone.isChanged, "an empty page has nothing to discard")
         phone.type("saved")
         assertTrue(phone.isChanged)
         phone.save()
@@ -468,23 +466,17 @@ class NotesSyncTest {
     }
 
     @Test
-    fun draftOrFairCopyIsSavedWithTheText() {
-        val phone = device()
-        phone.notes.write("text")
-        assertEquals(true, phone.notes.view(key)?.draft)
-        phone.notes.startEditing(key, "")
-        phone.notes.choose(draft = false)
-        assertTrue(phone.notes.isChanged)
-        assertEquals(1, github.writes, "not before Save")
-        phone.notes.leave()
+    fun theOldDraftFieldGoesAtTheNextSave() {
+        github.set(key, "text", header = listOf("draft: true", "unknown: 1"))
+        val phone = device().notes
+        // The same text there: taken as it is, nothing written.
+        phone.write("text")
+        assertNull(phone.conflict)
+        assertEquals(true, phone.view(key)?.isSaved)
+        assertEquals(0, github.writes)
 
-        val again = device(phone.dir).notes
-        assertEquals(false, again.view(key)?.draft, "kept, though not saved")
-        assertEquals(false, again.view(key)?.isSaved)
-        again.startEditing(key, "")
-        again.save()
-        assertEquals(true, again.view(key)?.isSaved)
-        assertTrue("draft: false" in github.files.getValue(key).content)
+        phone.write("text, changed")
+        assertEquals("---\nunknown: 1\n---\n\ntext, changed\n", github.files.getValue(key).content)
     }
 
     @Test

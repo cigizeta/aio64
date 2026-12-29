@@ -31,10 +31,8 @@ and, in position-notes-desiderata-v1.md, the notes server on the LAN.
   editor for a subset of it, the files unchanged; designed for the desktop
   first, where the book is written, the phone getting the actions that fit
   (developer, 2026-12-26).
-- **Draft or Fair copy:** every new note is a draft; a fair copy is ready for the
-  book. The word stands at the left of the row below the note and opens a menu
-  with the two. Not a switch: neither is the other turned off. Not two halves
-  side by side: with a large font they would not fit a phone. The file says `draft: true` or `draft: false`.
+- **No Draft or Fair copy** (developer, 2026-12-29): dropped, Proofread taking
+  its place (proofread-plan.md).
 - **No title in Aio64:** the exporter makes it. No path of moves either: a
   position has several, none of them special. No game IDs: the book is not
   about the developer's games.
@@ -49,14 +47,14 @@ spaces as `_`:
 
 ```markdown
 ---
-draft: true
 ---
 
 What matters in this position.
 ```
 
 UTF-8, `\n`, one newline at the end. Header fields Aio64 does not know are kept
-as they are. A file without a header, or whose name is no position, is left
+as they are, but for `draft`, which older versions wrote: it goes at the next
+save. A file without a header, or whose name is no position, is left
 alone.
 
 On the device the files keep their names in hex, as now: Windows ignores case,
@@ -67,16 +65,14 @@ and `N` and `n` are different pieces.
 ```
 [ the note, formatted                     ]
 
- Draft v                 Delete   [ Edit ]
+ Proofread v             Delete   [ Edit ]
 ```
 
 - The note of the position on the board; it changes with every move.
 - "No note for this position." without one, and no menu.
-- **A text not saved yet:** shown as it was left, with "Not saved" in the
-  menu's place. Edit goes on from there.
-- **Choosing the other word commits at once** when reading: it is deliberate
-  too. The menu is in the editor as well (developer, 2026-12-26), where the
-  choice is saved with the text, by Save.
+- **A text not saved yet:** shown as it was left, with "Not saved" above it.
+  Edit goes on from there.
+- **Proofread** hands the note to an AI app (proofread-plan.md).
 - **Discard** (developer, 2026-12-26), in the editor, beside Save, only when
   something changed: after a dialog, the note is again as it was last saved.
   Nothing is deleted, and nothing goes to the trash. Not Delete, which there
@@ -300,7 +296,9 @@ Each can be tried before the next.
 
 Decided here, against that spec:
 
-- The header holds `draft` alone: no `opening`, `number`, `created`, `source`.
+- The header is empty: no `opening`, `number`, `created`, `source`, and no
+  `draft` since 2026-12-29. Older files may still say `draft: true`: to be
+  ignored.
 - The exporter makes the titles: the position's own opening name; else that of
   the nearest named position before it in the graph, the most frequent if
   several; else it asks for one. Each title is recorded in `chess-notes` at the

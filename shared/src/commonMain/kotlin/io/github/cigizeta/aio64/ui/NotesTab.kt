@@ -24,8 +24,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -47,6 +45,8 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.github.cigizeta.aio64.prompt.Prompt
+import io.github.cigizeta.aio64.shareText
 import kotlinx.coroutines.delay
 
 /**
@@ -75,10 +75,6 @@ internal const val NOT_SAVED = "Not saved"
 /** In place of a note's text emptied and not saved yet. */
 internal const val EMPTIED = "Emptied: saving it deletes the note."
 
-/** What a note is: a draft, or ready for the book, which is a draft's old
- * counterpart in publishing (developer, 2026-12-26). */
-internal fun draftWord(draft: Boolean): String = if (draft) "Draft" else "Fair copy"
-
 /** While GitHub has not answered yet. */
 private const val SAVING = "Saving..."
 
@@ -88,7 +84,7 @@ private const val SAVING = "Saving..."
  * editing), and "Edit" pinned in the lower right corner, where Ask AI has
  * its button. On the playing board too, editable: notes are allowed in
  * correspondence, as books are (developer). A text not saved yet is shown as
- * it was left, "Not saved" in the place of "Draft".
+ * it was left, under "Not saved".
  */
 @Composable
 internal fun NotesTab(state: AnalysisState, modifier: Modifier) {
@@ -149,9 +145,10 @@ internal fun NotesTab(state: AnalysisState, modifier: Modifier) {
         left = {
             when {
                 note == null -> {}
-                !note.isSaved -> Text(NOT_SAVED, Modifier.padding(start = 10.dp), style = MaterialTheme.typography.bodyMedium)
                 notes.saving == note.key -> Text(SAVING, Modifier.padding(start = 10.dp), style = MaterialTheme.typography.bodyMedium)
-                else -> DraftMenu(note.draft, onChange = { notes.setDraft(note.key, it) })
+                // The text as shown, saved or not. No AI during a live game,
+                // as for Ask AI.
+                text != null && state.analysisAllowed -> ProofreadMenu(state, text)
             }
         },
     ) {
@@ -183,6 +180,14 @@ internal fun NotesTab(state: AnalysisState, modifier: Modifier) {
                     color = colors.error,
                 )
             }
+            if (note?.isSaved == false) {
+                Text(
+                    NOT_SAVED,
+                    Modifier.padding(start = 10.dp, top = 8.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                )
+            }
             if (text != null) {
                 NoteText(text, area)
             } else {
@@ -205,35 +210,40 @@ internal fun NotesTab(state: AnalysisState, modifier: Modifier) {
     }
 }
 
-/** What the note is, a draft or a fair copy, and a menu to change it. No
- * switch: neither of the two is the other one turned off. No two halves side
- * by side: with a large font they would not fit a phone (developer,
- * 2026-12-26). */
+/** Hands the note's [text] to the AI app chosen in its menu, the last used
+ * first, to have its English mistakes pointed out (developer, 2026-12-29).
+ * Nothing without an AI app. */
 @Composable
-private fun DraftMenu(draft: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+private fun ProofreadMenu(state: AnalysisState, text: String) {
+    val apps = rememberAiApps(state)
+    if (apps.isEmpty()) return
     var open by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
     Box {
         Row(
-            Modifier.clickable(enabled = enabled) { open = true }.padding(horizontal = 10.dp, vertical = 12.dp),
+            Modifier.clickable { open = !open }.padding(horizontal = 10.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(draftWord(draft), style = MaterialTheme.typography.bodyMedium)
+            Text("Proofread", style = MaterialTheme.typography.bodyMedium)
             DropTriangle()
         }
-        // In the editor, the keyboard closing would leave it.
-        DropdownMenu(open, onDismissRequest = { open = false }, properties = KEEP_KEYBOARD) {
-            listOf(true, false).forEach { choice ->
-                DropdownMenuItem(
-                    text = { Text(draftWord(choice)) },
-                    leadingIcon = { if (choice == draft) CheckIcon() },
-                    onClick = {
-                        open = false
-                        if (choice != draft) onChange(choice)
-                    },
-                )
-            }
+        AiAppsMenu(
+            open,
+            apps.sortedByDescending { it.id == state.aiApp },
+            onClose = { open = false },
+            label = { "With ${it.name}" },
+        ) { app ->
+            state.chooseAiApp(app.id)
+            message = shareText(Prompt.proofread(text, state.tree.current.position.fen), app).message(app, "note")
         }
+    }
+    message?.let {
+        AlertDialog(
+            onDismissRequest = {},
+            confirmButton = { TextButton(onClick = { message = null }) { Text("OK") } },
+            text = { Text(it) },
+        )
     }
 }
 
@@ -291,7 +301,7 @@ internal fun NoteEditor(notes: NotesState, keyboardOpen: Boolean, modifier: Modi
         focus.requestFocus()
         keyboard?.show()
     }
-    LaunchedEffect(value.text, session.draft) {
+    LaunchedEffect(value.text) {
         delay(1000)
         notes.keep()
     }
@@ -358,8 +368,6 @@ internal fun NoteEditor(notes: NotesState, keyboardOpen: Boolean, modifier: Modi
             if (saving) SAVING else "Save",
             { notes.save() },
             enabled = !saving,
-            // Saved with the text, by Save.
-            left = { DraftMenu(session.draft, enabled = !saving, onChange = notes::choose) },
             // Not Delete, which here could mean the note or what was just
             // typed (developer, 2026-12-26).
             beside = {

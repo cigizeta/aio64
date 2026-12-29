@@ -54,6 +54,20 @@ class PromptTest {
     }
 
     @Test
+    fun proofreadingSendsTheNoteAndItsPosition() {
+        val expected = """
+            Proofread this chess note without rewriting it.
+
+            Position (FEN): 4k3/8/8/8/8/8/8/4K3 w - - 0 1
+
+            One line.
+
+            - `Kd2`
+        """.trimIndent()
+        assertEquals(expected, Prompt.proofread("One line.\n\n- `Kd2`\n", "4k3/8/8/8/8/8/8/4K3 w - - 0 1"))
+    }
+
+    @Test
     fun aFinishedGameTellsItsEnd() {
         assertTrue(about(GameTree().playSans("f3", "e5", "g4", "Qh4#")).endsWith("\nCheckmate: Black wins."))
         assertTrue(about(GameTree("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1")).endsWith("\nStalemate: draw."))

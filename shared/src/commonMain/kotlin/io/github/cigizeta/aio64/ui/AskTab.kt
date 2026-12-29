@@ -72,8 +72,45 @@ internal val KEEP_KEYBOARD = PopupProperties(focusable = false)
 /** The AI apps here; read again when the app comes back to the screen, since
  * one may have been installed or removed, and when an icon arrives. */
 @Composable
-private fun rememberAiApps(state: AnalysisState): List<ShareApp> =
+internal fun rememberAiApps(state: AnalysisState): List<ShareApp> =
     remember(state.timesShown, aiIconsArrived.intValue) { if (sharesText) aiApps() else emptyList() }
+
+/** What to tell the user after handing [what] ("question") to [app]; null
+ * when there is nothing to say. */
+internal fun Shared.message(app: ShareApp, what: String): String? = when (this) {
+    Shared.Sent -> null
+    // The desktop, a text too long for the site's address (developer,
+    // 2026-12-22).
+    Shared.Pasted -> "The $what is copied: paste it into ${app.name} with Ctrl+V."
+    Shared.Gone -> if (softKeyboard) {
+        "${app.name} is no longer on this phone."
+    } else {
+        "No browser to open ${app.name} with. The $what is copied."
+    }
+}
+
+/** The list of the AI [apps], each written as [label] says. */
+@Composable
+internal fun AiAppsMenu(
+    open: Boolean,
+    apps: List<ShareApp>,
+    onClose: () -> Unit,
+    label: (ShareApp) -> String = { it.name },
+    onChoose: (ShareApp) -> Unit,
+) {
+    DropdownMenu(open, onDismissRequest = onClose, properties = KEEP_KEYBOARD) {
+        apps.forEach {
+            DropdownMenuItem(
+                text = { Text(label(it)) },
+                leadingIcon = { Image(it.icon, contentDescription = null, modifier = Modifier.size(24.dp)) },
+                onClick = {
+                    onClose()
+                    onChoose(it)
+                },
+            )
+        }
+    }
+}
 
 /** The tab where nothing floats over the screen (the desktop). */
 @Composable
@@ -210,20 +247,9 @@ internal fun AskField(state: AnalysisState, modifier: Modifier, cursor: Boolean 
                                 // The question stays: back from the AI app,
                                 // one often asks it again elsewhere or edits
                                 // it, as with Copy.
-                                when (shareText(it, app)) {
-                                    Shared.Sent -> focus.clearFocus()
-                                    // The desktop, a question too long for the
-                                    // site's address (developer, 2026-12-22).
-                                    Shared.Pasted -> {
-                                        focus.clearFocus()
-                                        message = "The question is copied: paste it into ${app.name} with Ctrl+V."
-                                    }
-                                    Shared.Gone -> message = if (softKeyboard) {
-                                        "${app.name} is no longer on this phone."
-                                    } else {
-                                        "No browser to open ${app.name} with. The question is copied."
-                                    }
-                                }
+                                val shared = shareText(it, app)
+                                if (shared != Shared.Gone) focus.clearFocus()
+                                message = shared.message(app, "question")
                             }
                         },
                         onChoose = { state.chooseAiApp(it.id) },
@@ -301,18 +327,7 @@ private fun AskButton(app: ShareApp, apps: List<ShareApp>, onAsk: () -> Unit, on
                     contentAlignment = Alignment.Center,
                 ) {
                     DropTriangle()
-                    DropdownMenu(choosing, onDismissRequest = { choosing = false }, properties = KEEP_KEYBOARD) {
-                        apps.forEach {
-                            DropdownMenuItem(
-                                text = { Text(it.name) },
-                                leadingIcon = { Image(it.icon, contentDescription = null, modifier = Modifier.size(24.dp)) },
-                                onClick = {
-                                    choosing = false
-                                    onChoose(it)
-                                },
-                            )
-                        }
-                    }
+                    AiAppsMenu(choosing, apps, onClose = { choosing = false }, onChoose = onChoose)
                 }
             }
         }

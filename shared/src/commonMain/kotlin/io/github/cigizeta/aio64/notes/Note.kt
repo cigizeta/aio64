@@ -4,8 +4,7 @@ import kotlinx.serialization.Serializable
 
 /**
  * The user's note on a position, as last saved, found by its [key]
- * ([noteKey]). [draft]: not for the book yet, as every new note. [header]:
- * see [NoteContent.header]. [version] grows at every change: it is what a
+ * ([noteKey]). [header]: see [NoteContent.header]. [version] grows at every change: it is what a
  * save checks it still replaces (optimistic locking). [changed]: epoch
  * milliseconds. [sha]: the file on GitHub this note is the same as, by its
  * blob's SHA; null when the note is only on this device.
@@ -14,7 +13,6 @@ import kotlinx.serialization.Serializable
 data class Note(
     val key: String,
     val text: String,
-    val draft: Boolean = true,
     val header: List<String> = emptyList(),
     val version: Long,
     val changed: Long,
@@ -24,15 +22,13 @@ data class Note(
 /** A text typed and not saved yet, begun from the note's version [base] (0
  * for a new note). It stays until it is saved, however long that takes: the
  * editor is left many times, to ask an AI for instance (developer,
- * 2026-12-26). [draft]: as chosen in the editor; null in a file from before it
- * could be, which means as the note is. */
+ * 2026-12-26). */
 @Serializable
 data class UnsavedNote(
     val key: String,
     val text: String,
     val base: Long,
     val changed: Long,
-    val draft: Boolean? = null,
 )
 
 /** A note in this device's trash since [deleted] (epoch milliseconds). A
@@ -41,7 +37,6 @@ data class UnsavedNote(
 data class DeletedNote(
     val key: String,
     val text: String,
-    val draft: Boolean = true,
     val header: List<String> = emptyList(),
     val deleted: Long,
 )
@@ -63,7 +58,7 @@ interface Notes {
     fun unsaved(): List<UnsavedNote>
 
     /** Keeps [text] as typed, apart from the note. */
-    fun keep(key: String, text: String, base: Long, draft: Boolean? = null): UnsavedNote
+    fun keep(key: String, text: String, base: Long): UnsavedNote
 
     /** Drops [key]'s text not saved yet, if any. */
     fun drop(key: String)
@@ -75,7 +70,7 @@ interface Notes {
      * when the note is no longer at [base]; a note deleted meanwhile is simply
      * made again.
      */
-    fun save(key: String, text: String, draft: Boolean, base: Long): Note?
+    fun save(key: String, text: String, base: Long): Note?
 
     /** Stores [note] as it is: what GitHub has now. */
     fun put(note: Note)

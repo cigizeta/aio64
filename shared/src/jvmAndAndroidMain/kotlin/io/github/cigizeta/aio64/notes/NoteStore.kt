@@ -25,15 +25,16 @@ class NoteStore(dir: File, private val clock: () -> Long = System::currentTimeMi
 
     override fun now(): Long = clock()
 
-    // A field added later must not make the notes unreadable to an older app.
+    // A field added later must not make the notes unreadable to an older app,
+    // nor one dropped since ("draft") to this one.
     private val json = Json { ignoreUnknownKeys = true }
 
     override fun saved(): List<Note> = readAll(saved, Note.serializer())
 
     override fun unsaved(): List<UnsavedNote> = readAll(unsaved, UnsavedNote.serializer())
 
-    override fun keep(key: String, text: String, base: Long, draft: Boolean?): UnsavedNote {
-        val kept = UnsavedNote(key, text, base, now(), draft)
+    override fun keep(key: String, text: String, base: Long): UnsavedNote {
+        val kept = UnsavedNote(key, text, base, now())
         write(file(unsaved, key), json.encodeToString(UnsavedNote.serializer(), kept))
         return kept
     }
@@ -42,7 +43,7 @@ class NoteStore(dir: File, private val clock: () -> Long = System::currentTimeMi
         Files.deleteIfExists(file(unsaved, key).toPath())
     }
 
-    override fun save(key: String, text: String, draft: Boolean, base: Long): Note? {
+    override fun save(key: String, text: String, base: Long): Note? {
         val file = file(saved, key)
         val stored = read(file, Note.serializer())
         if (stored != null && stored.version != base) throw StaleNoteException(stored)
@@ -50,8 +51,8 @@ class NoteStore(dir: File, private val clock: () -> Long = System::currentTimeMi
         val note = when {
             clean.isEmpty() -> null
             // Nothing changed: the same note, not a new version of it.
-            stored != null && stored.text == clean && stored.draft == draft -> stored
-            else -> Note(key, clean, draft, stored?.header.orEmpty(), base + 1, now())
+            stored != null && stored.text == clean -> stored
+            else -> Note(key, clean, stored?.header.orEmpty(), base + 1, now())
         }
         if (note == null) {
             Files.deleteIfExists(file.toPath())

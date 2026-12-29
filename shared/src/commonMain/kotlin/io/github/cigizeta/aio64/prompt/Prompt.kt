@@ -28,6 +28,12 @@ object Prompt {
             "FEN: ${node.position.fen}\n" +
             analysis(node, engineName, result)
 
+    /** Asks for the English mistakes of [note], on the position [fen]. No
+     * engine's lines, and no more words than these: a frontier model knows
+     * what proofreading is (developer, 2026-12-29). */
+    fun proofread(note: String, fen: String): String =
+        "Proofread this chess note without rewriting it.\n\nPosition (FEN): $fen\n\n${note.trim()}"
+
     /** The engine's lines, or how the game ended. */
     private fun analysis(node: Node, engineName: String, result: EngineResult?): String {
         val position = node.position

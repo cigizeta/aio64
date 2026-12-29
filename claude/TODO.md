@@ -7,10 +7,11 @@ replaced by one look an hour (notes-github-check-plan.md): all written, to be
 tried. Next, in this order:
 
 1. Ask the developer for the rest of the list of things to fix, kept on paper;
-   the first item (Restore and the trash) is done.
+   the first item (Restore and the trash) is done, the second (Proofread in
+   place of Draft and Fair copy, proofread-plan.md) written, to be tried.
 2. Check on Windows (`./gradlew :desktopApp:run`): connecting with a GitHub
    token (Settings, Notes on GitHub), a note from the phone to Windows and back,
-   Delete and Restore, the editor's row (Draft or Fair copy, Discard, Save), and
+   Delete and Restore, the editor's row (Discard, Save), and
    the engine's lines gone while it is paused, the board staying the same size.
 3. The first pull request in `chess-notes`, `notes` into `main`, squash-merged;
    then save another note: Aio64 must make the branch again, and no note may go

@@ -114,20 +114,18 @@ class NotesState(
 
     /** An editing of [key]'s note, begun from its version [base]; [title]
      * says which position it is on. */
-    class Session(val key: String, val base: Long, val title: String, text: String, draft: Boolean) {
+    class Session(val key: String, val base: Long, val title: String, text: String) {
         var text by mutableStateOf(text)
-            internal set
-        var draft by mutableStateOf(draft)
             internal set
     }
 
     /** The dialog's question: [mine], not saved, or [stored], the note as it
      * is now where the notes are saved. */
-    class Conflict(val key: String, val mine: String, val draft: Boolean, val stored: Note?)
+    class Conflict(val key: String, val mine: String, val stored: Note?)
 
     /** A note as it is shown: its text not saved yet, if there is one
      * ([isSaved] false), or else the note saved. */
-    data class View(val key: String, val text: String, val draft: Boolean, val isSaved: Boolean, val changed: Long)
+    data class View(val key: String, val text: String, val isSaved: Boolean, val changed: Long)
 
     val isEmpty: Boolean get() = saved.isEmpty() && unsaved.isEmpty() && record?.files.isNullOrEmpty()
 
@@ -141,11 +139,10 @@ class NotesState(
 
     /** [key]'s note, or null without one. */
     fun view(key: String): View? {
-        val note = saved[key]
-        unsaved[key]?.let { return View(key, it.text, it.draft ?: note?.draft ?: true, isSaved = false, it.changed) }
+        unsaved[key]?.let { return View(key, it.text, isSaved = false, it.changed) }
         // With a repository, one written before there was one, or restored
         // from the trash, is still to be saved there.
-        return note?.let { View(key, it.text, it.draft, isSaved = remote == null || it.sha != null, it.changed) }
+        return saved[key]?.let { View(key, it.text, isSaved = remote == null || it.sha != null, it.changed) }
     }
 
     /** Whether [key] has a text not saved, begun from another version of the
@@ -167,29 +164,16 @@ class NotesState(
     fun startEditing(key: String, title: String) {
         if (editing != null || saving == key) return
         val base = unsaved[key]?.base ?: saved[key]?.version ?: 0
-        val shown = view(key)
-        editing = Session(key, base, title, shown?.text.orEmpty(), shown?.draft ?: true)
+        editing = Session(key, base, title, view(key)?.text.orEmpty())
     }
 
     fun type(text: String) {
         editing?.text = text
     }
 
-    /** The editor's choice between draft and fair copy: saved with the text,
-     * by [save]. */
-    fun choose(draft: Boolean) {
-        if (saving == null) editing?.draft = draft
-    }
-
-    /** Whether the editor holds anything the saved note does not: a text, or
-     * the choice between draft and fair copy (of an empty page, it is
-     * nothing). */
+    /** Whether the editor's text is not the saved note's. */
     val isChanged: Boolean
-        get() {
-            val session = editing ?: return false
-            val note = saved[session.key]
-            return noteText(session.text) != note?.text.orEmpty() || (note != null && session.draft != note.draft)
-        }
+        get() = editing?.let { noteText(it.text) != saved[it.key]?.text.orEmpty() } == true
 
     /** Whether the note in the editor was never saved: discarded, there is
      * none. */
@@ -220,8 +204,8 @@ class NotesState(
                     unsaved = unsaved - key
                     store.drop(key)
                 }
-            } else if (unsaved[key]?.text != text || unsaved[key]?.draft != session.draft) {
-                unsaved = unsaved + (key to store.keep(key, text, session.base, session.draft))
+            } else if (unsaved[key]?.text != text) {
+                unsaved = unsaved + (key to store.keep(key, text, session.base))
             }
         } catch (e: Exception) {
             problem = "The text could not be kept on this device: ${e.message}"
@@ -246,7 +230,7 @@ class NotesState(
         val session = editing ?: return
         if (saving != null) return
         keep()
-        save(session.key, session.text, session.draft, session.base)
+        save(session.key, session.text, session.base)
     }
 
     /** Deletes [key]'s note as it is shown, a text not saved yet included:
@@ -254,27 +238,19 @@ class NotesState(
     fun delete(key: String) {
         if (saving != null || editing != null || (key !in saved && key !in unsaved)) return
         val text = unsaved[key]
-        val note = saved[key]
-        save(key, "", note?.draft ?: true, text?.base ?: note?.version ?: 0, trashed = text?.text.orEmpty())
-    }
-
-    /** Makes the note a draft or a fair copy: saved at once, being as deliberate as a tap on Save.
-     * Not for a text not saved yet, which it would leave behind. */
-    fun setDraft(key: String, draft: Boolean) {
-        val note = saved[key] ?: return
-        if (key !in unsaved && saving == null) save(key, note.text, draft, note.version)
+        save(key, "", text?.base ?: saved[key]?.version ?: 0, trashed = text?.text.orEmpty())
     }
 
     /** [trashed]: a text not saved that goes to the trash with the note, when
      * [text] is blank. [over]: GitHub's note that a conflict's answer
      * replaces, which goes to the trash; null when there was none. */
-    private fun save(key: String, text: String, draft: Boolean, base: Long, trashed: String = "", over: Note? = null) {
+    private fun save(key: String, text: String, base: Long, trashed: String = "", over: Note? = null) {
         val remote = remote
         if (remote == null) {
-            attempt(key, text, draft) {
+            attempt(key, text) {
                 val before = saved[key]
                 if (noteText(text).isEmpty() && (before == null || before.version == base)) bury(key, trashed, before)
-                val note = store.save(key, text, draft, base)
+                val note = store.save(key, text, base)
                 saved = if (note == null) saved - key else saved + (key to note)
                 finished(key)
             }
@@ -283,14 +259,14 @@ class NotesState(
         saving = key
         scope.launch {
             try {
-                attempt(key, text, draft) { oneAtATime.withLock { send(remote, key, text, draft, base, trashed, over) } }
+                attempt(key, text) { oneAtATime.withLock { send(remote, key, text, base, trashed, over) } }
             } finally {
                 saving = null
             }
         }
     }
 
-    private inline fun attempt(key: String, text: String, draft: Boolean, action: () -> Unit) {
+    private inline fun attempt(key: String, text: String, action: () -> Unit) {
         try {
             action()
         } catch (e: CancellationException) {
@@ -299,7 +275,7 @@ class NotesState(
             // From GitHub, the copy here stays the version the text began from
             // until the user has chosen.
             if (remote == null) saved = if (e.stored == null) saved - key else saved + (key to e.stored)
-            conflict = Conflict(key, text, draft, e.stored)
+            conflict = Conflict(key, text, e.stored)
         } catch (e: Exception) {
             val what = if (noteText(text).isEmpty()) "deleted" else "saved"
             problem = "The note could not be $what. ${e.message}"
@@ -310,7 +286,6 @@ class NotesState(
         remote: NotesRemote,
         key: String,
         text: String,
-        draft: Boolean,
         base: Long,
         trashed: String,
         over: Note?,
@@ -328,23 +303,23 @@ class NotesState(
             bury(key, trashed, before)
             store.remove(key)
             saved = saved - key
-        } else if (before?.sha == null || before.text != clean || before.draft != draft) {
-            val content = NoteContent(clean, draft, before?.header.orEmpty())
+        } else if (before?.sha == null || before.text != clean) {
+            val content = NoteContent(clean, before?.header.orEmpty())
             val sha = try {
                 write(remote, key, before?.sha, content.write())!!
             } catch (e: StaleNoteException) {
-                // The same text there: only draft or fair copy differs, which
-                // was just chosen here. Nothing to ask.
+                // The same text there, only the header differs: that note is
+                // taken as it is. Nothing to ask.
                 val there = e.stored
                 if (there == null || there.text != clean || over?.sha == there.sha) throw e
-                return send(remote, key, text, draft, base, trashed, there)
+                return send(remote, key, text, base, trashed, there)
             }
             sent[key] = store.now()
             stored(key, content, sha)
             if (over != null && over.text != clean) bury(key, "", over)
         } else if (over?.sha != null) {
             // Already there as it is wanted.
-            stored(key, NoteContent(over.text, over.draft, over.header), over.sha)
+            stored(key, NoteContent(over.text, over.header), over.sha)
         }
         store.drop(key)
         finished(key)
@@ -394,7 +369,7 @@ class NotesState(
     private fun noteThere(key: String, file: RemoteFile): Note {
         val content = NoteContent.read(file.content)
             ?: throw GitHubException("The file on GitHub is not a note: it has no header.")
-        return Note(key, content.text, content.draft, content.header, version = 0, changed = store.now(), sha = file.sha)
+        return Note(key, content.text, content.header, version = 0, changed = store.now(), sha = file.sha)
     }
 
     /** The note is now as GitHub has it. The version is the time, so that no
@@ -402,7 +377,7 @@ class NotesState(
     private fun stored(key: String, content: NoteContent, sha: String): Note {
         val now = store.now()
         val version = maxOf(now, (saved[key]?.version ?: 0) + 1)
-        val note = Note(key, content.text, content.draft, content.header, version, now, sha)
+        val note = Note(key, content.text, content.header, version, now, sha)
         store.put(note)
         saved = saved + (key to note)
         estimate(key, sha)
@@ -451,17 +426,12 @@ class NotesState(
                     val there = noteThere(key, file)
                     estimate(key, file.sha)
                     if (there.text != noteText(mine.text)) {
-                        conflict = Conflict(key, mine.text, mine.draft, there)
+                        conflict = Conflict(key, mine.text, there)
                         return@withLock
                     }
-                    val note = stored(key, NoteContent(there.text, there.draft, there.header), file.sha)
-                    if (mine.draft == there.draft) {
-                        store.drop(key)
-                        finished(key)
-                    } else {
-                        // The choice made here is still to be saved.
-                        unsaved = unsaved + (key to store.keep(key, there.text, note.version, mine.draft))
-                    }
+                    stored(key, NoteContent(there.text, there.header), file.sha)
+                    store.drop(key)
+                    finished(key)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -486,15 +456,15 @@ class NotesState(
         conflict = null
         val key = c.key
         val text = unsaved[key]?.text.orEmpty()
-        if (keepMine) return save(key, c.mine, c.draft, c.stored?.version ?: 0, trashed = text, over = c.stored)
+        if (keepMine) return save(key, c.mine, c.stored?.version ?: 0, trashed = text, over = c.stored)
         try {
             val theirs = c.stored
             // An old copy of what GitHub had is no text of its own.
             val old = saved[key]
             val lost = listOf(c.mine, text, old?.takeIf { it.sha == null }?.text.orEmpty())
                 .filter { noteText(it) != theirs?.text && (old?.sha == null || noteText(it) != old.text) }
-            bury(key, lost, c.draft, old?.header.orEmpty())
-            if (theirs?.sha != null) stored(key, NoteContent(theirs.text, theirs.draft, theirs.header), theirs.sha)
+            bury(key, lost, old?.header.orEmpty())
+            if (theirs?.sha != null) stored(key, NoteContent(theirs.text, theirs.header), theirs.sha)
             store.drop(key)
             finished(key)
         } catch (e: Exception) {
@@ -507,13 +477,13 @@ class NotesState(
     /** Puts in the trash [text], not saved, and [note]: those there are, and
      * once if they are the same. */
     private fun bury(key: String, text: String, note: Note?): Unit =
-        bury(key, listOf(text, note?.text.orEmpty()), note?.draft ?: true, note?.header.orEmpty())
+        bury(key, listOf(text, note?.text.orEmpty()), note?.header.orEmpty())
 
-    private fun bury(key: String, texts: List<String>, draft: Boolean, header: List<String>) {
+    private fun bury(key: String, texts: List<String>, header: List<String>) {
         val now = store.now()
         texts.map(::noteText).filter { it.isNotEmpty() }.distinct().forEachIndexed { i, kept ->
             // A millisecond apart: the time tells them apart in the trash.
-            val gone = DeletedNote(key, kept, draft, header, now - i)
+            val gone = DeletedNote(key, kept, header, now - i)
             store.bury(gone)
             deleted = (deleted + gone).sortedByDescending { it.deleted }
         }
@@ -531,7 +501,7 @@ class NotesState(
         }
         try {
             val now = store.now()
-            val note = Note(key, gone.text, gone.draft, gone.header, version = now, changed = now)
+            val note = Note(key, gone.text, gone.header, version = now, changed = now)
             store.put(note)
             saved = saved + (key to note)
             store.unbury(gone)
