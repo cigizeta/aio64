@@ -169,6 +169,10 @@ fun PortraitScreen(
     val tree = state.tree
     val node = tree.current
     val live = state.isLive
+    // Moves tried in the ongoing game: the look of an analysis board, but
+    // the ongoing game's tabs and symbol.
+    val calculating = state.calculating
+    val ownGame = live || calculating
     val ongoing = state.ongoingShown
     // A watched game, running or over; and whether the board has the
     // engine: not in your own games, nor in a watched one against a human.
@@ -176,21 +180,21 @@ fun PortraitScreen(
     val withEngine = state.engineAllowed
     // Saveable: kept while Settings is shown in place of this screen. The
     // analysis boards keep their last tab; the playing board always opens on
-    // the moves (developer).
+    // the moves (developer), and keeps its tab into a calculation and back.
     // Starts from the state's, which the desktop's session restores.
     var analysisTab by rememberSaveable { mutableStateOf(state.analysisTab) }
     SideEffect { state.analysisTab = analysisTab }
-    var playTab by remember(live, ongoing, state.finishedShown) { mutableStateOf(PortraitTab.Moves) }
+    var playTab by remember(ownGame, ongoing, state.finishedShown) { mutableStateOf(PortraitTab.Moves) }
     // A board opened for one of its tabs (a note, a review): that tab, from
     // the first frame on, whatever was open.
     val wanted = state.wantedTab.takeIf { state.boardShown }
     LaunchedEffect(wanted) {
         if (wanted == null) return@LaunchedEffect
-        if (live) playTab = wanted else analysisTab = wanted
+        if (ownGame) playTab = wanted else analysisTab = wanted
         state.wantedTab = null
     }
     // A watched game has only its moves.
-    val tab = if (watched) PortraitTab.Moves else wanted ?: if (live) playTab else analysisTab
+    val tab = if (watched) PortraitTab.Moves else wanted ?: if (ownGame) playTab else analysisTab
     // In Ask AI the keyboard covers the screen's lower part and nothing moves
     // (it jumped, developer) but the question's field, which rises on it. The
     // other tabs make room: the finished games' filter would be covered.
@@ -262,6 +266,9 @@ fun PortraitScreen(
         val boardRow = Modifier.width(boardSize + BAR_SPACE)
         val title = when {
             live -> playTitle(state)
+            // Not a word of analysis: it must not be taken for the Analysis
+            // board (developer, 2026-12-29).
+            calculating -> "Calculation"
             // A watched game, once over too: its result is in the strips and
             // below the moves (developer, 2026-12-25). Named as the page it
             // was opened from; not "Playing", only for your own games.
@@ -276,7 +283,7 @@ fun PortraitScreen(
         // More (developer, 2026-12-25).
         val titleIcon: @Composable () -> Unit = {
             when {
-                live -> PostcardIcon()
+                ownGame -> PostcardIcon()
                 watched -> TvIcon()
                 else -> AnalysisIcon()
             }
@@ -326,7 +333,7 @@ fun PortraitScreen(
         val select = { it: PortraitTab ->
             // The open tab's own symbol too: a way out of the field.
             focus.clearFocus()
-            if (live) playTab = it else analysisTab = it
+            if (ownGame) playTab = it else analysisTab = it
         }
         // The tab's area: the open tab, or what must be answered first.
         val panel: @Composable (Modifier) -> Unit = { area ->
@@ -391,7 +398,7 @@ fun PortraitScreen(
                         if (live) PlayBottomBar(state, under) else BottomBar(state, under)
                     }
                     Column(Modifier.weight(1f).fillMaxHeight()) {
-                        PortraitTabs(state, tab, live, onSelect = select, tabs)
+                        PortraitTabs(state, tab, ownGame, onSelect = select, tabs)
                         panel(Modifier.fillMaxWidth().weight(1f))
                     }
                 }
@@ -436,7 +443,7 @@ fun PortraitScreen(
             engineLines()
             boardWithBar()
             Spacer(Modifier.height(underBoard))
-            PortraitTabs(state, tab, live, onSelect = select, tabs)
+            PortraitTabs(state, tab, ownGame, onSelect = select, tabs)
             // The tab's area always takes the rest of the height, so the
             // bottom bar stays at the bottom even when a tab draws nothing.
             panel(Modifier.fillMaxWidth().weight(1f))
@@ -497,7 +504,8 @@ internal fun PortraitDialog(onDismiss: () -> Unit, content: @Composable () -> Un
 private fun PortraitTabs(
     state: AnalysisState,
     tab: PortraitTab,
-    live: Boolean,
+    /** Your ongoing game, or a calculation in it. */
+    ownGame: Boolean,
     onSelect: (PortraitTab) -> Unit,
     modifier: Modifier,
 ) {
@@ -513,7 +521,7 @@ private fun PortraitTabs(
                 it == PortraitTab.Moves -> true
                 // A watched game has only its moves, once over too.
                 state.tree.watched != null -> false
-                else -> !live || it.inPlay
+                else -> !ownGame || it.inPlay
             }
             // The names stay, for screen readers.
             Tab(
@@ -1204,7 +1212,8 @@ private fun PlayMenu(state: AnalysisState, enabled: Boolean) {
 
 /**
  * The play screen's ☰, centered on the screen as the other dialogs (it
- * outgrew the space over the moves, developer): Offer draw and Resign, each
+ * outgrew the space over the moves, developer): Calculate, to try moves
+ * without sending any (developer, 2026-12-29), Offer draw and Resign, each
  * confirmed in the dialog before it is sent, and the move sounds. Nothing
  * that More has (Sync games, Settings, About; developer, 2026-12-23). A tap
  * outside closes the menu; the question is modal, closed by its Cancel (developer, 2026-12-24).
@@ -1241,6 +1250,15 @@ private fun PlayCard(state: AnalysisState) {
         }
         Column {
             val offered = state.iOfferDraw()
+            DropdownMenuItem(
+                modifier = MENU_ITEM,
+                contentPadding = MENU_PADDING,
+                text = { Text("Calculate") },
+                leadingIcon = { TreeIcon() },
+                enabled = state.canCalculate(),
+                onClick = state::calculate,
+            )
+            MenuRule()
             DropdownMenuItem(
                 modifier = MENU_ITEM,
                 contentPadding = MENU_PADDING,
@@ -1363,8 +1381,9 @@ private fun PortraitMenu(state: AnalysisState) {
                 )
             }
             // Last, a preference and no action on the game; but Clear stays
-            // apart below it (developer, 2026-12-25).
-            MenuRule()
+            // apart below it (developer, 2026-12-25). A calculation has the
+            // sounds alone: no rule above them.
+            if (!state.calculating) MenuRule()
             SoundItem(state) { pick(state::toggleSound) }
             if (state.onAnalysisBoard) {
                 MenuRule()
@@ -1435,6 +1454,25 @@ private fun HalfIcon() {
             maxLines = 1,
             softWrap = false,
         )
+    }
+}
+
+/** "Calculate": a tree of moves, a position branching in two and one branch
+ * in two again (the developer's idea, 2026-12-29). The branches go down, or
+ * they would be a devil's horns; joined, or they would be the double arrow
+ * for "to the top". The menu icons' size and stroke. */
+@Composable
+private fun TreeIcon() {
+    val color = LocalContentColor.current
+    Canvas(Modifier.size(16.dp)) {
+        val w = size.width
+        val stroke = 1.8.dp.toPx()
+        val root = Offset(w * 0.62f, w * 0.08f)
+        val branch = Offset(w * 0.36f, w * 0.5f)
+        drawLine(color, root, Offset(w * 0.88f, w * 0.5f), stroke, StrokeCap.Round)
+        // Straight on from the root to the lowest left.
+        drawLine(color, root, Offset(w * 0.1f, w * 0.92f), stroke, StrokeCap.Round)
+        drawLine(color, branch, Offset(w * 0.62f, w * 0.92f), stroke, StrokeCap.Round)
     }
 }
 

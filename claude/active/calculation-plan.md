@@ -1,7 +1,7 @@
 # Calculation: trying moves in an ongoing game
 
-Status: approved (developer, 2026-12-29). Step 1 written, tests to be run; the
-symbol in ☰ is still to be chosen, before step 2.
+Status: approved (developer, 2026-12-29). Steps 1 and 2 written; to be tested
+and checked by hand (step 3).
 
 ## Why
 
@@ -18,6 +18,8 @@ symbol in ☰ is still to be chosen, before step 2.
 
 - The Explorer's rows are only read: a click does nothing, and nothing makes
   them look clickable. Moves are made on the board alone, confirmed as now.
+  The same on every other board, Calculation and Analysis included, to avoid
+  confusion (developer, 2026-12-29).
 - ☰ gets a first item, "Calculate". As the rest of ☰, it is not available
   while a move or a draw offer waits for an answer, nor while something is
   being sent, nor once the game is over.
@@ -34,7 +36,7 @@ symbol in ☰ is still to be chosen, before step 2.
   replaces everything after it, without asking.
 - PGN tab: the game up to where it was left, in bold as always, then the
   calculated moves, not bold.
-- Explorer and Wikibook: on. A click in the Explorer plays the move.
+- Explorer and Wikibook: on, to be read.
 - Notes: read, never edited or deleted.
 - Off: Stockfish (its chip stays, empty and greyed), Ask AI, Game review,
   Proofread, Copy PGN and Copy FEN. ☰ has only the move sounds.
@@ -106,26 +108,28 @@ Tests, in a new `CalculationTest.kt`:
   nothing else. The board's color and size, the empty evaluation bar and the
   greyed chip follow from step 1.
 - `PgnText.kt`: not bold after `calculatedFrom`.
-- `ExplorerTab.kt`: rows clickable only where a click plays a move, so not
-  on the game's own board.
+- `ExplorerTab.kt`: no clickable rows, on any board (done before step 2).
 - `NotesTab.kt`: no Edit, Delete or Compare in a calculation.
 - `PlayerStrip.kt`: nothing to do, there is no clock without `live`.
 
 ### Step 3: check by hand, on Windows and on the phone
 
-1. In an ongoing game, click a move in the Explorer: nothing happens.
+1. Click a move in the Explorer, in an ongoing game and on the Analysis
+   board: nothing happens.
 2. ☰, Calculate: brown board, "Calculation", names without clocks.
-3. Play both sides, on the board and from the Explorer; step back and play
+3. Play both sides on the board; step back and play
    another move: the rest is replaced. The PGN tab shows the moves not bold.
 4. Back: the game as it was left, blue, with its clocks.
 5. In the game, a move still asks for confirmation, as before.
 
-## Decided and to decide
+## Decided
 
 1. **A notification while calculating: yes** (developer, 2026-12-29). If the
    opponent moves meanwhile, Aio64 notifies it, as for any game not on the
    board. The calculation itself does not change.
-2. **The symbol beside "Calculate" in ☰: open.** Every item has one. A fork
-   risks looking like a devil's horns, as the first TV symbol did (developer).
-   Proposed instead: an abacus, a frame with beads on its rods. Not the
-   magnifying glass, which means the Analysis board.
+2. **The symbol beside "Calculate" in ☰: a small tree of moves**, two `/\`
+   joined, the second hanging from the first (the developer's idea,
+   2026-12-29); to be judged on the screen. The branches point down: upwards
+   they would be a devil's horns, as the first TV symbol had. Not the
+   magnifying glass, which means the Analysis board; an abacus needs too much
+   space.

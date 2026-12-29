@@ -97,7 +97,8 @@ private const val SAVING = "Saving..."
  * editing), and "Edit" pinned in the lower right corner, where Ask AI has
  * its button. On the playing board too, editable: notes are allowed in
  * correspondence, as books are (developer). A text not saved yet is shown as
- * it was left, under "Not saved".
+ * it was left, under "Not saved". In a calculation, only read: no buttons
+ * (developer, 2026-12-29).
  */
 @Composable
 internal fun NotesTab(state: AnalysisState, modifier: Modifier) {
@@ -136,7 +137,7 @@ internal fun NotesTab(state: AnalysisState, modifier: Modifier) {
     }
     NoteFrame(
         modifier,
-        "Edit",
+        "Edit".takeUnless { state.calculating },
         state::editNote,
         // Left while it was being sent: not again until GitHub answers.
         enabled = free,
@@ -144,7 +145,7 @@ internal fun NotesTab(state: AnalysisState, modifier: Modifier) {
         // Save has no dangerous neighbour. It asks first, though the note
         // only goes to the trash (developer, 2026-12-26).
         beside = {
-            if (note != null) {
+            if (note != null && !state.calculating) {
                 TextButton(onClick = { deleting = true }, enabled = notes.saving == null) {
                     Text("Delete", color = if (notes.saving == null) colors.error else colors.outline)
                 }
@@ -175,7 +176,7 @@ internal fun NotesTab(state: AnalysisState, modifier: Modifier) {
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.error,
                     )
-                    TextButton(onClick = { notes.compare(here) }, enabled = notes.saving == null && notes.loading == null) {
+                    if (!state.calculating) TextButton(onClick = { notes.compare(here) }, enabled = notes.saving == null && notes.loading == null) {
                         Text(if (notes.loading == here) "Loading..." else "Compare")
                     }
                 }
@@ -275,7 +276,8 @@ private fun ProofreadMenu(state: AnalysisState, text: String) {
 @Composable
 private fun NoteFrame(
     modifier: Modifier,
-    button: String,
+    /** Null: none, its row staying empty. */
+    button: String?,
     onClick: () -> Unit,
     enabled: Boolean,
     left: @Composable () -> Unit = {},
@@ -295,7 +297,7 @@ private fun NoteFrame(
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { left() }
             beside()
             Spacer(Modifier.width(8.dp))
-            Button(onClick = onClick, enabled = enabled) { Text(button) }
+            if (button != null) Button(onClick = onClick, enabled = enabled) { Text(button) }
         }
     }
 }

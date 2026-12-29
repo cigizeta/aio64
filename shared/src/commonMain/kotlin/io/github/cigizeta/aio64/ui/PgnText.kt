@@ -146,7 +146,10 @@ private fun PgnFlow(
                     Text(
                         token.text + marked?.symbol.orEmpty(),
                         color = marked?.color() ?: androidx.compose.ui.graphics.Color.Unspecified,
-                        fontWeight = if (node.isMainLine) FontWeight.SemiBold else FontWeight.Normal,
+                        // In a calculation only the game's own moves are bold,
+                        // the tried ones as variations are (developer,
+                        // 2026-12-29).
+                        fontWeight = if (node.isMainLine && node.ply <= (state.tree.calculatedFrom ?: Int.MAX_VALUE)) FontWeight.SemiBold else FontWeight.Normal,
                     )
                     // Its position has a note, in variations too (developer,
                     // 2026-12-26).

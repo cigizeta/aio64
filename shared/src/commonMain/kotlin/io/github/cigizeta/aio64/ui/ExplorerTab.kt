@@ -2,7 +2,6 @@ package io.github.cigizeta.aio64.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,7 +44,10 @@ import kotlinx.coroutines.withContext
 /**
  * The Explorer, one screen: the opening's name; the moves people played from
  * the board's position, from the book of games, the most played first, each
- * with its games and results (a click plays the move), and their sum. Never your own games: they belong to Finished games (developer).
+ * with its games and results, and their sum. Only read, on every board: a
+ * click plays nothing, moves are made on the board (developer, 2026-12-29: in
+ * an ongoing game a click proposed a move to send). Never your own games:
+ * they belong to Finished games (developer).
  * No engine: its tab has it, live.
  */
 @Composable
@@ -70,24 +72,17 @@ fun ExplorerTab(state: AnalysisState, modifier: Modifier) {
         val listState = shown.scroll
         Box(Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(Modifier.fillMaxSize().padding(end = 12.dp), state = listState) {
-                // The board's position may be a move ahead of what is shown for
-                // a few milliseconds: clicks wait until they match.
-                val upToDate = shown.position.zobrist == state.tree.current.position.zobrist
                 when {
                     shown.minGames == null -> item { Text("No book in this build.", color = muted) }
                     // Not "Out of book": ours is only one book, not theory (developer).
                     shown.moves.isEmpty() -> item { Text("No moves in the book for this position.", color = muted, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic) }
                     else -> {
                         items(shown.moves, key = { "book/${it.move.uci}" }) { played ->
-                            BookRow(
-                                played.san,
-                                played.counts,
-                                Modifier.clickable(enabled = upToDate) { state.play(played.move) },
-                            )
+                            BookRow(played.san, played.counts)
                         }
                         item {
                             HorizontalDivider()
-                            BookRow("Total", shown.moves.map { it.counts }.total(), Modifier)
+                            BookRow("Total", shown.moves.map { it.counts }.total())
                         }
                     }
                 }
@@ -168,10 +163,9 @@ private val BAR_MARGIN = 10.dp
  * board's own opening name is shown, in the title: a name per move was too
  * much to follow. */
 @Composable
-private fun BookRow(label: String, counts: MoveCounts, modifier: Modifier) {
+private fun BookRow(label: String, counts: MoveCounts) {
     val small = MaterialTheme.typography.bodySmall
-    // Tall enough for a finger.
-    Row(modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.width(MOVE_WIDTH), fontWeight = FontWeight.SemiBold, maxLines = 1)
         Text(grouped(counts.games), Modifier.width(GAMES_WIDTH), style = small, textAlign = TextAlign.End, maxLines = 1)
         ResultsBar(counts, Modifier.weight(1f).padding(start = BAR_MARGIN))
