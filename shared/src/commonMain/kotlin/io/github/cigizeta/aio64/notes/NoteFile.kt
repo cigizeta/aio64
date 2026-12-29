@@ -3,7 +3,7 @@ package io.github.cigizeta.aio64.notes
 import io.github.cigizeta.aio64.chess.Position
 
 /*
- * A note as a Markdown file, in the repository the book is made from: its
+ * A note as a file, plain text named ".md", in the repository the book is made from: its
  * name, which is its position, and its content. The names and the header are
  * an agreement with the exporter that makes the book: not to be changed here
  * alone.

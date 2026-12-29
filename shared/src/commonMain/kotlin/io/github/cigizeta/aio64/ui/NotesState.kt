@@ -152,7 +152,7 @@ class NotesState(
         val there = record?.files?.get(key) ?: return false
         val note = saved[key]
         val text = unsaved[key] ?: return note != null && note.sha == null
-        return there != note?.sha || text.base != note?.version
+        return there != note?.sha || text.base != note.version
     }
 
     /** Every note, the last changed first. */

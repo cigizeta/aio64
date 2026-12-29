@@ -1,7 +1,7 @@
 # Moves in the notes: plain text, checked lines -- Plan
 
-Status: in progress (2026-12-29). Step 1 written, not yet compiled or tested;
-steps 2 to 4 not started. It starts from
+Status: in progress (2026-12-29). Step 1 pushed; step 2 written, not yet
+compiled or tried; steps 3 and 4 not started. It starts from
 aio64-notes-move-lines-spec.md, written in a Claude.ai chat, and replaces it
 wherever they differ. It also replaces "Moves in the text" and "Markdown" in
 notes-by-position-plan.md.

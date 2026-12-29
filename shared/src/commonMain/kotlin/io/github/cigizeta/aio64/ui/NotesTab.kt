@@ -188,8 +188,8 @@ internal fun NotesTab(state: AnalysisState, modifier: Modifier) {
                     color = colors.onSurfaceVariant,
                 )
             }
-            if (text != null) {
-                NoteText(text, area)
+            if (note != null && text != null) {
+                NoteText(note.key, text, area)
             } else {
                 Text(
                     when {

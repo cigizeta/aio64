@@ -36,7 +36,6 @@ import io.github.cigizeta.aio64.VerticalScrollbarFor
 import io.github.cigizeta.aio64.localDateTime
 import io.github.cigizeta.aio64.notes.DeletedNote
 import io.github.cigizeta.aio64.notes.notePosition
-import io.github.cigizeta.aio64.notes.readMarkdown
 import io.github.cigizeta.aio64.ui.AnalysisState.NotesList
 import io.github.cigizeta.aio64.ui.board.Board
 
@@ -182,7 +181,7 @@ private fun DeletedDialog(note: DeletedNote, onRestore: () -> Unit, onClose: () 
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Diagram(note.key, 200.dp, Modifier.align(Alignment.CenterHorizontally))
-                NoteText(note.text, Modifier.fillMaxWidth())
+                NoteText(note.key, note.text, Modifier.fillMaxWidth())
             }
         },
         confirmButton = { TextButton(onClick = onRestore) { Text("Restore") } },
@@ -211,8 +210,7 @@ private fun Diagram(key: String, size: Dp, modifier: Modifier = Modifier) {
  * row's, [modifier]. */
 @Composable
 private fun NoteLine(key: String, text: String, status: String?, modifier: Modifier = Modifier) {
-    // Without the Markdown's marks: a heading, most often.
-    val first = remember(text) { readMarkdown(text).firstOrNull()?.text }
+    val first = remember(text) { text.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() } }
     Row(
         Modifier.fillMaxWidth().then(modifier).padding(vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
