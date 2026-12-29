@@ -67,6 +67,10 @@ only retrieves, though its name suggests that it sends. Both go.
 - A menu with three entries (developer, 2026-12-29): "Not saved (2)",
   "Conflicts (1)" and "Trash (14)", each a screen of its own, 20 to a page with
   the Finished list's pager.
+- The screens' titles say that they are about notes (developer, 2026-12-29):
+  "Notes not saved", "Notes in conflict", "Notes in the trash".
+- No "Delete forever" nor "Empty trash" (developer, 2026-12-29): it empties
+  itself after 30 days.
 - The rows are only previews, without buttons: a note is saved or restored with
   the whole of it and its position in sight.
 - **Not saved, Conflicts:** a tap opens the position on the board, at its Notes

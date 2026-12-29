@@ -40,11 +40,21 @@ import io.github.cigizeta.aio64.notes.readMarkdown
 import io.github.cigizeta.aio64.ui.AnalysisState.NotesList
 import io.github.cigizeta.aio64.ui.board.Board
 
-private val NotesList.title: String
+/** In the menu, under the title "Notes". */
+private val NotesList.entry: String
     get() = when (this) {
         NotesList.NotSaved -> NOT_SAVED
         NotesList.Conflicts -> "Conflicts"
         NotesList.Trash -> "Trash"
+    }
+
+/** On the list's own screen, where nothing else says that it is about notes
+ * (developer, 2026-12-29). */
+private val NotesList.title: String
+    get() = when (this) {
+        NotesList.NotSaved -> "Notes not saved"
+        NotesList.Conflicts -> "Notes in conflict"
+        NotesList.Trash -> "Notes in the trash"
     }
 
 /**
@@ -73,7 +83,7 @@ internal fun NotesScreen(state: AnalysisState) {
                     DropdownMenuItem(
                         modifier = MENU_ITEM,
                         contentPadding = MENU_PADDING,
-                        text = { Text("${it.title} ($count)") },
+                        text = { Text("${it.entry} ($count)") },
                         trailingIcon = { ArrowIcon(forward = true, toEnd = false) },
                         onClick = { state.openNotesList(it) },
                     )
