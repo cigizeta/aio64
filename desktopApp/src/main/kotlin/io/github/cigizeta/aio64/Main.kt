@@ -478,6 +478,13 @@ fun main(args: Array<String>) {
             snapshotFlow { shown }.drop(if (shown) 1 else 0).collect { state.appHidden(!it) }
         }
 
+        // A board comes in sight, with the sounds on: the speaker wakes up
+        // before the first move.
+        LaunchedEffect(Unit) {
+            snapshotFlow { state.soundOn && state.boardShown && state.inSight }
+                .collect { if (it) keepSpeakerAwake() }
+        }
+
         // Saved one second after the last change (boards, place or window),
         // and on exit.
         LaunchedEffect(Unit) {

@@ -109,6 +109,22 @@ Sound as the first item (it would push down what ☰ is opened for).
    nothing when off; settings without the field read as off.
 8. TODO.md; README.md, one line.
 
+## A sleeping speaker, on Windows (2026-12-29)
+
+The developer heard no sound, but with a video playing in the browser it was
+there: the speaker sleeps while nothing plays, and the knock was over before
+it woke. Approved and written, to be tried:
+
+- a noise too faint to be heard plays for one minute after a board comes in
+  sight and after each move: the speaker stays awake while moves are made;
+- a move after a longer pause waits half a second for the speaker to wake
+  (`WAKING_MILLIS`, to be tuned by ear);
+- then nothing plays, so that the speaker and the computer can sleep;
+- nothing at all with the sounds off. Android does not need it.
+
+To check: with nothing else playing, the first move on a board just opened;
+moves in a row, none late; a move after more than a minute's pause.
+
 ## To check
 
 - `./gradlew :shared:jvmTest`.
