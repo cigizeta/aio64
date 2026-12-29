@@ -28,10 +28,12 @@ concept: the distinction is of no use.
 - "Not saved" moves above the text.
 
 The prompt (developer: a frontier model knows what proofreading is; to be
-changed if one starts discussing chess):
+changed if one starts discussing chess). The first one, "Proofread this chess
+note without rewriting it.", made ChatGPT give the whole note back, a title put
+in italics (2026-12-29); this one, being tried, says what to answer:
 
 ```
-Proofread this chess note without rewriting it.
+List the English mistakes in this chess note. Do not repeat the note.
 
 Position (FEN): <fen>
 

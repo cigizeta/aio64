@@ -56,7 +56,7 @@ class PromptTest {
     @Test
     fun proofreadingSendsTheNoteAndItsPosition() {
         val expected = """
-            Proofread this chess note without rewriting it.
+            List the English mistakes in this chess note. Do not repeat the note.
 
             Position (FEN): 4k3/8/8/8/8/8/8/4K3 w - - 0 1
 

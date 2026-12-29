@@ -29,10 +29,12 @@ object Prompt {
             analysis(node, engineName, result)
 
     /** Asks for the English mistakes of [note], on the position [fen]. No
-     * engine's lines, and no more words than these: a frontier model knows
-     * what proofreading is (developer, 2026-12-29). */
+     * engine's lines, and no explanation of what proofreading is: a frontier
+     * model knows (developer, 2026-12-29). It says what to answer, though:
+     * asked to "proofread without rewriting", ChatGPT gave the whole note
+     * back, a title put in italics. */
     fun proofread(note: String, fen: String): String =
-        "Proofread this chess note without rewriting it.\n\nPosition (FEN): $fen\n\n${note.trim()}"
+        "List the English mistakes in this chess note. Do not repeat the note.\n\nPosition (FEN): $fen\n\n${note.trim()}"
 
     /** The engine's lines, or how the game ended. */
     private fun analysis(node: Node, engineName: String, result: EngineResult?): String {
