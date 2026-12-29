@@ -130,7 +130,7 @@ class MainActivity : ComponentActivity() {
             BackHandler(enabled = state.aboutOpen) { state.aboutOpen = false }
             BackHandler(enabled = state.seeksOpen) { state.seeksOpen = false }
             BackHandler(enabled = state.tvOpen) { state.tvOpen = false }
-            BackHandler(enabled = state.notesOpen) { state.notesOpen = false }
+            BackHandler(enabled = state.notesOpen) { state.notesBack() }
             App(state, settings = {
                 // The open section, or null for the list. The arrow and the
                 // system's Back both go one step back: section, list, board.

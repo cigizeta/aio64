@@ -485,6 +485,33 @@ class AnalysisState(val trees: Trees = Trees()) {
         }
     private var notesShown by mutableStateOf(false)
 
+    /** The lists of the Notes page, each a screen of its own. */
+    enum class NotesList { NotSaved, Conflicts, Trash }
+
+    /** The list shown on the Notes page; null: the menu of the three. Kept
+     * while a note of it is on the board: Back returns to it. */
+    var notesList by mutableStateOf<NotesList?>(null)
+        private set
+
+    /** The page of [notesList], from 0. */
+    var notesPage by mutableIntStateOf(0)
+
+    /** More's Notes: the menu. */
+    fun openNotes() {
+        notesList = null
+        notesOpen = true
+    }
+
+    fun openNotesList(list: NotesList) {
+        notesList = list
+        notesPage = 0
+    }
+
+    /** Back on the Notes page: from a list to the menu, then to More. */
+    fun notesBack() {
+        if (notesList != null) notesList = null else notesOpen = false
+    }
+
     /** The board was opened from the Notes page: Back returns there. */
     private var fromNotes = false
 

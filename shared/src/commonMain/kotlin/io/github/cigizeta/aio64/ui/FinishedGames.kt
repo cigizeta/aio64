@@ -50,8 +50,9 @@ import io.github.cigizeta.aio64.games.toLine
 import io.github.cigizeta.aio64.settings.Account
 import kotlinx.coroutines.launch
 
-/** Games on a page of Finished games. */
-private const val PAGE = 20
+/** Games on a page of Finished games, and notes on one of the Notes page's
+ * lists. */
+internal const val PAGE = 20
 
 /** The page numbers shown, around the current one. */
 private const val PAGE_NUMBERS = 3
@@ -289,7 +290,7 @@ internal fun pagerSlots(page: Int, pages: Int): List<Int> {
  * on screen.
  */
 @Composable
-private fun Pager(page: Int, pages: Int, hasNext: Boolean, onPage: (Int) -> Unit) {
+internal fun Pager(page: Int, pages: Int, hasNext: Boolean, onPage: (Int) -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),

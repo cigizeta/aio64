@@ -100,11 +100,10 @@ and `N` and `n` are different pieces.
 ## Finding notes again: the Notes page
 
 - **No list of the saved notes** (developer, 2026-12-29): arranging them is the
-  exporter's job. The page, in More, has "Sync notes", the notes not saved and
-  the trash. Saved notes are found on the board: the Notes tab and the marks in
-  the move list. The first version listed every note.
-- **Not saved (2),** only when there are some: nothing else leads back to them.
-  To be reviewed: the developer has feedback to give on it.
+  exporter's job. The page, in More, is a menu of three lists: not saved,
+  conflicts, trash (notes-github-check-plan.md). Saved notes are found on the
+  board: the Notes tab and the marks in the move list. The first version listed
+  every note.
 - A row: a small diagram and the note's first line. A tap on a note not saved
   opens the position on the Analysis board, at its Notes tab; Back returns to
   the page. If the analysis there has the position, the board goes to it;
@@ -229,8 +228,8 @@ list. It never sends a text not saved: it only says how many there are.
 **The trash** (developer, 2026-12-26), each device its own:
 - A deleted note goes there, whether deleted here, on another device, or lost
   with a pull request closed without merging.
-- "Trash (3)" on the Notes page, always open (developer, 2026-12-29; it read
-  "Recently deleted"); "The trash is empty." without any. "Restore" brings a
+- "Trash (3)" on the Notes page (developer, 2026-12-29; it read "Recently
+  deleted"); "The trash is empty." without any. "Restore" brings a
   note back as "Not saved" and opens its position, as a tap on a note not saved
   does; Save puts it on GitHub again.
 - **Restore is refused when the position has a note,** saved or not (developer,

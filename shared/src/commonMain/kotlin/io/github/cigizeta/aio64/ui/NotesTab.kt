@@ -120,7 +120,7 @@ internal fun NotesTab(state: AnalysisState, modifier: Modifier) {
         AlertDialog(
             onDismissRequest = {},
             title = { Text("Delete this note?") },
-            text = { Text("It goes to the trash, on the Notes page, where you can restore it for 30 days.") },
+            text = { Text("It goes to the trash, in More > Notes, where you can restore it for 30 days.") },
             confirmButton = {
                 TextButton(onClick = {
                     deleting = false

@@ -43,7 +43,7 @@ fun App(state: AnalysisState, settings: @Composable () -> Unit) {
                     state.aboutOpen -> AboutScreen(onBack = { state.aboutOpen = false })
                     state.seeksOpen -> SeeksScreen(state, onBack = { state.seeksOpen = false })
                     state.tvOpen -> TvScreen(state, onBack = { state.tvOpen = false })
-                    state.notesOpen -> NotesScreen(state, onBack = { state.notesOpen = false })
+                    state.notesOpen -> NotesScreen(state)
                     // It sees to the keyboard itself.
                     portraitLayouts && maxHeight > maxWidth -> saved.SaveableStateProvider("portrait") { PortraitScreen(state) }
                     // The same key: rotating keeps the tab and the lists.

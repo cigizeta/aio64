@@ -250,6 +250,29 @@ class NotesStateTest {
     }
 
     @Test
+    fun backGoesFromTheBoardToTheListThenTheMenuThenMore() {
+        val state = state()
+        state.write("a note")
+        state.showTab(HomeTab.More)
+        state.openNotes()
+        assertNull(state.notesList)
+        state.openNotesList(AnalysisState.NotesList.Trash)
+        state.notesPage = 2
+        state.openNote(state.noteHere!!)
+        assertFalse(state.notesOpen)
+
+        assertTrue(state.portraitBack())
+        assertTrue(state.notesOpen)
+        assertEquals(AnalysisState.NotesList.Trash, state.notesList)
+        assertEquals(2, state.notesPage)
+        state.notesBack()
+        assertNull(state.notesList)
+        assertTrue(state.notesOpen)
+        state.notesBack()
+        assertFalse(state.notesOpen)
+    }
+
+    @Test
     fun anOngoingGamesPositionNeverOpensOnABoardWithAnEngine() {
         val state = state()
         state.playAll("e2e4", "e7e5")

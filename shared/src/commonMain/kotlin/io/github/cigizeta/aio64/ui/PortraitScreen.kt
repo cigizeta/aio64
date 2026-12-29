@@ -1022,7 +1022,7 @@ private fun MoreScreen(state: AnalysisState, modifier: Modifier) {
         // The Analysis board as left; Back returns here (developer,
         // 2026-12-22).
         DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING, text = { Text("Analysis") }, leadingIcon = { AnalysisIcon() }, onClick = state::showAnalysis)
-        DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING, text = { Text("Notes") }, leadingIcon = { NoteIcon() }, onClick = { state.notesOpen = true })
+        DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING, text = { Text("Notes") }, leadingIcon = { NoteIcon() }, onClick = state::openNotes)
         DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING, text = { Text("TV") }, leadingIcon = { TvIcon() }, onClick = { state.tvOpen = true })
         DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING, text = { Text("Lichess seeks") }, leadingIcon = { SeeksIcon() }, onClick = { state.seeksOpen = true })
         DropdownMenuItem(modifier = MENU_ITEM, contentPadding = MENU_PADDING, text = { Text("Sync games") }, leadingIcon = { SyncIcon() }, onClick = { sync = true })

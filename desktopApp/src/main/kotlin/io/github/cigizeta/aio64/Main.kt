@@ -558,7 +558,7 @@ fun main(args: Array<String>) {
                     state.aboutOpen -> true.also { state.aboutOpen = false }
                     state.seeksOpen -> true.also { state.seeksOpen = false }
                     state.tvOpen -> true.also { state.tvOpen = false }
-                    state.notesOpen -> true.also { state.notesOpen = false }
+                    state.notesOpen -> true.also { state.notesBack() }
                     notes?.editing != null -> true.also { notes.leave() }
                     state.boardShown -> state.portraitBack()
                     else -> false

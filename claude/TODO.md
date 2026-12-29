@@ -1,10 +1,13 @@
 # TODO
 
-**Resume here (2026-12-26), branch `geronimo`:** notes by position, saved on
+**Resume here (2026-12-29), branch `geronimo`:** notes by position, saved on
 GitHub (notes-by-position-plan.md, which replaces game-notes-plan.md). Steps 1
-to 4 are written and on the phone, being dog-fooded there. Next, in this order:
+to 4 are written and on the phone, being dog-fooded there. The syncing is being
+replaced by one look an hour (notes-github-check-plan.md): all written, to be
+tried. Next, in this order:
 
-1. Ask the developer for the list of things to fix, kept on paper meanwhile.
+1. Ask the developer for the rest of the list of things to fix, kept on paper;
+   the first item (Restore and the trash) is done.
 2. Check on Windows (`./gradlew :desktopApp:run`): connecting with a GitHub
    token (Settings, Notes on GitHub), a note from the phone to Windows and back,
    Delete and Restore, the editor's row (Draft or Fair copy, Discard, Save), and

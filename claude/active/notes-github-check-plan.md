@@ -1,8 +1,8 @@
 # Notes and GitHub: one look now and then -- Plan
 
-Status: approved (developer, 2026-12-29). Steps 1 and 2 are written and
-their tests pass; with them Settings' line of step 5, the button having nothing
-left to call. Step 3 is written, not yet compiled or tested. Next: step 4.
+Status: approved (developer, 2026-12-29). Steps 1 to 3 are written and
+their tests pass. Steps 4 and 5 are written, not yet compiled, tested or tried
+on the desktop and the phone.
 Replaces "Syncing" and the page's "Sync notes" in notes-by-position-plan.md;
 the rest of that plan stands.
 
