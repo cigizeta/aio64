@@ -5,7 +5,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import io.github.cigizeta.aio64.MoveSound
 import io.github.cigizeta.aio64.prompt.Prompt
 import io.github.cigizeta.aio64.games.GameRecord
 import io.github.cigizeta.aio64.games.GamesService
@@ -363,7 +362,7 @@ class AnalysisState(val trees: Trees = Trees()) {
         when {
             notes?.editing != null -> notes?.leave()
             calculating -> leaveCalculation()
-            isLive && pendingMove != null -> cancelMove()
+            isLive && pendingMove != null -> takeBack()
             playCardOpen -> closePlayCard()
             boardShown && tree.watched != null -> {
                 showTab(HomeTab.More)
@@ -411,24 +410,19 @@ class AnalysisState(val trees: Trees = Trees()) {
     /** Saves [soundOn]; set by the app at startup. */
     var onSound: (Boolean) -> Unit = {}
 
-    /** Plays a sound; set by the app at startup. */
-    var playSound: (MoveSound) -> Unit = {}
+    /** Plays the sound of a move, one for all; set by the app at startup. */
+    var playSound: () -> Unit = {}
 
     /** Turned on, it is heard once, so that its volume is known. */
     fun toggleSound() {
         soundOn = !soundOn
         onSound(soundOn)
-        if (soundOn) playSound(MoveSound.Move)
+        if (soundOn) playSound()
     }
 
-    /** The sound of [node]'s move, made just now. */
-    private fun sound(node: Node) {
-        node.san?.let { sound(MoveSound.of(it)) }
-    }
-
-    /** Heard only from a board in sight. */
-    private fun sound(sound: MoveSound) {
-        if (soundOn && inSight && !boardHidden) playSound(sound)
+    /** A move made just now, heard only from a board in sight. */
+    private fun sound() {
+        if (soundOn && inSight && !boardHidden) playSound()
     }
 
     /** Reads the Explorer's book of games, null when this build has none; set
@@ -1445,14 +1439,14 @@ class AnalysisState(val trees: Trees = Trees()) {
 
     /** Lichess took send [serial]: the buttons give the space back. A
      * reply to an older send (timed out already) changes nothing. A move
-     * taken is heard, as a plain one: it says that it is sent, its own sound
-     * was made when it was put on the board (developer, 2026-12-26). */
+     * taken is heard again, after it was put on the board: it says that it is
+     * sent (developer, 2026-12-26). */
     fun sendDone(serial: Int) {
         val o = outgoing?.takeIf { it.serial == serial && it.failure == null }
         if (o != null) {
             outgoing = null
             closeCardFor(o)
-            if (o.node != null) sound(MoveSound.Move)
+            if (o.node != null) sound()
         }
         changed()
     }
@@ -1679,15 +1673,11 @@ class AnalysisState(val trees: Trees = Trees()) {
         // connection: its moves were made before, or while it was down. Your
         // own coming back is heard only as the first news that Lichess has
         // it, before the reply to its send ([sendDone]); with the opponent's
-        // answer already there, that one alone.
+        // answer already there, one sound for both.
         val now = this.tree
-        if (update is GameUpdate.State && before != null && state.moves.size > before &&
+        val answered = update is GameUpdate.State && before != null && state.moves.size > before &&
             now.live?.gameId == gameId && now.current === now.end && now.end.position.sideToMove == now.live?.myColor
-        ) {
-            sound(now.end)
-        } else if (taken) {
-            sound(MoveSound.Move)
-        }
+        if (answered || taken) sound()
     }
 
     /** Brings live tree [index] up to the game's [moves] from [start]:
@@ -1725,6 +1715,14 @@ class AnalysisState(val trees: Trees = Trees()) {
         realPly[live.gameId] = node.ply
         onLiveMove?.invoke(live, node.move!!)
         changed()
+    }
+
+    /** Take back pressed, or Back: the piece is heard going back, as with <
+     * (developer, 2026-12-29). Not when Aio64 takes the move back by itself. */
+    fun takeBack() {
+        if (pendingMove == null) return
+        cancelMove()
+        sound()
     }
 
     /** Takes the waiting move back from the board; another may be played. */
@@ -1816,7 +1814,7 @@ class AnalysisState(val trees: Trees = Trees()) {
         // A live game in play mode: shown, but sent only once confirmed.
         if (inPlayMode) pendingMove = node
         changed()
-        sound(node)
+        sound()
     }
 
     /** A calculation is one line: [move], when it is not the next one there,
@@ -1837,22 +1835,21 @@ class AnalysisState(val trees: Trees = Trees()) {
     // what is confirmed is always the move on the board.
     fun goTo(node: Node) { cancelMove(); tree.goTo(node); changed() }
     fun first() { cancelMove(); tree.first(); changed() }
-    /** One step sounds, the jumps are silent: forward as the move made again,
-     * back always as a plain move, whatever is undone (developer,
+    /** One step sounds, back or forward; the jumps are silent (developer,
      * 2026-12-25). */
     fun back() {
         cancelMove()
         val before = tree.current
         tree.back()
         changed()
-        if (tree.current !== before) sound(MoveSound.Move)
+        if (tree.current !== before) sound()
     }
     fun forward() {
         cancelMove()
         val before = tree.current
         tree.forward()
         changed()
-        if (tree.current !== before) sound(tree.current)
+        if (tree.current !== before) sound()
     }
     fun last() { cancelMove(); tree.last(); changed() }
     fun flip() { tree.flipped = !tree.flipped; changed() }
@@ -2086,7 +2083,7 @@ class AnalysisState(val trees: Trees = Trees()) {
         watchedArriving = true
         applyWatched(update)
         val now = tree
-        if (madeNow && now.watched?.gameId == update.gameId && now.end.ply > before && now.current === now.end) sound(now.end)
+        if (madeNow && now.watched?.gameId == update.gameId && now.end.ply > before && now.current === now.end) sound()
     }
 
     /** The moves stopped coming: the position shown is searched. */

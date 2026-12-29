@@ -1,6 +1,5 @@
 package io.github.cigizeta.aio64.ui
 
-import io.github.cigizeta.aio64.MoveSound
 import io.github.cigizeta.aio64.chess.Color
 import io.github.cigizeta.aio64.chess.GameTree
 import io.github.cigizeta.aio64.chess.START_FEN
@@ -16,6 +15,7 @@ import io.github.cigizeta.aio64.lichess.OngoingGame
 import io.github.cigizeta.aio64.lichess.Player
 import io.github.cigizeta.aio64.lichess.TvGame
 import io.github.cigizeta.aio64.lichess.WatchedState
+import io.github.cigizeta.aio64.moveSound
 import io.github.cigizeta.aio64.settings.Settings
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -23,13 +23,13 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** Which moves sound: those made while the board is looked at, and one step,
- * back or forward. */
+ * back or forward. One sound for all. */
 class MoveSoundTest {
-    private val heard = mutableListOf<MoveSound>()
+    private var count = 0
 
     private fun state(tree: GameTree = GameTree()) = AnalysisState(Trees(tree)).also {
         it.soundOn = true
-        it.playSound = { sound -> heard += sound }
+        it.playSound = { count++ }
     }
 
     private fun gameState(moves: List<String>) = GameState(
@@ -40,42 +40,17 @@ class MoveSoundTest {
     private fun play(state: AnalysisState, uci: String) =
         state.play(state.tree.current.position.legalMoves.first { it.uci == uci })
 
-    /** What was heard since the last call. */
-    private fun heard(): List<MoveSound> = heard.toList().also { heard.clear() }
-
-    private val move = listOf(MoveSound.Move)
-    private val capture = listOf(MoveSound.Capture)
+    /** How many sounds were heard since the last call. */
+    private fun heard(): Int = count.also { count = 0 }
 
     @Test
-    fun aMoveAndACaptureSoundDifferent() {
+    fun everyMoveSoundsOnce() {
+        // 1. e4 f5 2. Qh5+ g6 3. Qxg6+ hxg6: checks and captures too.
         val state = state()
-        play(state, "e2e4")
-        assertEquals(move, heard())
-        play(state, "d7d5")
-        heard()
-        play(state, "e4d5")
-        assertEquals(capture, heard())
-        play(state, "e7e5")
-        heard()
-        play(state, "d5e6")
-        assertEquals(capture, heard(), "en passant")
-    }
-
-    @Test
-    fun aCheckAddsItsOwn() {
-        // 1. e4 f5 2. Qh5+ g6 3. Qxg6+ hxg6
-        val state = state()
-        for (uci in listOf("e2e4", "f7f5", "d1h5", "g7g6", "h5g6", "h7g6")) play(state, uci)
-        assertEquals(
-            listOf(MoveSound.Move, MoveSound.Move, MoveSound.Check, MoveSound.Move, MoveSound.CaptureCheck, MoveSound.Capture),
-            heard(),
-        )
-        // Mate sounds as a check; castling and promotion as any move.
-        assertEquals(MoveSound.Check, MoveSound.of("Qh4#"))
-        assertEquals(MoveSound.CaptureCheck, MoveSound.of("Qxf7#"))
-        assertEquals(MoveSound.Move, MoveSound.of("O-O"))
-        assertEquals(MoveSound.Move, MoveSound.of("e8=Q"))
-        assertEquals(MoveSound.CaptureCheck, MoveSound.of("exd8=Q+"))
+        for (uci in listOf("e2e4", "f7f5", "d1h5", "g7g6", "h5g6", "h7g6")) {
+            play(state, uci)
+            assertEquals(1, heard(), uci)
+        }
     }
 
     @Test
@@ -84,20 +59,20 @@ class MoveSoundTest {
         state.last()
         state.first()
         state.back()
-        assertEquals(emptyList(), heard(), "already at the start")
+        assertEquals(0, heard(), "already at the start")
         state.last()
-        assertEquals(emptyList(), heard())
+        assertEquals(0, heard())
         state.back()
-        assertEquals(move, heard(), "a plain move, though a capture is undone")
+        assertEquals(1, heard())
         state.forward()
-        assertEquals(capture, heard())
+        assertEquals(1, heard())
         state.forward()
-        assertEquals(emptyList(), heard(), "already at the last move")
+        assertEquals(0, heard(), "already at the last move")
         state.goTo(state.tree.root)
         state.flip()
-        assertEquals(emptyList(), heard())
+        assertEquals(0, heard())
         state.forward()
-        assertEquals(move, heard())
+        assertEquals(1, heard())
     }
 
     @Test
@@ -108,7 +83,7 @@ class MoveSoundTest {
         state.appHidden(false)
         state.soundOn = false
         play(state, "e7e5")
-        assertEquals(emptyList(), heard())
+        assertEquals(0, heard())
     }
 
     @Test
@@ -117,9 +92,9 @@ class MoveSoundTest {
         val saved = mutableListOf<Boolean>()
         state.onSound = { on -> saved += on }
         state.toggleSound()
-        assertEquals(emptyList(), heard())
+        assertEquals(0, heard())
         state.toggleSound()
-        assertEquals(move, heard())
+        assertEquals(1, heard())
         assertEquals(listOf(false, true), saved)
         assertFalse(Settings().sound, "off until turned on")
     }
@@ -140,30 +115,36 @@ class MoveSoundTest {
 
         full("e2e4", "e7e5")
         state.syncChanged("g1", LiveSync.Live)
-        assertEquals(emptyList(), heard())
+        assertEquals(0, heard())
 
         play(state, "g1f3")
-        assertEquals(move, heard())
+        assertEquals(1, heard())
+        state.takeBack()
+        assertEquals(1, heard(), "the piece goes back")
+        state.takeBack()
+        assertEquals(0, heard(), "nothing to take back")
+        play(state, "g1f3")
+        heard()
         state.confirmMove()
-        assertEquals(emptyList(), heard(), "on its way")
+        assertEquals(0, heard(), "on its way")
         told("e2e4", "e7e5", "g1f3")
-        assertEquals(move, heard(), "Lichess has it")
+        assertEquals(1, heard(), "Lichess has it")
         state.sendDone(state.sendSerial)
         told("e2e4", "e7e5", "g1f3")
-        assertEquals(emptyList(), heard(), "once only")
+        assertEquals(0, heard(), "once only")
 
         told("e2e4", "e7e5", "g1f3", "b8c6")
-        assertEquals(move, heard())
+        assertEquals(1, heard())
         told("e2e4", "e7e5", "g1f3", "b8c6")
-        assertEquals(emptyList(), heard(), "no new move")
+        assertEquals(0, heard(), "no new move")
 
         // Moves made while the connection was down.
         full("e2e4", "e7e5", "g1f3", "b8c6", "f1b5", "a7a6")
-        assertEquals(emptyList(), heard())
+        assertEquals(0, heard())
     }
 
     /** 1. e4 d5 on the board of an ongoing game, 2. exd5 sent. */
-    private fun captureSent(): AnalysisState {
+    private fun moveSent(): AnalysisState {
         val state = state()
         state.openLive(
             OngoingGame(
@@ -176,47 +157,47 @@ class MoveSoundTest {
         state.applyLive("g1", GameUpdate.Full(GameFull("g1", Player("Me", 1), Player("Bob", 1), true, null, moves)))
         state.syncChanged("g1", LiveSync.Live)
         play(state, "e4d5")
-        assertEquals(capture, heard())
+        assertEquals(1, heard())
         state.confirmMove()
-        assertEquals(emptyList(), heard())
+        assertEquals(0, heard())
         return state
     }
 
     @Test
-    fun aMoveTakenByLichessIsHeardOnceAsAPlainOne() {
-        val state = captureSent()
+    fun aMoveTakenByLichessIsHeardOnce() {
+        val state = moveSent()
         state.sendDone(state.sendSerial)
-        assertEquals(move, heard(), "a plain move, though it captures")
+        assertEquals(1, heard())
         state.applyLive("g1", GameUpdate.State(gameState(listOf("e2e4", "d7d5", "e4d5"))))
-        assertEquals(emptyList(), heard(), "once only")
+        assertEquals(0, heard(), "once only")
     }
 
     @Test
     fun aMoveThatFailedIsHeardOnlyIfLichessHadIt() {
-        val state = captureSent()
+        val state = moveSent()
         state.sendTimedOut(state.sendSerial)
-        assertEquals(emptyList(), heard())
+        assertEquals(0, heard())
         state.applyLive("g1", GameUpdate.State(gameState(listOf("e2e4", "d7d5", "e4d5"))))
-        assertEquals(move, heard())
+        assertEquals(1, heard())
 
-        val refused = captureSent()
+        val refused = moveSent()
         refused.sendRefused(refused.sendSerial, "no")
         refused.closeSending()
-        assertEquals(emptyList(), heard())
+        assertEquals(0, heard())
     }
 
     @Test
     fun aGameOverWithoutTheMoveSentIsSilent() {
-        val state = captureSent()
+        val state = moveSent()
         state.applyLive("g1", GameUpdate.State(gameState(listOf("e2e4", "d7d5")).copy(status = "resign", winner = Color.WHITE)))
-        assertEquals(emptyList(), heard())
+        assertEquals(0, heard())
     }
 
     @Test
     fun aMoveTakenAndAnsweredAtOnceMakesOneSound() {
-        val state = captureSent()
+        val state = moveSent()
         state.applyLive("g1", GameUpdate.State(gameState(listOf("e2e4", "d7d5", "e4d5", "d8d5"))))
-        assertEquals(capture, heard(), "the opponent's")
+        assertEquals(1, heard())
     }
 
     @Test
@@ -230,17 +211,17 @@ class MoveSoundTest {
         told("e2e4")
         told("e2e4", "d7d5")
         state.watchedSettled()
-        assertEquals(emptyList(), heard())
+        assertEquals(0, heard())
 
         told("e2e4", "d7d5", "e4d5")
-        assertEquals(capture, heard())
+        assertEquals(1, heard())
         state.watchedSettled()
 
         // Looking back: the board does not go along.
         state.back()
         heard()
         told("e2e4", "d7d5", "e4d5", "d8d5")
-        assertEquals(emptyList(), heard())
+        assertEquals(0, heard())
         state.watchedSettled()
         state.last()
 
@@ -248,14 +229,12 @@ class MoveSoundTest {
         told()
         told("e2e4")
         told("e2e4", "d7d5", "e4d5", "d8d5", "b1c3")
-        assertEquals(emptyList(), heard())
+        assertEquals(0, heard())
     }
 
     @Test
-    fun theSoundsAreAudibleAndEndInSilence() {
-        for (sound in MoveSound.entries) {
-            assertTrue(sound.samples.maxOf { it.toInt() } > 10_000, sound.name)
-            assertTrue(sound.samples.takeLast(100).all { it.toInt() in -100..100 }, sound.name)
-        }
+    fun theSoundIsAudibleAndEndsInSilence() {
+        assertTrue(moveSound.maxOf { it.toInt() } > 10_000)
+        assertTrue(moveSound.takeLast(100).all { it.toInt() in -100..100 })
     }
 }

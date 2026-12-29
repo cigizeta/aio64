@@ -10,16 +10,16 @@ import java.util.concurrent.Executors
 
 private val player = Executors.newSingleThreadExecutor { Thread(it, "move-sound").apply { isDaemon = true } }
 
-/** Ready to play again; used on [player]'s thread only. */
-private val tracks = mutableMapOf<MoveSound, AudioTrack>()
+/** The sound ready to play again; used on [player]'s thread only. */
+private var ready: AudioTrack? = null
 
 // At the media volume. No audio focus is asked for, so music goes on.
-actual fun playMoveSound(sound: MoveSound) = player.execute {
+actual fun playMoveSound() = player.execute {
     try {
         val audio = AndroidPlatform.context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         // The media volume knows nothing of silent and vibrate.
         if (audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) return@execute
-        val track = tracks.getOrPut(sound) { newTrack(sound.samples) }
+        val track = ready ?: newTrack(moveSound).also { ready = it }
         // From its start, also when it is still playing.
         track.stop()
         track.reloadStaticData()
@@ -27,7 +27,8 @@ actual fun playMoveSound(sound: MoveSound) = player.execute {
     } catch (e: Exception) {
         // Not worth more than silence; the next one starts afresh.
         Log.w("Aio64", "Move sound not played", e)
-        tracks.remove(sound)?.release()
+        ready?.release()
+        ready = null
     }
 }
 

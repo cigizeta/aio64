@@ -25,11 +25,15 @@ private const val AWAKE_SECONDS = 60
  * tuned by ear. */
 private const val WAKING_MILLIS = 500L
 
+/** The faint noise's loudest sample, of 32767. By ear, better than 1
+ * (developer, 2026-12-29); still too faint to be heard. */
+private const val FAINT = 16
+
 /** One second, played over and over. Not pure silence, which some devices
  * take for nothing playing. */
 private val faintNoise: ByteArray by lazy {
     val random = Random(1)
-    bytesOf(ShortArray(SOUND_RATE) { random.nextInt(-1, 2).toShort() })
+    bytesOf(ShortArray(SOUND_RATE) { random.nextInt(-FAINT, FAINT + 1).toShort() })
 }
 
 private var keeper: Clip? = null
@@ -44,14 +48,14 @@ fun keepSpeakerAwake() = player.execute { attempt { keepAwake() } }
 
 // A new clip each time: one kept open would stay on the device it was opened
 // on after headphones are plugged in.
-actual fun playMoveSound(sound: MoveSound) = player.execute {
+actual fun playMoveSound() = player.execute {
     attempt {
         keepAwake()
         val awakeMillis = (System.nanoTime() - awakeSince) / 1_000_000
         val lead = (WAKING_MILLIS - awakeMillis).coerceIn(0, WAKING_MILLIS)
         // Two bytes a sample.
         val silence = ByteArray((lead * SOUND_RATE / 1000).toInt() * 2)
-        clip(silence + bytesOf(sound.samples)).start()
+        clip(silence + bytesOf(moveSound)).start()
     }
 }
 

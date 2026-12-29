@@ -151,7 +151,7 @@ internal fun EngineLines(state: AnalysisState, modifier: Modifier, full: Boolean
             if (pending != null) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Your move: ${moveLabel(pending)}", Modifier.weight(1f), style = small)
-                    OutlinedButton(onClick = state::cancelMove, enabled = sending == null, modifier = LIVE_BUTTON, contentPadding = COMPACT) {
+                    OutlinedButton(onClick = state::takeBack, enabled = sending == null, modifier = LIVE_BUTTON, contentPadding = COMPACT) {
                         Text("Cancel")
                     }
                     Button(

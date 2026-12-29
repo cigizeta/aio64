@@ -1131,7 +1131,7 @@ private fun PendingMove(state: AnalysisState, san: String, modifier: Modifier) {
     ) {
         // Sent: both off, Play reading "Sending…" until Lichess answers.
         val sending = state.sendingMove() != null
-        OutlinedButton(onClick = state::cancelMove, enabled = !sending, modifier = Modifier.weight(1f).height(48.dp)) { Text("Take back") }
+        OutlinedButton(onClick = state::takeBack, enabled = !sending, modifier = Modifier.weight(1f).height(48.dp)) { Text("Take back") }
         Button(onClick = state::confirmMove, enabled = !sending && state.canPlay(), modifier = Modifier.weight(1f).height(48.dp)) {
             Text(if (sending) "Sending…" else "Play $san")
         }
