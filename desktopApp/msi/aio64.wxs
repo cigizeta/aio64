@@ -33,7 +33,8 @@
       which matters because the background task is created when Aio64 first starts. No license
       page: the AGPL asks nothing of someone who only runs Aio64, and an "I accept" would
       misrepresent it. No folder choice: the per-user location is fixed. Removal and repair from
-      Windows Settings get the standard maintenance dialogs.
+      Windows Settings get the standard maintenance dialogs. No PrepareDlg ("Please wait..."): this
+      installer is ready at once, so it only flashed under Welcome.
     -->
     <UI Id="Aio64UI">
       <TextStyle Id="WixUI_Font_Normal" FaceName="Segoe UI" Size="9" />
@@ -45,7 +46,6 @@
       <DialogRef Id="FatalError" />
       <DialogRef Id="FilesInUse" />
       <DialogRef Id="MsiRMFilesInUse" />
-      <DialogRef Id="PrepareDlg" />
       <DialogRef Id="ProgressDlg" />
       <DialogRef Id="ResumeDlg" />
       <DialogRef Id="UserExit" />
