@@ -46,10 +46,12 @@ data class DeletedNote(
     val deleted: Long,
 )
 
-/** The GitHub repository the notes' SHAs are of, and when the last sync with
- * it ended well (epoch milliseconds; null: never yet). */
+/** The GitHub repository the notes' SHAs are of, and an estimate of what it
+ * has: each note's key and SHA ([files]; null: never looked), as at the last
+ * look ([synced], epoch milliseconds), kept up to date with this device's own
+ * saves. */
 @Serializable
-data class SyncRecord(val repository: String, val synced: Long? = null)
+data class SyncRecord(val repository: String, val synced: Long? = null, val files: Map<String, String>? = null)
 
 /** Where the notes are kept (`NoteStore`, files on the device). Its files are
  * small: called on the main thread. */

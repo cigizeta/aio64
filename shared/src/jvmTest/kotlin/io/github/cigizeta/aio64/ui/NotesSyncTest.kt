@@ -21,8 +21,8 @@ import kotlin.test.assertTrue
 class NotesSyncTest {
     private var clock = 1_000_000_000L
 
-    /** Past the moment a sync leaves a note just written alone. */
-    private fun later(millis: Long = 120_000) {
+    /** By default, late enough for another look at GitHub. */
+    private fun later(millis: Long = 60 * 60_000L) {
         clock += millis
     }
 
@@ -31,6 +31,8 @@ class NotesSyncTest {
         private val blobs = mutableMapOf<String, String>()
         var broken = false
         var writes = 0
+        var lists = 0
+        var reads = 0
         private fun check() {
             if (broken) throw GitHubException("no connection")
         }
@@ -49,10 +51,16 @@ class NotesSyncTest {
 
         override fun list(): Map<String, String> {
             check()
+            lists++
             return files.mapValues { it.value.sha }
         }
 
-        override fun read(sha: String): String = blobs.getValue(sha)
+        override fun read(sha: String): String {
+            check()
+            reads++
+            return blobs.getValue(sha)
+        }
+
         override fun find(key: String): RemoteFile? = files[key]
 
         override fun write(key: String, content: String, sha: String?): String {
@@ -95,16 +103,92 @@ class NotesSyncTest {
         assertNull(phone.saving)
         assertEquals(true, phone.view(key)?.isSaved)
         assertEquals("the start", github.text(key))
-        desktop.sync()
+        desktop.show(key)
         assertEquals("the start", desktop.text())
-        assertEquals(clock, desktop.synced)
+        assertEquals(clock, desktop.checked)
 
         desktop.write("the start, again")
         phone.setDraft(key, true)
         later()
-        phone.sync()
+        phone.show(key)
         assertEquals("the start, again", phone.text())
         assertEquals(2, github.writes, "nothing changed, nothing sent")
+    }
+
+    @Test
+    fun gitHubIsLookedAtOnceAnHourAndOnlyTheNoteShownIsDownloaded() {
+        val other = noteKey(Position.fromFen("4k3/8/8/8/8/8/4P3/4K3 w - - 0 1")!!)
+        github.set(key, "one")
+        github.set(other, "two")
+        val phone = device()
+        assertEquals(0, github.lists, "nothing before the tab is opened")
+        phone.notes.show(key)
+        assertEquals("one", phone.notes.text())
+        assertTrue(phone.notes.has(other), "known, for its mark")
+        assertNull(phone.notes.text(other), "not downloaded")
+        assertEquals(1 to 1, github.lists to github.reads)
+
+        later(59 * 60_000L)
+        repeat(5) { phone.notes.show(key) }
+        // The estimate outlasts the app.
+        device(phone.dir).notes.show(key)
+        assertEquals(1 to 1, github.lists to github.reads)
+        phone.notes.show(other)
+        assertEquals("two", phone.notes.text(other))
+        assertEquals(1 to 2, github.lists to github.reads)
+
+        later(60_000)
+        phone.notes.show(key)
+        assertEquals(2 to 2, github.lists to github.reads)
+    }
+
+    @Test
+    fun ownSavesKeepTheEstimateRight() {
+        val phone = device().notes
+        phone.show(key)
+        phone.write("mine")
+        phone.show(key)
+        assertEquals("mine", phone.text())
+        phone.write("mine, again")
+        phone.show(key)
+        assertEquals("mine, again", phone.text())
+        phone.delete(key)
+        phone.show(key)
+        assertFalse(phone.has(key))
+        assertEquals(listOf("mine, again"), phone.deleted.map { it.text })
+        assertEquals(1 to 0, github.lists to github.reads)
+    }
+
+    @Test
+    fun aDownloadThatFailsIsSaidInTheTabAndTriedAgain() {
+        github.set(key, "first")
+        val phone = device().notes
+        phone.show(key)
+        github.set(key, "second")
+        later()
+        phone.show(null)
+        phone.check()
+        github.broken = true
+        phone.show(key)
+        assertEquals("first", phone.text(), "the copy stays")
+        assertEquals(key to "no connection", phone.loadProblem)
+        assertNull(phone.loading)
+        assertNull(phone.problem, "no dialog")
+
+        github.broken = false
+        phone.show(key)
+        assertNull(phone.loadProblem)
+        assertEquals("second", phone.text())
+    }
+
+    @Test
+    fun withoutATokenGitHubIsNotCalled() {
+        github.set(key, "text")
+        val phone = device().notes
+        phone.connected = { false }
+        phone.show(key)
+        assertEquals(0, github.lists)
+        assertNull(phone.checkProblem)
     }
 
     @Test
@@ -118,8 +202,9 @@ class NotesSyncTest {
         phone.leave()
         assertEquals(false, phone.view(key)?.isSaved)
         github.broken = false
-        phone.sync()
-        assertNull(github.text(key), "a sync never sends")
+        phone.show(key)
+        assertEquals("text", phone.text())
+        assertNull(github.text(key), "only Save sends")
     }
 
     @Test
@@ -139,11 +224,121 @@ class NotesSyncTest {
             assertEquals(winner, github.text(key))
             assertEquals(true, phone.view(key)?.isSaved)
             assertTrue("unknown: 1" in github.files.getValue(key).content)
+            assertEquals(listOf(if (mine) "theirs" else "mine"), phone.deleted.map { it.text }, "the other is not lost")
+        }
+    }
+
+    /** A phone with "mine" not saved, over a note changed on GitHub. */
+    private fun inConflict(): Device {
+        val phone = device()
+        phone.notes.write("first")
+        phone.notes.startEditing(key, "")
+        phone.notes.type("mine")
+        phone.notes.leave()
+        github.set(key, "theirs")
+        later()
+        assertFalse(phone.notes.inConflict(key), "not known yet")
+        phone.notes.show(key)
+        assertTrue(phone.notes.inConflict(key))
+        assertEquals("mine", phone.notes.text())
+        assertNull(phone.notes.conflict, "no dialog unasked")
+        return phone
+    }
+
+    @Test
+    fun aConflictIsKnownAtTheClickAndCanWait() {
+        val phone = inConflict()
+        phone.notes.compare(key)
+        assertEquals("theirs", phone.notes.conflict?.stored?.text)
+        assertEquals("mine", phone.notes.conflict?.mine)
+        phone.notes.postpone()
+        val again = device(phone.dir).notes
+        assertTrue(again.inConflict(key), "after a restart too")
+        assertEquals("mine", again.text())
+        assertTrue(again.deleted.isEmpty())
+
+        // Postponed at Save, the editor is still there.
+        again.startEditing(key, "")
+        again.save()
+        assertEquals("theirs", again.conflict?.stored?.text)
+        again.postpone()
+        assertEquals("mine", again.editing?.text)
+        again.leave()
+        assertTrue(again.inConflict(key))
+
+        again.compare(key)
+        again.resolve(keepMine = true)
+        assertFalse(again.inConflict(key))
+        assertEquals("mine", github.text(key))
+        assertEquals(listOf("theirs"), again.deleted.map { it.text })
+    }
+
+    @Test
+    fun anAnswerThatCannotBeSentLosesNothing() {
+        val phone = inConflict().notes
+        phone.compare(key)
+        github.broken = true
+        phone.resolve(keepMine = true)
+        assertNotNull(phone.problem)
+        assertTrue(phone.inConflict(key))
+        assertEquals("mine", phone.text())
+        assertTrue(phone.deleted.isEmpty())
+    }
+
+    @Test
+    fun equalTextsAndANoteGoneAreNoConflict() {
+        val same = inConflict().notes
+        github.set(key, "mine")
+        same.compare(key)
+        assertNull(same.conflict)
+        assertEquals(true, same.view(key)?.isSaved)
+        assertTrue(same.deleted.isEmpty())
+
+        github.files.clear()
+        val gone = inConflict().notes
+        github.files.clear()
+        gone.compare(key)
+        assertNull(gone.conflict)
+        assertFalse(gone.inConflict(key))
+        assertEquals("mine", gone.text())
+        gone.startEditing(key, "")
+        gone.save()
+        assertEquals("mine", github.text(key))
+    }
+
+    @Test
+    fun aRestoredNoteWhereGitHubHasOneIsAConflict() {
+        val phone = device().notes
+        phone.write("old")
+        phone.delete(key)
+        phone.restore(phone.deleted.single())
+        github.set(key, "theirs")
+        later()
+        phone.show(key)
+        assertTrue(phone.inConflict(key))
+        phone.compare(key)
+        phone.resolve(keepMine = false)
+        assertEquals("theirs", phone.text())
+        assertEquals(true, phone.view(key)?.isSaved)
+        assertEquals(listOf("old"), phone.deleted.map { it.text })
+    }
+
+    @Test
+    fun deletingANoteChangedElsewhereAsksToo() {
+        for (delete in listOf(true, false)) {
+            github.files.clear()
+            val phone = inConflict().notes
+            phone.delete(key)
+            assertEquals("theirs", phone.conflict?.stored?.text)
+            phone.resolve(keepMine = delete)
+            assertEquals(if (delete) null else "theirs", phone.text())
+            assertEquals(if (delete) null else "theirs", github.text(key))
+            assertEquals(if (delete) listOf("mine", "theirs") else listOf("mine"), phone.deleted.map { it.text })
         }
     }
 
     @Test
-    fun changedByASyncWhileNotSavedOneTextWins() {
+    fun changedElsewhereWhileNotSavedOneTextWins() {
         val phone = device().notes
         phone.write("first")
         phone.startEditing(key, "")
@@ -151,8 +346,8 @@ class NotesSyncTest {
         phone.leave()
         github.set(key, "theirs")
         later()
-        phone.sync()
-        assertEquals("mine", phone.text(), "a sync leaves it alone")
+        phone.show(key)
+        assertEquals("mine", phone.text(), "never touched")
         phone.startEditing(key, "")
         phone.save()
         assertEquals("theirs", phone.conflict?.stored?.text)
@@ -173,25 +368,57 @@ class NotesSyncTest {
         val phone = device().notes
         val desktop = device().notes
         phone.write("precious")
-        desktop.sync()
+        desktop.show(key)
         phone.delete(key)
         assertFalse(phone.has(key))
         assertNull(github.text(key))
         assertEquals(listOf("precious"), phone.deleted.map { it.text })
 
-        desktop.sync()
+        later()
+        desktop.show(key)
         assertFalse(desktop.has(key))
         assertNull(desktop.problem)
-        assertNull(desktop.syncProblem)
+        assertNull(desktop.checkProblem)
         desktop.restore(desktop.deleted.single())
         assertTrue(desktop.deleted.isEmpty())
         assertEquals(false, desktop.view(key)?.isSaved)
         later()
-        desktop.sync()
-        assertEquals("precious", desktop.text(), "not saved, so not deleted again")
+        desktop.show(key)
+        assertEquals("precious", desktop.text(),"not saved, so not deleted again")
         desktop.startEditing(key, "")
         desktop.save()
         assertEquals("precious", github.text(key))
+    }
+
+    @Test
+    fun restoringNeverTouchesANoteWrittenSince() {
+        val phone = device().notes
+        phone.write("old")
+        phone.delete(key)
+        later()
+        phone.write("new")
+        val old = phone.deleted.single()
+        assertFalse(phone.restore(old))
+        assertNotNull(phone.problem)
+        phone.problem = null
+        assertEquals("new", phone.text())
+        assertEquals(true, phone.view(key)?.isSaved)
+        assertEquals(listOf(old), phone.deleted)
+
+        // The other deleted first: both are in the trash, and one comes back.
+        later()
+        phone.delete(key)
+        assertEquals(listOf("new", "old"), phone.deleted.map { it.text })
+        assertTrue(phone.restore(old))
+        assertNull(phone.problem)
+        assertEquals("old", phone.text())
+        assertEquals(listOf("new"), phone.deleted.map { it.text })
+
+        // Nor a note not saved yet.
+        phone.restore(phone.deleted.single())
+        assertNotNull(phone.problem)
+        assertEquals("old", phone.text())
+        assertEquals(listOf("new"), phone.deleted.map { it.text })
     }
 
     @Test
@@ -281,7 +508,7 @@ class NotesSyncTest {
         phone.leave()
         github.files.clear()
         later()
-        phone.sync()
+        phone.show(key)
         assertEquals("first, and more", phone.text())
         phone.startEditing(key, "")
         phone.save()
@@ -293,13 +520,26 @@ class NotesSyncTest {
     fun nothingIsRemovedWithoutTheCompleteList() {
         val phone = device().notes
         phone.write("kept")
+        phone.show(key)
+        val looked = phone.checked
         github.files.clear()
         github.broken = true
         later()
-        phone.sync()
+        phone.show(key)
         assertEquals("kept", phone.text())
-        assertNotNull(phone.syncProblem)
-        assertNull(phone.problem, "said beside \"Last synced\", not in a dialog")
+        assertTrue(phone.deleted.isEmpty())
+        assertEquals(looked, phone.checked, "the old estimate stays")
+        assertNotNull(phone.checkProblem)
+        assertNull(phone.problem, "said in Settings, not in a dialog")
+
+        // Tried again, though not within a minute.
+        github.broken = false
+        phone.show(key)
+        assertEquals("kept", phone.text())
+        later(60_000)
+        phone.show(key)
+        assertNull(phone.text())
+        assertNull(phone.checkProblem)
     }
 
     @Test
@@ -308,7 +548,7 @@ class NotesSyncTest {
         device(dir).notes.write("kept")
         later()
         val moved = device(dir, FakeGitHub("alice/other")).notes
-        moved.sync()
+        moved.show(key)
         assertEquals("kept", moved.text())
         assertEquals(false, moved.view(key)?.isSaved)
         assertTrue(moved.deleted.isEmpty())
@@ -335,11 +575,11 @@ class NotesSyncTest {
         phone.startEditing(key, "")
         github.set(key, "theirs")
         later()
-        phone.sync()
+        phone.show(key)
         phone.leave()
         assertEquals("first", phone.text())
         assertEquals(true, phone.view(key)?.isSaved)
-        phone.sync()
+        phone.show(key)
         assertEquals("theirs", phone.text())
     }
 }

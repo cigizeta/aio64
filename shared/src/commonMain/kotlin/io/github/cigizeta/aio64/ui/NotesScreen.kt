@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -28,47 +30,59 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.cigizeta.aio64.VerticalScrollbarFor
-import io.github.cigizeta.aio64.localDate
+import io.github.cigizeta.aio64.localDateTime
 import io.github.cigizeta.aio64.notes.DeletedNote
 import io.github.cigizeta.aio64.notes.notePosition
 import io.github.cigizeta.aio64.notes.readMarkdown
 import io.github.cigizeta.aio64.ui.board.Board
 
-/** Notes, from More: every note, the last changed first; a tap opens its
- * position, at the Notes tab (developer, 2026-12-26). A screen in place of
- * the app, as TV. */
+/** Notes, from More: the texts not saved, if any, a tap opening the position
+ * at its Notes tab, and the trash. Not the notes saved: arranging them is the
+ * job of the book's exporter, another project (developer, 2026-12-29). A
+ * screen in place of the app, as TV. */
 @Composable
 internal fun NotesScreen(state: AnalysisState, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         TopBar("Notes", { NoteIcon() }, onBack = onBack)
         val all = state.notes ?: return@Column
-        val notes = all.all()
-        var trashOpen by remember { mutableStateOf(false) }
+        val unsaved = all.all().filter { !it.isSaved }
+        // The note of the trash being read, or null.
+        var reading by remember { mutableStateOf<DeletedNote?>(null) }
+        // On its position a restored note, not saved yet, has its Edit and
+        // Save at hand.
+        fun restore(note: DeletedNote) {
+            reading = null
+            if (all.restore(note)) state.openNote(note.key)
+        }
+        reading?.let { note ->
+            DeletedDialog(
+                note,
+                onRestore = { restore(note) },
+                onClose = { reading = null },
+            )
+        }
         val list = rememberLazyListState()
         Box(Modifier.fillMaxWidth().weight(1f)) {
             LazyColumn(Modifier.fillMaxSize().padding(horizontal = 12.dp), state = list) {
-                if (all.hasRepository) item(key = "sync") { SyncNotes(all, Modifier.padding(vertical = 8.dp)) }
-                if (notes.isEmpty()) {
-                    item(key = "none") {
+                if (unsaved.isNotEmpty()) {
+                    item(key = "unsaved") { Heading("$NOT_SAVED (${unsaved.size})") }
+                    items(unsaved, key = { it.key }) { note ->
+                        NoteLine(note.key, note.text, status = null, Modifier.clickable { state.openNote(note.key) })
+                    }
+                }
+                if (all.deleted.isEmpty()) {
+                    item(key = "empty") {
                         Text(
-                            "No notes yet. Write one in the Notes tab of any board.",
+                            "The trash is empty.",
                             Modifier.padding(vertical = 8.dp),
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                }
-                items(notes, key = { it.key }) { NoteRow(it, onOpen = { state.openNote(it.key) }) }
-                // The trash, at the bottom and only when there is something in
-                // it (developer, 2026-12-26).
-                if (all.deleted.isNotEmpty()) {
-                    item(key = "trash") {
-                        TextButton(onClick = { trashOpen = !trashOpen }, contentPadding = PaddingValues(vertical = 8.dp)) {
-                            Text("Recently deleted (${all.deleted.size})")
-                        }
-                    }
-                    if (trashOpen) {
-                        items(all.deleted, key = { "${it.key} ${it.deleted}" }) { DeletedRow(it, onRestore = { all.restore(it) }) }
+                } else {
+                    item(key = "trash") { Heading("Trash (${all.deleted.size})") }
+                    items(all.deleted, key = { "${it.key} ${it.deleted}" }) { note ->
+                        DeletedRow(note, onRead = { reading = note }, onRestore = { restore(note) })
                     }
                 }
             }
@@ -78,21 +92,40 @@ internal fun NotesScreen(state: AnalysisState, onBack: () -> Unit) {
     state.notes?.let { NoteDialogs(it) }
 }
 
+/** With the time: a position can have several notes in the trash, deleted on
+ * the same day and beginning with the same line (developer, 2026-12-29). */
+private fun deletedOn(note: DeletedNote): String = "Deleted on ${localDateTime(note.deleted)}"
+
+/** A note in the trash; a tap shows it whole. */
 @Composable
-private fun DeletedRow(note: DeletedNote, onRestore: () -> Unit) {
+private fun DeletedRow(note: DeletedNote, onRead: () -> Unit, onRestore: () -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) {
-            NoteLine(note.key, note.text, "Deleted on ${localDate(note.deleted)}")
+            NoteLine(note.key, note.text, deletedOn(note), Modifier.clickable(onClick = onRead))
         }
         TextButton(onClick = onRestore) { Text("Restore") }
     }
 }
 
-/** Under the note, whether it is a draft, a fair copy or not saved. */
+/** A note in the trash, whole, to tell it from another of its position. */
 @Composable
-private fun NoteRow(note: NotesState.View, onOpen: () -> Unit) {
-    val status = if (note.isSaved) draftWord(note.draft) else NOT_SAVED
-    NoteLine(note.key, note.text, status, Modifier.clickable(onClick = onOpen))
+private fun DeletedDialog(note: DeletedNote, onRestore: () -> Unit, onClose: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(deletedOn(note), style = MaterialTheme.typography.titleMedium) },
+        text = {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                NoteText(note.text, Modifier.fillMaxWidth())
+            }
+        },
+        confirmButton = { TextButton(onClick = onRestore) { Text("Restore") } },
+        dismissButton = { TextButton(onClick = onClose) { Text("Close") } },
+    )
+}
+
+@Composable
+private fun Heading(text: String) {
+    Text(text, Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.titleMedium)
 }
 
 /** A small diagram, the note's first line, and its [status]. */

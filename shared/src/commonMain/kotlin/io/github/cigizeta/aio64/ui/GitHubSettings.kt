@@ -77,8 +77,8 @@ private fun Steps(github: GitHubState) {
     Button(onClick = { github.connect(token) }, enabled = token.isNotBlank() && github.repository != null && !github.connecting) {
         Text(if (github.connecting) "Connecting..." else "Connect")
     }
-    // Also why a token that worked was dropped: found out by a sync.
-    (github.problem ?: github.notes.syncProblem)?.let { Text(it, color = colors.error) }
+    // Also why a token that worked was dropped: found out by a look.
+    (github.problem ?: github.notes.checkProblem)?.let { Text(it, color = colors.error) }
     Text(
         "The token is stored encrypted, on this device only. Anybody who has it can read and change that repository.",
         style = MaterialTheme.typography.bodySmall,
@@ -91,7 +91,7 @@ private fun Connected(github: GitHubState, login: String) {
     val uri = LocalUriHandler.current
     Text("Connected as $login", fontWeight = FontWeight.Bold)
     RepositoryField(github)
-    if (github.repository != null) SyncNotes(github.notes)
+    if (github.repository != null) LastCheck(github.notes)
     // Asked first, as for the Lichess token: GitHub never shows a token
     // again, so one removed by mistake means making another.
     var removing by remember { mutableStateOf(false) }
@@ -101,7 +101,7 @@ private fun Connected(github: GitHubState, login: String) {
             title = { Text("Remove the token?") },
             text = {
                 Text(
-                    "It is deleted from this device only. Your notes stay here and on GitHub, but are no longer synced. " +
+                    "It is deleted from this device only. Your notes stay here and on GitHub, but new ones are no longer saved there. " +
                         "GitHub does not show a token again: without a copy, you will need a new one.",
                 )
             },
@@ -156,25 +156,19 @@ private fun RepositoryField(github: GitHubState) {
     }
 }
 
-/** "Sync notes", with when it was last done or why it failed: here and on
- * the Notes page. */
+/** When GitHub was last looked at, or why the look failed. No button: the
+ * Notes tab looks by itself (developer, 2026-12-29). */
 @Composable
-internal fun SyncNotes(notes: NotesState, modifier: Modifier = Modifier) {
-    val small = MaterialTheme.typography.bodySmall
+private fun LastCheck(notes: NotesState) {
     val colors = MaterialTheme.colorScheme
-    Column(modifier) {
-        OutlinedButton(onClick = notes::sync, enabled = !notes.syncing) {
-            Text(if (notes.syncing) "Syncing..." else "Sync notes")
-        }
-        notes.syncProblem?.let { Text(it, style = small, color = colors.error) }
-        val waiting = notes.all().count { !it.isSaved }
-        Text(
-            listOfNotNull(
-                notes.synced?.let { "Last synced at ${localDateTime(it)}" } ?: "Not synced yet",
-                if (waiting > 0) "$waiting not saved" else null,
-            ).joinToString("; "),
-            style = small,
-            color = colors.onSurfaceVariant,
-        )
-    }
+    val problem = notes.checkProblem
+    Text(
+        when {
+            notes.checking -> "Checking GitHub..."
+            problem != null -> problem
+            else -> notes.checked?.let { "Last checked GitHub at ${localDateTime(it)}" } ?: "GitHub not checked yet"
+        },
+        style = MaterialTheme.typography.bodySmall,
+        color = if (problem != null && !notes.checking) colors.error else colors.onSurfaceVariant,
+    )
 }

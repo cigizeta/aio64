@@ -380,10 +380,6 @@ fun main(args: Array<String>) {
                 onRepository = { name -> updateSettings(settings.copy(notesRepository = name)) },
             )
         }
-        // At the start, and at each return to the window.
-        LaunchedEffect(Unit) {
-            snapshotFlow { shown && !windowState.isMinimized }.collect { if (it) github.appShown() }
-        }
         state.onAiAppChosen = { id -> updateSettings(settings.copy(aiApp = id)) }
         state.onSeekChoices = { choices -> updateSettings(settings.copy(seek = choices)) }
         state.onSound = { on -> updateSettings(settings.copy(sound = on)) }

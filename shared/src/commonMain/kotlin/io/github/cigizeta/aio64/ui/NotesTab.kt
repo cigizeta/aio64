@@ -101,7 +101,18 @@ internal fun NotesTab(state: AnalysisState, modifier: Modifier) {
     }
     val note = state.noteHere?.let { notes.view(it) }
     val text = note?.text?.takeIf { it.isNotBlank() }
-    val free = notes.saving == null || notes.saving != state.noteHere
+    val here = state.noteHere
+    // Nor while a newer text is on its way: the editing would start from the
+    // old one.
+    val free = here == null || (notes.saving != here && notes.loading != here)
+    // After a pause, so that positions passed quickly cost no call. Again on
+    // return to the app, and once the editor is left.
+    LaunchedEffect(here, notes.editing == null, state.timesShown) {
+        delay(300)
+        notes.show(here)
+    }
+    DisposableEffect(notes) { onDispose { notes.show(null) } }
+    val failed = notes.loadProblem?.takeIf { it.first == here }?.second
     // Of this position's note alone: a move of the opponent's, arriving
     // meanwhile, takes the question away.
     var deleting by remember(note?.key) { mutableStateOf(false) }
@@ -109,7 +120,7 @@ internal fun NotesTab(state: AnalysisState, modifier: Modifier) {
         AlertDialog(
             onDismissRequest = {},
             title = { Text("Delete this note?") },
-            text = { Text("It goes to \"Recently deleted\", at the bottom of the Notes page, where you can restore it for 30 days.") },
+            text = { Text("It goes to the trash, on the Notes page, where you can restore it for 30 days.") },
             confirmButton = {
                 TextButton(onClick = {
                     deleting = false
@@ -146,11 +157,42 @@ internal fun NotesTab(state: AnalysisState, modifier: Modifier) {
     ) {
         ScrollColumn(Modifier.fillMaxSize()) {
             val area = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)
+            // Known before Save: no more is written on top of an old text.
+            if (here != null && notes.inConflict(here)) {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "This note has changed on GitHub.",
+                        Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.error,
+                    )
+                    TextButton(onClick = { notes.compare(here) }, enabled = notes.saving == null && notes.loading == null) {
+                        Text(if (notes.loading == here) "Loading..." else "Compare")
+                    }
+                }
+            }
+            if (failed != null && note != null) {
+                Text(
+                    "GitHub has a newer version of this note, but it could not be downloaded. $failed",
+                    area,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.error,
+                )
+            }
             if (text != null) {
                 NoteText(text, area)
             } else {
                 Text(
-                    if (note == null) "No note for this position." else EMPTIED,
+                    when {
+                        note != null -> EMPTIED
+                        failed != null -> "GitHub has a note for this position, but it could not be downloaded. $failed"
+                        here != null && notes.has(here) -> "Loading..."
+                        else -> "No note for this position."
+                    },
                     area,
                     style = MaterialTheme.typography.bodyMedium,
                     // Italic, as the question's placeholder (AskTab); not
@@ -345,10 +387,15 @@ internal fun NoteDialogs(notes: NotesState) {
                     Text(conflict.stored?.text ?: "(deleted)")
                     Text("This device's:", style = MaterialTheme.typography.titleSmall)
                     Text(conflict.mine.ifEmpty { "(empty)" })
+                    Text("The one you do not keep goes to the trash.", style = MaterialTheme.typography.bodySmall)
                 }
             },
             confirmButton = { TextButton(onClick = { notes.resolve(keepMine = true) }) { Text("Keep this device's") } },
-            dismissButton = { TextButton(onClick = { notes.resolve(keepMine = false) }) { Text("Keep the stored one") } },
+            dismissButton = {
+                // To decide later: both texts stay as they are.
+                TextButton(onClick = notes::postpone) { Text("Cancel") }
+                TextButton(onClick = { notes.resolve(keepMine = false) }) { Text("Keep the stored one") }
+            },
         )
     }
     notes.problem?.let {

@@ -488,7 +488,6 @@ internal object AppState {
         shown = visible
         shownState = visible
         MovesWorker.appInFront = visible
-        if (visible) github?.appShown()
         val service = correspondence ?: return
         if (visible) {
             service.restart()

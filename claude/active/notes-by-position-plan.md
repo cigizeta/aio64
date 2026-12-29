@@ -34,8 +34,7 @@ and, in position-notes-desiderata-v1.md, the notes server on the LAN.
 - **Draft or Fair copy:** every new note is a draft; a fair copy is ready for the
   book. The word stands at the left of the row below the note and opens a menu
   with the two. Not a switch: neither is the other turned off. Not two halves
-  side by side: with a large font they would not fit a phone. The Notes page
-  shows the word too. The file says `draft: true` or `draft: false`.
+  side by side: with a large font they would not fit a phone. The file says `draft: true` or `draft: false`.
 - **No title in Aio64:** the exporter makes it. No path of moves either: a
   position has several, none of them special. No game IDs: the book is not
   about the developer's games.
@@ -100,15 +99,18 @@ and `N` and `n` are different pieces.
 
 ## Finding notes again: the Notes page
 
-- **Version 1: a plain list,** in More, the last changed first. A row: a small
-  diagram, the note's first line, and whether it is a draft or not saved. A tap
+- **No list of the saved notes** (developer, 2026-12-29): arranging them is the
+  exporter's job. The page, in More, has "Sync notes", the notes not saved and
+  the trash. Saved notes are found on the board: the Notes tab and the marks in
+  the move list. The first version listed every note.
+- **Not saved (2),** only when there are some: nothing else leads back to them.
+  To be reviewed: the developer has feedback to give on it.
+- A row: a small diagram and the note's first line. A tap on a note not saved
   opens the position on the Analysis board, at its Notes tab; Back returns to
   the page. If the analysis there has the position, the board goes to it;
   otherwise the position replaces the analysis.
 - **Fair play:** the current position of an ongoing game opens that game, never
   the Analysis board: one tap would put it in front of the engine.
-- **Later:** the same page arranged as the book's table of contents, by the
-  rules the exporter has proved good.
 - **An idea for version 3 (developer, 2026-12-26), not designed:** a navigator
   on the Analysis board, from note to note: the nearest ones ahead ("Leads
   to") and behind ("Reached from"), with the moves between. It needs a graph
@@ -207,6 +209,8 @@ read "Not saved" until each is saved there: Edit, then Save.
 **What the device remembers** for each note: the text last seen on GitHub with
 its blob SHA, and the text not saved yet with the SHA it started from.
 
+(To be replaced: see notes-github-check-plan.md, developer, 2026-12-29.)
+
 **Syncing** (the developer's word, 2026-12-26, as "Sync games", which only
 brings in too), at the start, on return to the screen, and with "Sync notes",
 in Settings and on the Notes page, where "Last synced at ..." stands above the
@@ -225,9 +229,17 @@ list. It never sends a text not saved: it only says how many there are.
 **The trash** (developer, 2026-12-26), each device its own:
 - A deleted note goes there, whether deleted here, on another device, or lost
   with a pull request closed without merging.
-- "Recently deleted (3)" at the bottom of the Notes page opens it; no such line
-  when it is empty. "Restore" brings a note back as "Not saved"; Save puts it
-  on GitHub again.
+- "Trash (3)" on the Notes page, always open (developer, 2026-12-29; it read
+  "Recently deleted"); "The trash is empty." without any. "Restore" brings a
+  note back as "Not saved" and opens its position, as a tap on a note not saved
+  does; Save puts it on GitHub again.
+- **Restore is refused when the position has a note,** saved or not (developer,
+  2026-12-29): a dialog says to delete that one first, which puts it in the
+  trash. Before, the restored text covered the newer note, and one of the two
+  was lost at Save or Discard.
+- So a position can have several notes there, each a row of its own, the last
+  deleted first. A row shows the date and time it was deleted; a tap shows the
+  whole note, formatted, with Restore and Close.
 - After 30 days a note there is removed for good, without a word.
 - A text not saved, on a note deleted elsewhere, stays; saving it creates the
   note again, without asking.
@@ -278,7 +290,8 @@ Each can be tried before the next.
 - Syncing: a new, a changed, a deleted note; one with a text not saved.
 - Nothing removed after an error, with a truncated list, or when the repository
   was changed.
-- The trash: filled by Delete and by a sync, Restore, emptied after 30 days.
+- The trash: filled by Delete and by a sync, Restore, refused over another note,
+  emptied after 30 days.
 - The branch missing: read from `main`, created at the next Save, not by a
   sync.
 - `3. Bc4` at a line's start, alone and on several lines, stays text; a list

@@ -38,7 +38,7 @@ class GitHubState(
     private var removals by mutableStateOf(0)
 
     /** The account connected, or null. The token can also end by itself,
-     * which only a sync or a save finds out: reading those makes the screen
+     * which only a call to GitHub finds out: reading those makes the screen
      * look here again after each. */
     val login: String?
         get() {
@@ -49,6 +49,7 @@ class GitHubState(
         }
 
     init {
+        notes.connected = { account.login != null }
         if (repository != null) notes.connect(account.notes(repository))
     }
 
@@ -61,11 +62,11 @@ class GitHubState(
             onRepository(name)
             notes.connect(account.notes(name))
         }
-        if (account.login != null) notes.sync()
+        if (account.login != null) notes.check()
         return true
     }
 
-    /** Checks and keeps the pasted [token], then syncs. */
+    /** Checks and keeps the pasted [token], then checks the repository. */
     fun connect(token: String) {
         if (connecting) return
         connecting = true
@@ -73,7 +74,7 @@ class GitHubState(
         scope.launch {
             try {
                 withContext(io) { account.connect(token.trim()) }
-                notes.sync()
+                notes.check()
             } catch (e: GitHubException) {
                 problem = e.message
             } finally {
@@ -86,11 +87,5 @@ class GitHubState(
         account.disconnect()
         problem = null
         removals++
-    }
-
-    /** At the start and at each return to the app; nothing when not
-     * connected, which is no news. */
-    fun appShown() {
-        if (account.login != null) notes.syncIfDue()
     }
 }
