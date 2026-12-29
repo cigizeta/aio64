@@ -183,6 +183,35 @@ internal fun OpenIcon() {
     }
 }
 
+/** The Explorer's table of lines: a frame with a grid. On a grid of 16, same
+ * size and color as [GearIcon], the lines inside thinner. */
+@Composable
+internal fun TableIcon(modifier: Modifier = Modifier) {
+    val color = LocalContentColor.current
+    Canvas(modifier.size(16.dp)) {
+        val u = size.width / 16
+        val thin = 1.4.dp.toPx()
+        drawRoundRect(color, Offset(u, u * 2), Size(u * 14, u * 12), CornerRadius(u * 1.5f), style = Stroke(1.8.dp.toPx()))
+        listOf(6f, 10f).forEach { drawLine(color, Offset(u, u * it), Offset(u * 15, u * it), thin) }
+        listOf(5.7f, 10.3f).forEach { drawLine(color, Offset(u * it, u * 2), Offset(u * it, u * 14), thin) }
+    }
+}
+
+/** The Explorer's list of moves: three rows, each a dot and a line. On a grid
+ * of 16, same size, stroke and color as [GearIcon]. */
+@Composable
+internal fun ListIcon(modifier: Modifier = Modifier) {
+    val color = LocalContentColor.current
+    Canvas(modifier.size(16.dp)) {
+        val u = size.width / 16
+        val stroke = 2.dp.toPx()
+        listOf(3f, 8f, 13f).forEach { y ->
+            drawCircle(color, radius = stroke * 0.65f, center = Offset(u * 2, u * y))
+            drawLine(color, Offset(u * 6, u * y), Offset(u * 14.5f, u * y), stroke, StrokeCap.Round)
+        }
+    }
+}
+
 /** The move sounds: a loudspeaker with two waves for [on], the same crossed
  * out for off, the bar set off by a gap. On a grid of 16, same size, stroke
  * and color as [PasteIcon]. */

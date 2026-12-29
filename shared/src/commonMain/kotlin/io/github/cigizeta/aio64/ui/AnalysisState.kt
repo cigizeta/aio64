@@ -425,6 +425,23 @@ class AnalysisState(val trees: Trees = Trees()) {
         if (soundOn && inSight && !boardHidden) playSound()
     }
 
+    /** Whether the Explorer shows the table of lines, not the list of moves;
+     * set by the app at startup, from the settings, then by its icons. */
+    var explorerLines by mutableStateOf(false)
+
+    /** How many move numbers of the table fit the screen, measured by its tab:
+     * [ExplorerReader] reads lines of that length. */
+    internal var explorerColumns by mutableStateOf(MAX_TABLE_COLUMNS)
+
+    /** Saves [explorerLines]; set by the app at startup. */
+    var onExplorerLines: (Boolean) -> Unit = {}
+
+    fun showExplorerLines(lines: Boolean) {
+        if (lines == explorerLines) return
+        explorerLines = lines
+        onExplorerLines(lines)
+    }
+
     /** Reads the Explorer's book of games, null when this build has none; set
      * by the app at startup. Slow the first time: not on the UI's thread. */
     var book: () -> GameBook? = { null }

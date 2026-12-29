@@ -178,6 +178,7 @@ fun main(args: Array<String>) {
     state.seekChoices = currentSettings.seek.normalized()
     state.soundOn = currentSettings.sound
     state.playSound = ::playMoveSound
+    state.explorerLines = currentSettings.explorerLines
     // An ended game stays on the playing board until its game over dialog
     // is closed, then goes to analysis.
     state.keepEndedOnPlayingBoard = true
@@ -383,6 +384,7 @@ fun main(args: Array<String>) {
         state.onAiAppChosen = { id -> updateSettings(settings.copy(aiApp = id)) }
         state.onSeekChoices = { choices -> updateSettings(settings.copy(seek = choices)) }
         state.onSound = { on -> updateSettings(settings.copy(sound = on)) }
+        state.onExplorerLines = { lines -> updateSettings(settings.copy(explorerLines = lines)) }
         tv.onAccounts = { accounts -> updateSettings(settings.copy(watchedAccounts = accounts)) }
         /** Deletes the token here at once, then revokes it on Lichess. */
         fun dropToken() {

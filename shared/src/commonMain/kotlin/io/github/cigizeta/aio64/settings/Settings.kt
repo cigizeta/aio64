@@ -32,6 +32,8 @@ data class Settings(
     val watchedAccounts: List<String> = emptyList(),
     /** Whether moves make a sound, on every board (☰). */
     val sound: Boolean = false,
+    /** Whether the Explorer shows the table of lines, not the list of moves. */
+    val explorerLines: Boolean = false,
     /** The GitHub repository the notes are saved in, as "owner/name", or
      * null: on this device alone. */
     val notesRepository: String? = null,

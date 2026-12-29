@@ -36,10 +36,11 @@ Windows and Android. There are no releases and no support: if you want it, build
 - **Move sounds:** a knock on wood for every move; off at first, turned on and off in the ☰ of any
   board.
 - **Explorer:** for the current position, the moves people played, from a book you make out of any
-  PGN collection (see Opening books): each with its games and results.
+  PGN collection (see Opening books): each with its games and results; or the main lines from there,
+  as a table.
 - **Wikibook** (Android): what Wikibooks' "Chess Opening Theory" says about the current position,
   read online and kept on the device.
-- **Notes:** one for each position, in Markdown, found again however the position is reached; saved, if
+- **Notes:** one for each position, in plain text, found again however the position is reached; saved, if
   you like, in a GitHub repository of yours (see Notes on GitHub).
 
 ## Requirements

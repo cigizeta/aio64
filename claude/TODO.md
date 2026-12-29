@@ -12,7 +12,9 @@ tried. Next, in this order:
    third (plain text notes, moves in brackets checked, move-lines-plan.md)
    done, tried on Windows and Android; the fourth (Calculation, trying moves
    in an ongoing game, and no Explorer clicks there, calculation-plan.md)
-   written, to be tested and checked by hand. For the exporter, the other repository:
+   written, to be tested and checked by hand; the fifth (a table of the main
+   lines in the Explorer, ECO's style, explorer-lines-plan.md) written, to be
+   tested and tried. For the exporter, the other repository:
    notes without `draft`, moves in brackets, plain text to be escaped, line
    breaks kept.
 2. Check on Windows (`./gradlew :desktopApp:run`): connecting with a GitHub
@@ -630,6 +632,20 @@ resume, read this file, then mentes-v1-design.md.
   `done/`.
 
 ## Later
+
+- **An evaluation at the end of each line of the Explorer's table** (developer,
+  2026-12-29; explorer-lines-plan.md), as ECO's last column, computed by
+  Stockfish when the book is made from the PGN. Proposed, not settled:
+  - never shown in an ongoing game, nor in its Calculation: it would be engine
+    help, even computed in advance;
+  - Aio64's own book only, not the bot's Polyglot one. It changes "no engine
+    judges the book" (explorer-book-desiderata-v1.md, 2026-12-19);
+  - one evaluation for each move in the book (177,274 at a minimum of 10
+    games): about 6 hours at one second each, eight at once; resumable; about
+    350 KB more, and a new format version;
+  - symbols from the score, for either side: `=` below 0.3, then slightly
+    better, from 0.7 better, from 1.5 winning; never "unclear", which only a
+    person can say.
 
 - Distribution (decided 2026-12-18, see the top of this file): no
   releases and no support; build it yourself. Aio64 is

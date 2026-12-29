@@ -307,6 +307,8 @@ internal object AppState {
         it.soundOn = settings.sound
         it.onSound = { on -> updateSettings(app, settings.copy(sound = on)) }
         it.playSound = ::playMoveSound
+        it.explorerLines = settings.explorerLines
+        it.onExplorerLines = { lines -> updateSettings(app, settings.copy(explorerLines = lines)) }
         it.book = { ResourceBook.book }
         it.openings = ResourceOpenings
         it.wikibook = WikiReader(StoredWikibook(WikiStore(File(context.filesDir, "wikibook"))))
