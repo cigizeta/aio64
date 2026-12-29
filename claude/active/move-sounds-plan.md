@@ -131,6 +131,8 @@ move.
 All this was tuned on the phone. On Windows the new knock was bad, and the
 first one, from 680 Hz, high-pitched but not bad (developer). So the first one
 is back as it was, on both: one sound (`moveSound`), not one for each platform.
+Accepted by ear (developer): perfect on the phone, fine on Windows at the right
+volume, where a better speaker makes the same knock brighter.
 
 ## A sleeping speaker, on Windows (2026-12-29)
 
