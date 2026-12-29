@@ -1,5 +1,7 @@
 # Aio64: move lines in position notes
 
+Superseded, see move-lines-plan.md.
+
 Spec for Claude Code. Read the existing note editor, the chess rules code and the
 database code before changing anything, and reuse what is there. If the code
 contradicts this spec, stop and ask.

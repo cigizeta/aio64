@@ -1,8 +1,8 @@
 # Moves in the notes: plain text, checked lines -- Plan
 
-Status: in progress (2026-12-29). Step 1 pushed; step 2 seen on the desktop;
-step 3 in use on the desktop, to be tried on the phone; step 4 written with the
-system's fonts, not yet compiled or tried. It starts from
+Status: done (2026-12-29), all four steps pushed, tried by the developer on
+Windows (the MSI) and on Android, with the system's fonts; a fallback font only
+if a phone ever lacks a symbol. Left: the exporter's part. It starts from
 aio64-notes-move-lines-spec.md, written in a Claude.ai chat, and replaces it
 wherever they differ. It also replaces "Moves in the text" and "Markdown" in
 notes-by-position-plan.md.
