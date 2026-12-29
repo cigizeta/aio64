@@ -1,7 +1,8 @@
 # Moves in the notes: plain text, checked lines -- Plan
 
 Status: in progress (2026-12-29). Step 1 pushed; step 2 seen on the desktop;
-step 3 written, not yet compiled or tried; step 4 not started. It starts from
+step 3 in use on the desktop, to be tried on the phone; step 4 written with the
+system's fonts, not yet compiled or tried. It starts from
 aio64-notes-move-lines-spec.md, written in a Claude.ai chat, and replaces it
 wherever they differ. It also replaces "Moves in the text" and "Markdown" in
 notes-by-position-plan.md.
@@ -18,8 +19,9 @@ notes-by-position-plan.md.
 - **Errors are underlined in red,** in the editor, and block Save.
 - **Nothing typed is ever replaced,** as Word does. A row of buttons above the
   text inserts the evaluations' symbols, which no keyboard has.
-- **An evaluation is one character:** the notes are no programming language.
-  ASCII where there is one, and as much as possible elsewhere.
+- **Evaluations as chess books print them:** the notes are no programming
+  language. One character each, but for `+-` and `-+`, which have none (a plain
+  `+` is a check and `-` is nothing).
 - No boxes around moves.
 
 ## The syntax
@@ -39,10 +41,8 @@ notes-by-position-plan.md.
 - **Annotations,** touching the move after its check sign: `!`, `?`, `!!`, `??`,
   `!?`, `?!`.
 - **Evaluation:** at most one, last, after a space. Alone, it judges the note's
-  own position: `[⩲]`. From White winning to Black winning: `+` `±` `⩲` `=` `⩱`
-  `∓` `-`, and `∞` for unclear. A lone `+` is not a check, whose sign touches its
-  move. `+` and `-` in place of the usual `+-` and `-+`, which are two characters:
-  being tried. No typed stand-ins: `+=` is an error.
+  own position: `[⩲]`. From White winning to Black winning: `+-` `±` `⩲` `=` `⩱`
+  `∓` `-+`, and `∞` for unclear. No typed stand-ins: `+=` is an error.
 - An empty line, a bracket inside a bracket, a `]` alone, or a `[` not closed
   before the paragraph's end are errors.
 
@@ -59,7 +59,7 @@ The reasons, in a few words: "not a move", "write ; instead of :", "illegal move
 Nfd2", "not a capture", "check: + missing", "mate: # missing", "not check",
 "mate: # instead of +", "not mate", "promotion piece missing", "semicolon
 missing after Nc6", "semicolon only after a Black move", "the evaluation comes
-last", "put a space before -", "empty brackets", "] missing", "[ missing".
+last", "put a space before +-", "empty brackets", "] missing", "[ missing".
 
 ## In the editor
 
@@ -71,7 +71,8 @@ last", "put a space before -", "empty brackets", "] missing", "[ missing".
   first one, and its reason is shown. The text stays, not saved, as always.
 - **The row of buttons,** above the text: the eight evaluations. A tap inserts
   the symbol at the cursor, and nothing else: no space, no brackets. The
-  keyboard stays open. The row scrolls sideways if it does not fit.
+  keyboard stays open. The eight share the width, so that all are
+  always in sight.
 - **"Keep this device's"** in a conflict is a save too: refused the same way,
   with a dialog, both texts staying as they are.
 - **Ongoing games too:** only the rules of chess are applied, no engine.

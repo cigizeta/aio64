@@ -35,7 +35,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
@@ -49,6 +54,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.github.cigizeta.aio64.notes.EVALUATIONS
 import io.github.cigizeta.aio64.notes.checkMoveLines
 import io.github.cigizeta.aio64.notes.movedTo
 import io.github.cigizeta.aio64.notes.notePosition
@@ -340,6 +346,12 @@ internal fun NoteEditor(notes: NotesState, keyboardOpen: Boolean, modifier: Modi
     // What is sent is what is shown: nothing is typed meanwhile. The field
     // stays enabled, or the keyboard would close, which leaves the editor.
     val saving = notes.saving != null
+    fun edit(new: TextFieldValue) {
+        if (saving) return
+        marks = marks.movedTo(value.text, new.text)
+        value = new
+        notes.type(new.text)
+    }
     // The colors alone: the text, the cursor and the undo are not touched.
     val marking = remember(marks, colors) {
         VisualTransformation { TransformedText(marked(it.text, marks, colors.error, colors.outline), OffsetMapping.Identity) }
@@ -347,13 +359,7 @@ internal fun NoteEditor(notes: NotesState, keyboardOpen: Boolean, modifier: Modi
     val field = @Composable { fieldModifier: Modifier ->
         BasicTextField(
             value = value,
-            onValueChange = {
-                if (!saving) {
-                    marks = marks.movedTo(value.text, it.text)
-                    value = it
-                    notes.type(it.text)
-                }
-            },
+            onValueChange = ::edit,
             visualTransformation = marking,
             modifier = fieldModifier.focusRequester(focus),
             textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.onSurface),
@@ -397,9 +403,12 @@ internal fun NoteEditor(notes: NotesState, keyboardOpen: Boolean, modifier: Modi
         )
     }
     Column(modifier.background(colors.surface)) {
-        // Under it, one day, the rich editor's actions: so the button is at
-        // the bottom (developer, 2026-12-26).
         if (bar) TopBar(session.title, { NoteIcon() }, onBack = notes::leave)
+        EvaluationKeys { sign ->
+            val at = value.selection
+            edit(TextFieldValue(value.text.replaceRange(at.min, at.max, sign), TextRange(at.min + sign.length)))
+            focus.requestFocus()
+        }
         // As the note read (NotesTab), so editing looks like the same text
         // made editable.
         NoteFrame(
@@ -440,6 +449,41 @@ internal fun NoteEditor(notes: NotesState, keyboardOpen: Boolean, modifier: Modi
             field(Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 8.dp))
         }
     }
+}
+
+/** The evaluations, most of which no keyboard has (developer, 2026-12-29): a
+ * tap types that sign and nothing else, no space nor brackets. From White
+ * winning to Black winning, then unclear. */
+@Composable
+private fun EvaluationKeys(onType: (String) -> Unit) {
+    Row(Modifier.widthIn(max = 420.dp).fillMaxWidth().padding(horizontal = 8.dp)) {
+        for (sign in EVALUATIONS) {
+            Box(
+                Modifier
+                    .weight(1f)
+                    .height(40.dp)
+                    // The text keeps the focus: on the phone the keyboard
+                    // closing would leave the editor.
+                    .focusProperties { canFocus = false }
+                    .clickable(role = Role.Button) { onType(sign) }
+                    .semantics { contentDescription = meaning(sign) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(sign, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+            }
+        }
+    }
+}
+
+private fun meaning(evaluation: String): String = when (evaluation) {
+    "+-" -> "White is winning"
+    "±" -> "White is clearly better"
+    "⩲" -> "White is slightly better"
+    "=" -> "Equal"
+    "⩱" -> "Black is slightly better"
+    "∓" -> "Black is clearly better"
+    "-+" -> "Black is winning"
+    else -> "Unclear"
 }
 
 /** A note's save refused, or failed: said once, and for a refusal resolved

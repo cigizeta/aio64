@@ -142,8 +142,9 @@ class MoveLinesTest {
         assertWrong("=", "the evaluation comes last", "[e4 = e5;]")
         assertWrong("=", "the evaluation comes last", "[e4 = ±]")
         assertWrong("Nf3±", "put a space before ±", "[Nf3±]")
-        assertWrong("Qh5+-", "put a space before -", "[e4 f6; Qh5+-]")
-        assertWrong("+=", "not a move", "[e4 +=]")
+        assertWrong("Qh5+-", "put a space before +-", "[e4 f6; Qh5+-]")
+        assertRight("[e4 f6; Qh5+ +-]")
+        for (sign in listOf("+=", "+", "-")) assertWrong(sign, "not a move", "[e4 $sign]")
     }
 
     @Test
