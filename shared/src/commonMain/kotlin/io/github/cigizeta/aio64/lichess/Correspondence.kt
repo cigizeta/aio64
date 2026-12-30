@@ -384,8 +384,10 @@ class Correspondence(
             val before = stored.associateBy { it.gameId }
             for (game in listed) {
                 when {
-                    // Seen on the board, or answered from elsewhere.
-                    onBoard(game.gameId) || !game.isMyTurn -> n.cancel(game.gameId)
+                    // Seen on the board, or answered from elsewhere. With no
+                    // moves and the opponent to start, there was nothing to
+                    // answer: "New game" stays until it is seen.
+                    onBoard(game.gameId) || (!game.isMyTurn && game.lastMove != null) -> n.cancel(game.gameId)
                     game.gameId in moved -> n.moved(game, before[game.gameId])
                 }
             }

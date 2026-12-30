@@ -11,8 +11,8 @@ import io.github.cigizeta.aio64.games.GameRecord
  * the desktop has none.
  */
 interface MoveNotifier {
-    /** It became your turn in [game]: the opponent moved, or it just started with you as White.
-     * [before] is the game as stored at the previous read, or null. */
+    /** It became your turn in [game], or it just started, with either color.
+     * [before] is the game as stored at the previous read; null: it is new. */
     fun moved(game: OngoingGame, before: OngoingGame?)
 
     /** [record] ended, not by your own doing; [me] is the token's owner. */
@@ -30,19 +30,19 @@ interface MoveNotifier {
 /**
  * The games of [listed] in which it became your turn since [stored]: your
  * turn now, and before either theirs or another last move. A game not
- * stored yet counts whenever it is your turn, moves or not: a game just
- * started where you are White (accepted elsewhere, as Aio64 has no
- * challenges) is your turn too. Nothing at all unless [listedBefore]: the
- * first read after a token would otherwise notify every game where it is
- * your turn. An empty [stored] after a read is a real "no games".
+ * stored yet counts whenever it is your turn, moves or not, and also with
+ * no moves when it is theirs: you are Black, and White's first move can take
+ * days, in which you would not know that your seek was accepted (developer,
+ * 2026-12-30). Nothing at all unless [listedBefore]: the first read after a
+ * token would otherwise notify every game where it is your turn. An empty
+ * [stored] after a read is a real "no games".
  */
 fun opponentMoved(stored: List<OngoingGame>, listed: List<OngoingGame>, listedBefore: Boolean): List<OngoingGame> {
     if (!listedBefore) return emptyList()
     val before = stored.associateBy { it.gameId }
     return listed.filter { game ->
-        if (!game.isMyTurn) return@filter false
-        val old = before[game.gameId] ?: return@filter true
-        !old.isMyTurn || old.lastMove != game.lastMove
+        val old = before[game.gameId] ?: return@filter game.isMyTurn || game.lastMove == null
+        game.isMyTurn && (!old.isMyTurn || old.lastMove != game.lastMove)
     }
 }
 
@@ -82,13 +82,14 @@ private fun whiteMovedLast(record: GameRecord): Boolean {
 fun playerLabel(name: String, rating: Int?): String = if (rating == null) name else "$name ($rating)"
 
 /** A move notification's title and text: "Bob (1900)", "Played Nxe5+. Your turn.";
- * "New game. Your turn." when nothing was played yet (you are White); just
- * "Your turn." when the move cannot be told from [before], the game as
- * stored at the previous read. */
+ * "New game. Your turn." for a new one, or "New game. You play Black." while
+ * White has not moved; just "Your turn." when the move cannot be told from
+ * [before], the game as stored at the previous read (null: it is new). */
 fun movedText(game: OngoingGame, before: OngoingGame?): Pair<String, String> {
     val move = game.lastMove?.let { uci -> before?.let { sanOf(it.fen, uci, game.fen) } }
     val text = when {
-        game.lastMove == null -> "New game. Your turn."
+        !game.isMyTurn -> "New game. You play ${if (game.myColor == Color.WHITE) "White" else "Black"}."
+        before == null || game.lastMove == null -> "New game. Your turn."
         move == null -> "Your turn."
         else -> "Played $move. Your turn."
     }

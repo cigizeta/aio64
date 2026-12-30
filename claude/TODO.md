@@ -96,6 +96,9 @@ with its plan (to move to `done/` once the developer confirms it):
   (2026-12-25, move-sounds-plan.md); the tests pass, being dog-fooded. The sounds
   were chosen by ear on a trial page; to be heard on the phone. Added
   2026-12-26, tests to be run: a knock when Lichess has the move you sent.
+- A notification for a new game as Black, before White's first move: approved
+  and written (2026-12-30, new-game-as-black-plan.md); tests to be run, to be
+  seen when a seek is accepted.
 - The lightbulb greyed out on the Analysis board, and a last tab of their own
   for the finished games: approved and written (2026-12-30,
   anonymous-bulb-plan.md); tests to be run, to be tried.

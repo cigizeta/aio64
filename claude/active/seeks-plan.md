@@ -74,7 +74,8 @@ nowhere, go away.
 
 ## Notifications: unchanged
 
-As White: "New game. Your turn.". As Black: at the opponent's first move.
+As White: "New game. Your turn.". As Black: at the opponent's first move
+(superseded 2026-12-30: at once too, see new-game-as-black-plan.md).
 
 ## Code
 
