@@ -54,7 +54,6 @@ import io.github.cigizeta.aio64.ui.AnalysisState
 import io.github.cigizeta.aio64.ui.GitHubState
 import io.github.cigizeta.aio64.ui.NotesState
 import io.github.cigizeta.aio64.ui.PortraitSettings
-import io.github.cigizeta.aio64.ui.PortraitTab
 import io.github.cigizeta.aio64.ui.SettingsSection
 import io.github.cigizeta.aio64.toast.SCHEME
 import io.github.cigizeta.aio64.toast.registerScheme
@@ -173,7 +172,10 @@ fun main(args: Array<String>) {
     // The account first: setting it goes to page 1.
     state.filterFinished(saved?.finishedAccount)
     state.finishedPage = saved?.finishedPage ?: 0
-    state.analysisTab = PortraitTab.entries.firstOrNull { it.name == saved?.analysisTab } ?: PortraitTab.Moves
+    if (saved != null) {
+        state.analysisTab = saved.tabOfAnalysis()
+        state.finishedTab = saved.tabOfFinished()
+    }
     state.aiApp = currentSettings.aiApp
     state.seekChoices = currentSettings.seek.normalized()
     state.soundOn = currentSettings.sound
@@ -453,7 +455,10 @@ fun main(args: Array<String>) {
         }
 
         fun snapshot() = state.trees.toSession(windowState.toSaved(), state::realMoves)
-            .copy(place = state.place, finishedPage = state.finishedPage, finishedAccount = state.finishedAccount, analysisTab = state.analysisTab.name)
+            .copy(
+                place = state.place, finishedPage = state.finishedPage, finishedAccount = state.finishedAccount,
+                analysisTab = state.analysisTab.name, finishedTab = state.finishedTab.name,
+            )
 
         // One game stream at most: the live game on the board, followed from
         // when it is shown until another board is.

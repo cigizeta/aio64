@@ -93,6 +93,15 @@ class CalculationTest {
     }
 
     @Test
+    fun theOngoingGameAndItsCalculationHaveTheSameTabs() {
+        val inPlay = listOf(PortraitTab.Moves, PortraitTab.Explorer, PortraitTab.Wikibook, PortraitTab.Notes)
+        val state = playing()
+        assertEquals(inPlay, PortraitTab.entries.filter(state::hasTab))
+        state.calculate()
+        assertEquals(inPlay, PortraitTab.entries.filter(state::hasTab))
+    }
+
+    @Test
     fun itStartsFromAnyPositionAndOnEitherTurn() {
         val state = playing(listOf("e2e4"))
         assertFalse(state.canMoveHere(), "the opponent's turn")

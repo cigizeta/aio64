@@ -160,6 +160,14 @@ class WatchedGameTest {
     }
 
     @Test
+    fun aWatchedGameHasOnlyItsMoves() {
+        for (over in listOf(false, true)) {
+            val (state, _) = state(tree(betweenBots = true, over = over))
+            assertEquals(listOf(PortraitTab.Moves), PortraitTab.entries.filter(state::hasTab))
+        }
+    }
+
+    @Test
     fun theWatchedAccountIsAtTheBottomWhiteWhenBothAre() {
         assertFalse(opened(listed(bot, human)).tree.flipped)
         assertTrue(opened(listed(human, bot)).tree.flipped)

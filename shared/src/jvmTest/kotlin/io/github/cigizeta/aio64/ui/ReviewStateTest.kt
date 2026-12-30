@@ -622,6 +622,17 @@ class ReviewStateTest {
     }
 
     @Test
+    fun onlyAStoredGameHasTheReviewTab() {
+        val state = state(FakeGames(record))
+        assertEquals(PortraitTab.entries - PortraitTab.Review, PortraitTab.entries.filter(state::hasTab))
+        state.openPlayed(record)
+        assertEquals(PortraitTab.entries.toList(), PortraitTab.entries.filter(state::hasTab))
+        // Too short to review: its tab says so.
+        state.openPlayed(record.copy(siteId = "g2", moves = listOf("e2e4")))
+        assertTrue(state.hasTab(PortraitTab.Review))
+    }
+
+    @Test
     fun noReviewWithoutAnEngineThatCanReview() {
         val state = state(FakeGames(record), BoardEngine(reviewer = null))
         state.openPlayed(record)

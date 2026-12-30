@@ -10,6 +10,7 @@ import io.github.cigizeta.aio64.chess.Trees
 import io.github.cigizeta.aio64.settings.Account
 import io.github.cigizeta.aio64.ui.HomeTab
 import io.github.cigizeta.aio64.ui.PortraitPlace
+import io.github.cigizeta.aio64.ui.PortraitTab
 import kotlinx.serialization.Serializable
 
 /** What session.json holds: the open trees and the window. */
@@ -29,9 +30,12 @@ data class Session(
     val finishedPage: Int = 0,
     /** Portrait: the account Finished games is filtered by; null for all. */
     val finishedAccount: Account? = null,
-    /** The analysis boards' tab last shown, by name (PortraitTab); null
-     * for the moves. Kept by the desktop only. */
+    /** The Analysis board's tab last shown, by name (PortraitTab); null
+     * for the moves. Kept by the desktop only. Older sessions: the finished
+     * games' too. */
     val analysisTab: String? = null,
+    /** The same for the finished games. */
+    val finishedTab: String? = null,
 )
 
 /** One tree as PGN (headers, moves, variations), plus what PGN cannot
@@ -138,6 +142,15 @@ fun Session.portraitPlace(): PortraitPlace = place ?: when {
     finishedShown -> PortraitPlace(HomeTab.Finished, board = false)
     else -> PortraitPlace(board = true)
 }
+
+/** The Analysis board's tab. Not Game review, which it lacks: an older
+ * session may name it, from a finished game. */
+fun Session.tabOfAnalysis(): PortraitTab = tabNamed(analysisTab).takeIf { it != PortraitTab.Review } ?: PortraitTab.Moves
+
+/** The finished games' tab. */
+fun Session.tabOfFinished(): PortraitTab = tabNamed(finishedTab)
+
+private fun tabNamed(name: String?) = PortraitTab.entries.firstOrNull { it.name == name } ?: PortraitTab.Moves
 
 /** Convenience for a fresh start. */
 fun freshTrees(): Trees = Trees(GameTree())

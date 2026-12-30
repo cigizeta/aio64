@@ -12,6 +12,7 @@ import io.github.cigizeta.aio64.settings.Site
 import io.github.cigizeta.aio64.ui.HomeTab
 import io.github.cigizeta.aio64.ui.ListScroll
 import io.github.cigizeta.aio64.ui.PortraitPlace
+import io.github.cigizeta.aio64.ui.PortraitTab
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -68,6 +69,23 @@ class SessionTest {
         val loaded = assertNotNull(SessionStore(dir).load())
         assertEquals(3, loaded.finishedPage)
         assertEquals(account, loaded.finishedAccount)
+    }
+
+    @Test
+    fun theAnalysisBoardAndTheFinishedGamesKeepTheirOwnTabs() {
+        val dir = Files.createTempDirectory("aio64-session-test")
+        SessionStore(dir).save(Session(analysisTab = "AskAi", finishedTab = "Review"))
+        val loaded = assertNotNull(SessionStore(dir).load())
+        assertEquals(PortraitTab.AskAi, loaded.tabOfAnalysis())
+        assertEquals(PortraitTab.Review, loaded.tabOfFinished())
+    }
+
+    @Test
+    fun anOlderSessionsTabIsTheAnalysisBoardsButNeverGameReview() {
+        assertEquals(PortraitTab.Explorer, Session(analysisTab = "Explorer").tabOfAnalysis())
+        assertEquals(PortraitTab.Moves, Session(analysisTab = "Explorer").tabOfFinished())
+        assertEquals(PortraitTab.Moves, Session(analysisTab = "Review").tabOfAnalysis())
+        assertEquals(PortraitTab.Moves, Session().tabOfAnalysis())
     }
 
     @Test

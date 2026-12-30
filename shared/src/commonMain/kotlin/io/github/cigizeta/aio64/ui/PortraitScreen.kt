@@ -178,23 +178,43 @@ fun PortraitScreen(
     // engine: not in your own games, nor in a watched one against a human.
     val watched = tree.watched != null
     val withEngine = state.engineAllowed
+    // A stored finished game, not the Analysis board.
+    val finished = state.reviewKey() != null
     // Saveable: kept while Settings is shown in place of this screen. The
-    // analysis boards keep their last tab; the playing board always opens on
-    // the moves (developer), and keeps its tab into a calculation and back.
-    // Starts from the state's, which the desktop's session restores.
+    // Analysis board and the finished games each keep their last tab; the
+    // playing board always opens on the moves (developer), and keeps its tab
+    // into a calculation and back. They start from the state's, which the
+    // desktop's session restores.
     var analysisTab by rememberSaveable { mutableStateOf(state.analysisTab) }
-    SideEffect { state.analysisTab = analysisTab }
+    var finishedTab by rememberSaveable { mutableStateOf(state.finishedTab) }
+    SideEffect {
+        state.analysisTab = analysisTab
+        state.finishedTab = finishedTab
+    }
     var playTab by remember(ownGame, ongoing, state.finishedShown) { mutableStateOf(PortraitTab.Moves) }
     // A board opened for one of its tabs (a note, a review): that tab, from
     // the first frame on, whatever was open.
     val wanted = state.wantedTab.takeIf { state.boardShown }
+    val keepTab: (PortraitTab) -> Unit = {
+        when {
+            ownGame -> playTab = it
+            finished -> finishedTab = it
+            else -> analysisTab = it
+        }
+    }
     LaunchedEffect(wanted) {
         if (wanted == null) return@LaunchedEffect
-        if (ownGame) playTab = wanted else analysisTab = wanted
+        keepTab(wanted)
         state.wantedTab = null
     }
-    // A watched game has only its moves.
-    val tab = if (watched) PortraitTab.Moves else wanted ?: if (ownGame) playTab else analysisTab
+    val tab = when {
+        // A watched game has only its moves.
+        watched -> PortraitTab.Moves
+        wanted != null -> wanted
+        ownGame -> playTab
+        finished -> finishedTab
+        else -> analysisTab
+    }
     // In Ask AI the keyboard covers the screen's lower part and nothing moves
     // (it jumped, developer) but the question's field, which rises on it. The
     // other tabs make room: the finished games' filter would be covered.
@@ -333,7 +353,7 @@ fun PortraitScreen(
         val select = { it: PortraitTab ->
             // The open tab's own symbol too: a way out of the field.
             focus.clearFocus()
-            if (ownGame) playTab = it else analysisTab = it
+            keepTab(it)
         }
         // The tab's area: the open tab, or what must be answered first.
         val panel: @Composable (Modifier) -> Unit = { area ->
@@ -398,7 +418,7 @@ fun PortraitScreen(
                         if (live) PlayBottomBar(state, under) else BottomBar(state, under)
                     }
                     Column(Modifier.weight(1f).fillMaxHeight()) {
-                        PortraitTabs(state, tab, ownGame, onSelect = select, tabs)
+                        PortraitTabs(state, tab, onSelect = select, tabs)
                         panel(Modifier.fillMaxWidth().weight(1f))
                     }
                 }
@@ -443,7 +463,7 @@ fun PortraitScreen(
             engineLines()
             boardWithBar()
             Spacer(Modifier.height(underBoard))
-            PortraitTabs(state, tab, ownGame, onSelect = select, tabs)
+            PortraitTabs(state, tab, onSelect = select, tabs)
             // The tab's area always takes the rest of the height, so the
             // bottom bar stays at the bottom even when a tab draws nothing.
             panel(Modifier.fillMaxWidth().weight(1f))
@@ -504,11 +524,11 @@ internal fun PortraitDialog(onDismiss: () -> Unit, content: @Composable () -> Un
 private fun PortraitTabs(
     state: AnalysisState,
     tab: PortraitTab,
-    /** Your ongoing game, or a calculation in it. */
-    ownGame: Boolean,
     onSelect: (PortraitTab) -> Unit,
     modifier: Modifier,
 ) {
+    // What the board is can change without a new state object.
+    state.revision
     // No Engine tab: its lines are above the board, its chip in the bottom
     // bar (developer, 2026-12-23). The same six symbols on every board, each
     // in its place; those the board lacks, for now or for good, are greyed
@@ -517,12 +537,7 @@ private fun PortraitTabs(
     // the symbol, below it.
     PrimaryTabRow(selectedTabIndex = tab.ordinal, modifier = modifier, indicator = {}) {
         PortraitTab.entries.forEach {
-            val enabled = when {
-                it == PortraitTab.Moves -> true
-                // A watched game has only its moves, once over too.
-                state.tree.watched != null -> false
-                else -> !ownGame || it.inPlay
-            }
+            val enabled = state.hasTab(it)
             // The names stay, for screen readers.
             Tab(
                 selected = tab == it,

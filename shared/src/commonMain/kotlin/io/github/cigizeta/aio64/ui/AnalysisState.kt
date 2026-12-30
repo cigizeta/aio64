@@ -298,14 +298,30 @@ class AnalysisState(val trees: Trees = Trees()) {
      * shown, and in the session. */
     var finishedPage by mutableStateOf(0)
 
-    /** The analysis boards' tab last shown: where a board opens, and kept in
-     * the session by the desktop. */
+    /** The Analysis board's tab last shown: where it opens, and kept in the
+     * session by the desktop. Never Game review, which it lacks. */
     var analysisTab by mutableStateOf(PortraitTab.Moves)
 
+    /** The same for the finished games: a memory of their own, so that a
+     * look at the Analysis board does not change it (developer, 2026-12-30). */
+    var finishedTab by mutableStateOf(PortraitTab.Moves)
+
     /** The tab the board just opened must show, whatever tab was open: the
-     * screen takes it and sets it back to null. Not by [analysisTab], which
-     * the screen writes, with the tab it remembers. */
+     * screen takes it and sets it back to null. Not by [analysisTab] or
+     * [finishedTab], which the screen writes, with the tabs it remembers. */
     var wantedTab by mutableStateOf<PortraitTab?>(null)
+
+    /** Whether the board shown has [tab]; the others are greyed out. */
+    fun hasTab(tab: PortraitTab): Boolean = when {
+        tab == PortraitTab.Moves -> true
+        // A watched game has only its moves, once over too.
+        tree.watched != null -> false
+        // Your ongoing game, or a calculation in it.
+        isLive || calculating -> tab.inPlay
+        // Only a stored finished game can be reviewed (developer, 2026-12-30).
+        tab == PortraitTab.Review -> reviewKey() != null
+        else -> true
+    }
 
     /** The first game of the Finished games page last read ("site/id"),
      * and [gamesRevision] then: after a sync, the page is the one this
