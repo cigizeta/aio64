@@ -3,6 +3,7 @@ package io.github.cigizeta.aio64.notes
 import io.github.cigizeta.aio64.chess.Position
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
@@ -12,23 +13,54 @@ class NoteFileTest {
     private fun after(vararg uci: String): Position =
         uci.fold(Position.start()) { p, m -> p.play(p.moveFromUci(m)!!) }
 
+    private val kings = "4k3-8-8-8-8-8-8-4K3_w_-_-"
+
     @Test
-    fun aPositionIsAFileNameAndBack() {
-        val names = mapOf(
-            after("e2e4") to
-                "rnbqkbnr-pppppppp-8-8-4P3-8-PPPP1PPP-RNBQKBNR_b_KQkq_-.md",
-            after("e2e4", "e7e6", "d2d4") to
-                "rnbqkbnr-pppp1ppp-4p3-8-3PP3-8-PPP2PPP-RNBQKBNR_b_KQkq_-.md",
-            after("e2e4", "e7e5", "g1f3", "b8c6", "f1c4") to
-                "r1bqkbnr-pppp1ppp-2n5-4p3-2B1P3-5N2-PPPP1PPP-RNBQK2R_b_KQkq_-.md",
-            after("e2e4", "a7a6", "e4e5", "d7d5") to
-                "rnbqkbnr-1pp1pppp-p7-3pP3-8-8-PPPP1PPP-RNBQKBNR_w_KQkq_d6.md",
+    fun base32AsInTheRfc() {
+        val examples = mapOf(
+            "" to "", "f" to "my", "fo" to "mzxq", "foo" to "mzxw6",
+            "foob" to "mzxw6yq", "fooba" to "mzxw6ytb", "foobar" to "mzxw6ytboi",
         )
-        for ((position, name) in names) {
-            val key = noteKey(position)
-            assertEquals("notes/$name", notePath(key))
-            assertEquals(key, noteKeyAt("notes/$name"))
+        for ((text, encoded) in examples) {
+            assertEquals(encoded, base32(text))
+            assertEquals(text, fromBase32(encoded))
+        }
+        assertNull(fromBase32("MZXW6"))
+        assertNull(fromBase32("mzxw1"))
+    }
+
+    @Test
+    fun aPositionIsAKeyAndAFileNameAndBack() {
+        val keys = mapOf(
+            Position.start() to
+                "rnbqkbnr-pppppppp-8-8-8-8-PPPPPPPP-RNBQKBNR_w_KQkq_-",
+            after("e2e4", "e7e5", "g1f3", "b8c6", "f1c4") to
+                "r1bqkbnr-pppp1ppp-2n5-4p3-2B1P3-5N2-PPPP1PPP-RNBQK2R_b_KQkq_-",
+            after("e2e4", "a7a6", "e4e5", "d7d5") to
+                "rnbqkbnr-1pp1pppp-p7-3pP3-8-8-PPPP1PPP-RNBQKBNR_w_KQkq_d6",
+            Position.fromFen("4k3/8/8/8/8/8/8/4K3 w - - 0 1")!! to kings,
+        )
+        for ((position, key) in keys) {
+            assertEquals(key, noteKey(position))
+            assertEquals("notes/${base32(position.noteFen)}.md", notePath(key))
+            assertEquals(key, noteKeyAt(notePath(key)))
             assertEquals(position.noteFen, notePosition(key)?.noteFen)
+        }
+        // Written out: the exporter must find the same name.
+        assertEquals("notes/grvtglzyf44c6obphaxtqlzyf42ewmzao4qc2ibn.md", notePath(kings))
+    }
+
+    @Test
+    fun namesDifferAlsoWithoutCapitals() {
+        val pairs = listOf(
+            "4k3-8-8-8-8-8-8-N3K3_w_-_-" to "4k3-8-8-8-8-8-8-n3K3_w_-_-",
+            "r3k2r-8-8-8-8-8-8-R3K2R_w_KQ_-" to "r3k2r-8-8-8-8-8-8-R3K2R_w_kq_-",
+        )
+        for ((a, b) in pairs) {
+            assertEquals(a.lowercase(), b.lowercase())
+            assertNotEquals(notePath(a).lowercase(), notePath(b).lowercase())
+            assertEquals(a, noteKeyAt(notePath(a)))
+            assertEquals(b, noteKeyAt(notePath(b)))
         }
     }
 
@@ -55,8 +87,19 @@ class NoteFileTest {
     fun otherFilesAreNoNotes() {
         assertNull(noteKeyAt("README.md"))
         assertNull(noteKeyAt("notes/README.md"))
-        assertNull(noteKeyAt("notes/4k3-8-8-8-8-8-8-4K3_w_-_-.txt"))
-        assertNull(noteKeyAt("other/4k3-8-8-8-8-8-8-4K3_w_-_-.md"))
+        val name = base32("4k3/8/8/8/8/8/8/4K3 w - -")
+        assertEquals(kings, noteKeyAt("notes/$name.md"))
+        assertNull(noteKeyAt("notes/$name.txt"))
+        assertNull(noteKeyAt("other/$name.md"))
+        assertNull(noteKeyAt("notes/${name.uppercase()}.md"))
+        // The name before Base32, and that name in Base32.
+        assertNull(noteKeyAt("notes/$kings.md"))
+        assertNull(noteKeyAt("notes/${base32(kings)}.md"))
+        assertNull(noteKeyAt("notes/${base32("not a position")}.md"))
+        // The same FEN, but with a last bit that should be 0.
+        val start = notePath(noteKey(Position.start())).removeSuffix(".md")
+        assertEquals('q', start.last())
+        assertNull(noteKeyAt(start.dropLast(1) + "r.md"))
         // No white king; castling in another order; a right without its rook.
         assertNull(notePosition("4k3-8-8-8-8-8-8-8_w_-_-"))
         assertNull(notePosition("rnbqkbnr-pppppppp-8-8-4P3-8-PPPP1PPP-RNBQKBNR_b_kqKQ_-"))
@@ -68,9 +111,18 @@ class NoteFileTest {
     @Test
     fun theContentAsWritten() {
         val content = NoteContent("What matters.\n\n- A plan\n")
-        val file = "---\n---\n\nWhat matters.\n\n- A plan\n"
-        assertEquals(file, content.write())
+        val file = "---\nfen: 4k3/8/8/8/8/8/8/4K3 w - -\n---\n\nWhat matters.\n\n- A plan\n"
+        assertEquals(file, content.write(kings))
         assertEquals(NoteContent("What matters.\n\n- A plan"), NoteContent.read(file))
+    }
+
+    @Test
+    fun theFenIsWrittenOnceAndFromTheKey() {
+        val right = "---\nfen: 4k3/8/8/8/8/8/8/4K3 w - -\nweight: 3\n---\n\nText.\n"
+        assertEquals(right, NoteContent.read(right)?.write(kings))
+        // None yet, and another position's, not on the first line.
+        assertEquals(right, NoteContent.read("---\nweight: 3\n---\n\nText.\n")?.write(kings))
+        assertEquals(right, NoteContent.read("---\nweight: 3\nfen: 8/8 b - -\n---\n\nText.\n")?.write(kings))
     }
 
     @Test
@@ -81,17 +133,17 @@ class NoteFileTest {
 
     @Test
     fun unknownHeaderFieldsAreWrittenBack() {
-        val file = "---\ntags:\n  - gambit\n  draft: true\nweight: 3\n---\n\nText.\n"
+        val file = "---\nfen: 4k3/8/8/8/8/8/8/4K3 w - -\ntags:\n  - gambit\n  draft: true\nweight: 3\n---\n\nText.\n"
         val content = assertNotNull(NoteContent.read(file))
-        assertEquals(file, content.write(), "the nested draft is another field")
+        assertEquals(file, content.write(kings), "the nested draft is another field")
         // The one older versions wrote goes.
-        assertEquals(content, NoteContent.read(file.replace("---\ntags", "---\ndraft: false\ntags")))
+        assertEquals(content, NoteContent.read(file.replace("\ntags", "\ndraft: false\ntags")))
     }
 
     @Test
     fun aRuleInTheTextIsNotTheHeadersEnd() {
         val content = NoteContent("Above.\n\n---\n\nBelow.")
-        assertEquals(content, NoteContent.read(content.write()))
+        assertEquals(content, NoteContent.read(content.write(kings)))
     }
 
     @Test

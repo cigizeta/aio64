@@ -317,7 +317,7 @@ class NotesState(
         } else if (before?.sha == null || before.text != clean) {
             val content = NoteContent(clean, before?.header.orEmpty())
             val sha = try {
-                write(remote, key, before?.sha, content.write())!!
+                write(remote, key, before?.sha, content.write(key))!!
             } catch (e: StaleNoteException) {
                 // The same text there, only the header differs: that note is
                 // taken as it is. Nothing to ask.

@@ -70,7 +70,7 @@ class GitHubTest {
 
     private val key = noteKey(Position.start())
     private val repo = "/repos/alice/notes"
-    private val file = "$repo/contents/notes/$key.md"
+    private val file = "$repo/contents/${notePath(key)}"
 
     @Test
     fun aTokenIsKeptUntilRemoved() {
@@ -110,7 +110,7 @@ class GitHubTest {
         on(
             "GET $repo/git/trees/trunk?recursive=1",
             200 to """{"truncated":false,"tree":[{"path":"README.md","type":"blob","sha":"r"},
-                {"path":"notes","type":"tree","sha":"t"},{"path":"notes/$key.md","type":"blob","sha":"n"}]}""",
+                {"path":"notes","type":"tree","sha":"t"},{"path":"${notePath(key)}","type":"blob","sha":"n"}]}""",
         )
         assertEquals(mapOf(key to "n"), connected().notes("alice/notes").list())
         assertTrue(asked.none { it.startsWith("POST $repo") }, "reading makes no branch")

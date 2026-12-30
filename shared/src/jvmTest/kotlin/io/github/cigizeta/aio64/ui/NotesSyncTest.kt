@@ -38,7 +38,7 @@ class NotesSyncTest {
         }
 
         fun set(key: String, text: String, header: List<String> = emptyList()) =
-            put(key, NoteContent(text, header).write())
+            put(key, NoteContent(text, header).write(key))
 
         private fun put(key: String, content: String): String {
             val sha = "sha of $content"
@@ -507,7 +507,10 @@ class NotesSyncTest {
         assertEquals(0, github.writes)
 
         phone.write("text, changed")
-        assertEquals("---\nunknown: 1\n---\n\ntext, changed\n", github.files.getValue(key).content)
+        assertEquals(
+            "---\nfen: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -\nunknown: 1\n---\n\ntext, changed\n",
+            github.files.getValue(key).content,
+        )
     }
 
     @Test
