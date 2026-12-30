@@ -26,6 +26,11 @@ tried. Next, in this order:
    to the trash.
 4. Merge `geronimo` into `main`.
 
+**The Chess Zibaldone** (developer, 2026-12-30), the book made from the notes by
+the exporter, is being designed. First, in Aio64, variations in the notes' lines
+of moves (note-variations-plan.md): approved and written, tests to be run, to be
+tried.
+
 Not confirmed: Settings' repository field no longer selected by itself on
 return to the app before a token is there (seen once on the phone, then fixed).
 The tests last passed before the engine's lines were hidden (layout only).

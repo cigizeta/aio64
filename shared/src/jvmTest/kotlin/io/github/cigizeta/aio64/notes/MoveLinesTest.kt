@@ -150,6 +150,57 @@ class MoveLinesTest {
     }
 
     @Test
+    fun aVariationReplacesTheMoveBeforeIt() {
+        assertRight("[e4 e5; Nf3 (f4 exf4;) Nc6;]")
+        assertRight("[e4 (d4 d5;) e5;]")
+        assertRight("[e4 (d4) (c4) e5;]")
+        assertRight("[e4 e5; (c5; Nf3) Nf3]")
+        assertRight("[e4 e5; (c5; Nf3 (Nc3 Nc6;) d6;) Nf3]")
+        assertRight("[c5; (e5; Nf3) Nf3 d6;]", after("e2e4"))
+        assertRight("[e4(d4)e5;]")
+        assertRight("[e4 e5; Nf3 (f4 exf4; =) Nc6; ⩲]")
+        assertRight("[e4 (d4) =]")
+        assertRight("(as in the Sicilian) [e4 c5;] (Nf9)")
+    }
+
+    @Test
+    fun aMistakeInAVariationStaysThere() {
+        assertEquals(listOf("e5" to "illegal move"), marks("[e4 (e5) e5;]"))
+        assertEquals(
+            listOf("Ke6" to "illegal move", ";" to null, "Ke6" to "illegal move", ";" to null),
+            marks("[e4 (d4 Ke6;) Ke6;]"),
+        )
+        assertEquals(
+            listOf(";" to "semicolon only after a Black move", "d5;" to null),
+            marks("[e4 (d4; d5;) e5;]"),
+        )
+        assertEquals(listOf("d5" to "semicolon missing after d5"), marks("[e4 (d4 d5) e5;]"))
+        assertEquals(listOf("(" to "empty variation"), marks("[e4 () e5;]"))
+        assertEquals(listOf("=" to "no move before ="), marks("[e4 (=) e5;]"))
+    }
+
+    @Test
+    fun afterAMistakeInTheLineItsVariationsAreNotChecked() {
+        assertEquals(
+            listOf("Ke3" to "illegal move", "(f4) Nc6;" to null),
+            marks("[e4 e5; Ke3 (f4) Nc6;]"),
+        )
+        assertWrong("e5", "semicolon missing after e5", "[e4 e5 (c5; Nf3); Nf3]")
+        assertWrong(";", "semicolon only after a Black move", "[e4 e5; (c5; Nf3); Nf3]")
+        assertWrong("=", "the evaluation comes last", "[e4 = (d4)]")
+        assertWrong("(", "no move before (", "[(e4) d4]")
+    }
+
+    @Test
+    fun roundBracketsComeInPairs() {
+        assertEquals(listOf("(" to ") missing", "d4 d5;" to null), marks("[e4 (d4 d5;]"))
+        assertEquals(listOf("(" to ") missing", "d4 (c4) e5;" to null), marks("[e4 (d4 (c4) e5;]"))
+        assertEquals(listOf(")" to "( missing", "Nf3" to null), marks("[e4 e5;) Nf3]"))
+        // What comes before is checked.
+        assertWrong("Ke3", "illegal move", "[Ke3 (d4]")
+    }
+
+    @Test
     fun bracketsComeInPairs() {
         assertWrong("[]", "empty brackets", "[]")
         assertWrong("[ ]", "empty brackets", "[ ]")

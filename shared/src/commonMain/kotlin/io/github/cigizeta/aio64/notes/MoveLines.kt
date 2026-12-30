@@ -16,6 +16,10 @@ import kotlin.math.abs
  * Stricter than moveFromSan, which reads other people's PGN: a semicolon after
  * every Black move, the last too, and the signs of check and mate exactly when
  * they are true. Only a capture may be shorter: "x" left out, a pawn's as "fg".
+ *
+ * A variation, in round brackets, replaces the move just before it, as in PGN
+ * (developer, 2026-12-30): "[e4 e5; Nf3 (f4 exf4;) Nc6;]". The semicolon stays
+ * right after the Black move, so before the variation that replaces it.
  */
 
 /** The judgements on a position, at a line's end, as chess books print them:
@@ -32,8 +36,8 @@ private val ACCEPTED = EVALUATIONS + listOf("+-", "-+")
 data class MoveMark(val start: Int, val end: Int, val reason: String?)
 
 /** What is wrong in the lines of moves of [text], a note on [position]; empty
- * when nothing is. Only the first mistake of each line: after it the position
- * is not known. */
+ * when nothing is. Only the first mistake of each line, and of each variation:
+ * after it the position is not known. */
 fun checkMoveLines(text: String, position: Position): List<MoveMark> {
     val marks = mutableListOf<MoveMark>()
     var i = 0
@@ -76,10 +80,10 @@ fun List<MoveMark>.movedTo(old: String, new: String): List<MoveMark> {
     }
 }
 
-private val PARAGRAPH_END =Regex("""\n[ \t\r]*\n""")
+private val PARAGRAPH_END = Regex("""\n[ \t\r]*\n""")
 
-/** A semicolon, or what stands between spaces and semicolons. */
-private val TOKEN = Regex(""";|[^\s;]+""")
+/** A semicolon, a round bracket, or what stands between them and spaces. */
+private val TOKEN = Regex("""[;()]|[^\s;()]+""")
 
 /** The line between the brackets at [open] and [close]. */
 private fun checkLine(text: String, open: Int, close: Int, start: Position): List<MoveMark> {
@@ -87,39 +91,86 @@ private fun checkLine(text: String, open: Int, close: Int, start: Position): Lis
         .map { Token(it.value, open + 1 + it.range.first) }
         .toList()
     if (tokens.isEmpty()) return listOf(MoveMark(open, close + 1, "empty brackets"))
+    return LineChecker(tokens).check(start)
+}
 
-    /** The mistake is in [tokens] at [at]: the rest is not checked. */
-    fun wrong(at: Int, reason: String): List<MoveMark> {
-        val mistake = MoveMark(tokens[at].start, tokens[at].end, reason)
-        val next = tokens.getOrNull(at + 1) ?: return listOf(mistake)
-        return listOf(mistake, MoveMark(next.start, tokens.last().end, null))
+/** Checks a line's [tokens], by recursive descent: a sequence of moves, and in
+ * it, between round brackets, the variations, sequences too. */
+private class LineChecker(private val tokens: List<Token>) {
+    /** Where each "(" is closed; one that never is, is not here. */
+    private val closing: Map<Int, Int> = buildMap {
+        val opened = ArrayDeque<Int>()
+        for ((i, token) in tokens.withIndex()) {
+            if (token.text == "(") opened.addLast(i)
+            if (token.text == ")") opened.removeLastOrNull()?.let { put(it, i) }
+        }
     }
 
-    var position = start
-    var blackMove = -1 // Still without its semicolon.
-    var evaluation = -1
-    for ((i, token) in tokens.withIndex()) {
-        if (token.text == ";") {
-            if (blackMove < 0) return wrong(i, "semicolon only after a Black move")
-            blackMove = -1
-            continue
+    /** In the order of the text. */
+    private val marks = mutableListOf<MoveMark>()
+
+    fun check(start: Position): List<MoveMark> {
+        checkSequence(0, tokens.size, start, variation = false)
+        return marks
+    }
+
+    /** The moves from [from] to [end], excluded, played from [start]. Stops at
+     * their first mistake: whoever called goes on, its own position is known. */
+    private fun checkSequence(from: Int, end: Int, start: Position, variation: Boolean) {
+        /** The mistake is at [at]: the rest of the sequence is not checked. */
+        fun wrong(at: Int, reason: String) {
+            marks += MoveMark(tokens[at].start, tokens[at].end, reason)
+            if (at + 1 < end) marks += MoveMark(tokens[at + 1].start, tokens[end - 1].end, null)
         }
-        if (blackMove >= 0) return wrong(blackMove, "semicolon missing after ${tokens[blackMove].text}")
-        if (evaluation >= 0) return wrong(evaluation, "the evaluation comes last")
-        if (token.text in ACCEPTED) {
-            evaluation = i
-            continue
-        }
-        when (val read = readMove(token.text, position)) {
-            is Read.Wrong -> return wrong(i, read.reason)
-            is Read.Right -> {
-                if (position.sideToMove == Color.BLACK) blackMove = i
-                position = position.play(read.move)
+
+        var position = start
+        var beforeLastMove: Position? = null // Where a variation starts.
+        var blackMove = -1 // Still without its semicolon.
+        var evaluation = -1
+        var i = from
+        while (i < end) {
+            val token = tokens[i]
+            if (token.text == ";") {
+                if (blackMove < 0) return wrong(i, "semicolon only after a Black move")
+                blackMove = -1
+                i++
+                continue
             }
+            if (blackMove >= 0) return wrong(blackMove, "semicolon missing after ${tokens[blackMove].text}")
+            // One that closes a variation is never met: it is skipped below.
+            if (token.text == ")") return wrong(i, "( missing")
+            val close = closing[i]
+            if (token.text == "(" && close == null) return wrong(i, ") missing")
+            if (evaluation >= 0) return wrong(evaluation, "the evaluation comes last")
+            if (close != null) {
+                val replaced = beforeLastMove ?: return wrong(i, "no move before (")
+                if (close == i + 1) {
+                    marks += MoveMark(token.start, token.end, "empty variation")
+                } else {
+                    checkSequence(i + 1, close, replaced, variation = true)
+                }
+                i = close + 1
+                continue
+            }
+            if (token.text in ACCEPTED) {
+                // Alone in a line it judges the note's position; in a variation, nothing.
+                if (variation && beforeLastMove == null) return wrong(i, "no move before ${token.text}")
+                evaluation = i
+                i++
+                continue
+            }
+            when (val read = readMove(token.text, position)) {
+                is Read.Wrong -> return wrong(i, read.reason)
+                is Read.Right -> {
+                    if (position.sideToMove == Color.BLACK) blackMove = i
+                    beforeLastMove = position
+                    position = position.play(read.move)
+                }
+            }
+            i++
         }
+        if (blackMove >= 0) wrong(blackMove, "semicolon missing after ${tokens[blackMove].text}")
     }
-    if (blackMove >= 0) return wrong(blackMove, "semicolon missing after ${tokens[blackMove].text}")
-    return emptyList()
 }
 
 private class Token(val text: String, val start: Int) {
