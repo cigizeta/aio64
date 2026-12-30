@@ -1,6 +1,6 @@
 # Variations in the notes' lines of moves -- Plan
 
-Status: approved (developer, 2026-12-30); step 1 written, tests to be run. It starts from
+Status: done (developer, 2026-12-30): written, tried and pushed. It starts from
 aio64-notes-variations-spec.md, a spec written in a Claude.ai chat and not kept
 in this repository, and replaces it wherever they differ. It extends
 move-lines-plan.md, whose rules all stay.

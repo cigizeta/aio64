@@ -27,9 +27,10 @@ tried. Next, in this order:
 4. Merge `geronimo` into `main`.
 
 **The Chess Zibaldone** (developer, 2026-12-30), the book made from the notes by
-the exporter, is being designed. First, in Aio64, variations in the notes' lines
-of moves (note-variations-plan.md): approved and written, tests to be run, to be
-tried.
+the exporter, is being designed. The first step, variations in the notes' lines
+of moves in Aio64 (note-variations-plan.md), is done. The exporter's design is
+settled (zibaldone-design.md), and its work goes on in a repository of its own,
+`chess-scriptorium`: nothing left to do here.
 
 Not confirmed: Settings' repository field no longer selected by itself on
 return to the app before a token is there (seen once on the phone, then fixed).
