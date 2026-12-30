@@ -4,6 +4,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.cigizeta.aio64.chess.Color
+import io.github.cigizeta.aio64.chess.Position
+import io.github.cigizeta.aio64.chess.START_FEN
 import io.github.cigizeta.aio64.games.GameRecord
 import io.github.cigizeta.aio64.games.Lichess
 import io.github.cigizeta.aio64.games.Parsed
@@ -60,6 +62,13 @@ class Correspondence(
      * a read saves them again: an ending found meanwhile is yours, not
      * notified. */
     private val acted = mutableSetOf<String>()
+
+    /** A last move (null: none yet) shown on the board in front of the user. */
+    private class Seen(val lastMove: String?)
+
+    /** By game, the last move seen on the board: not notified by a read that
+     * comes after the board was left. */
+    private val seen = mutableMapOf<String, Seen>()
 
     /** The ongoing games: your turn first, then the least time left. */
     var games: List<OngoingGame> by mutableStateOf(emptyList())
@@ -225,6 +234,8 @@ class Correspondence(
         gameJob = scope.launch {
             var full = false
             var opened = 0L
+            // Told only by the full state, and needed for the later ones.
+            var initialFen: String? = null
             followStream(
                 io = io,
                 now = now,
@@ -244,9 +255,16 @@ class Correspondence(
                 val update = LichessPlay.gameUpdate(line)
                 if (update != null) {
                     onGameUpdate(gameId, update)
+                    if (update is GameUpdate.Full) initialFen = update.game.initialFen
+                    val state = when (update) {
+                        is GameUpdate.Full -> update.game.state
+                        is GameUpdate.State -> update.state
+                    }
+                    val news = heard(gameId, initialFen, state)
                     // A move seen here is stored at once by a read, so the
-                    // background job never notifies it later.
-                    if (update is GameUpdate.State) refresh()
+                    // background job never notifies it later. A full state
+                    // with nothing new needs none.
+                    if (news || update is GameUpdate.State) refresh()
                     if (update is GameUpdate.Full) {
                         full = true
                         onSync(gameId, LiveSync.Live)
@@ -261,6 +279,35 @@ class Correspondence(
                 over
             }
         }
+    }
+
+    /**
+     * Game [gameId]'s stream told its [state], from [initialFen] (null: the
+     * standard start): its row in [games] follows at once, without waiting for
+     * a read (developer, 2026-12-30: the opponent had moved before the game
+     * was opened, and the list kept its hourglass). True when the list did
+     * not know this: a read is needed, which also stores it and corrects the
+     * time left. A game over is left to the read that follows.
+     */
+    internal fun heard(gameId: String, initialFen: String?, state: GameState): Boolean {
+        if (state.isOver) return false
+        val lastMove = state.moves.lastOrNull()
+        if (onBoard(gameId)) seen[gameId] = Seen(lastMove)
+        val row = games.firstOrNull { it.gameId == gameId } ?: return true
+        val start = Position.fromFen(initialFen ?: START_FEN)
+        val position = state.moves.fold(start) { before, uci ->
+            before?.moveFromUci(uci)?.let { before?.play(it) }
+        } ?: return true
+        val myTurn = position.sideToMove == row.myColor
+        if (row.lastMove == lastMove && row.isMyTurn == myTurn) return false
+        val millis = if (position.sideToMove == Color.WHITE) state.whiteMillis else state.blackMillis
+        // An unlimited game has no time left, but Lichess sends a huge number.
+        // The rows' times count from the last read: the time since is added.
+        val left = if (row.secondsLeft == null) null else millis?.let { (it + now() - readAt) / 1000 }
+        if (left != null) fromDeadline = fromDeadline + gameId
+        val updated = row.copy(isMyTurn = myTurn, lastMove = lastMove, fen = position.fen, secondsLeft = left)
+        games = sorted(games.map { if (it.gameId == gameId) updated else it })
+        return true
     }
 
     /** The wait before the next try of the game stream; [tryNow] cuts it
@@ -333,6 +380,7 @@ class Correspondence(
      * Also run on its own by the phone's background job. */
     suspend fun readAll() {
         val me = owner() ?: return
+        val seenBefore = seen.toMap()
         val read = withContext(io) { api.ongoing() }
         // The side to move's real time left, from each game's deadline, and
         // your rating; a failed read keeps Lichess's own figure and the
@@ -388,9 +436,18 @@ class Correspondence(
                     // moves and the opponent to start, there was nothing to
                     // answer: "New game" stays until it is seen.
                     onBoard(game.gameId) || (!game.isMyTurn && game.lastMove != null) -> n.cancel(game.gameId)
+                    // Seen on the board, which was left before this read.
+                    seen[game.gameId]?.let { it.lastMove == game.lastMove } == true -> n.cancel(game.gameId)
                     game.gameId in moved -> n.moved(game, before[game.gameId])
                 }
             }
+        }
+        // Another last move since: the one seen is forgotten, or the same move
+        // made again later (a piece going back and forth) would be silenced.
+        // Not one seen while this read was under way: its list may be older.
+        for ((gameId, last) in seenBefore) {
+            val now = listed.firstOrNull { it.gameId == gameId }
+            if (seen[gameId] === last && now?.lastMove != last.lastMove) seen.remove(gameId)
         }
         readAt = now()
         lastRead = wall

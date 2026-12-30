@@ -179,6 +179,59 @@ class MoveNotifierTest {
         assertTrue(notifier.events.isEmpty(), "already notified, or seen: ${notifier.events}")
     }
 
+    private fun state(vararg moves: String) = GameState(
+        moves = moves.toList(), whiteMillis = 100_000, blackMillis = 200_000, status = "started", winner = null,
+        whiteOffersDraw = false, blackOffersDraw = false,
+    )
+
+    @Test
+    fun aMoveSeenOnTheBoardIsNotNotifiedOnceTheBoardIsLeft() = runBlocking {
+        val api = FakeLichessApi()
+        val notifier = Recorder()
+        var board: String? = null
+        val service = Correspondence(
+            api = api, store = MemoryStore(), owner = { me },
+            scope = CoroutineScope(Dispatchers.Unconfined), io = Dispatchers.Unconfined,
+            notifier = notifier, onBoard = { it == board },
+        )
+        api.ongoingGames = listOf(game("a", myTurn = false, "g1f3"))
+        service.readAll()
+        board = "a"
+        service.heard("a", null, state("g1f3", "g8f6"))
+        board = null
+        api.ongoingGames = listOf(game("a", myTurn = true, "g8f6"))
+        service.readAll()
+        assertTrue("moved a" !in notifier.events, "${notifier.events}")
+
+        // The knights go back, and Nf6 is played again: another move.
+        for ((mine, last) in listOf(false to "f3g1", true to "f6g8", false to "g1f3")) {
+            api.ongoingGames = listOf(game("a", myTurn = mine, last))
+            service.readAll()
+        }
+        notifier.events.clear()
+        api.ongoingGames = listOf(game("a", myTurn = true, "g8f6"))
+        service.readAll()
+        assertEquals(listOf("moved a"), notifier.events)
+    }
+
+    @Test
+    fun aMoveHeardWithTheBoardOutOfSightIsNotified() = runBlocking {
+        val api = FakeLichessApi()
+        val notifier = Recorder()
+        val service = Correspondence(
+            api = api, store = MemoryStore(), owner = { me },
+            scope = CoroutineScope(Dispatchers.Unconfined), io = Dispatchers.Unconfined,
+            notifier = notifier, onBoard = { false },
+        )
+        api.ongoingGames = listOf(game("a", myTurn = false, "e2e4"))
+        service.readAll()
+        notifier.events.clear()
+        assertTrue(service.heard("a", null, state("e2e4", "e7e5")))
+        api.ongoingGames = listOf(game("a", myTurn = true, "e7e5"))
+        service.readAll()
+        assertEquals(listOf("moved a"), notifier.events)
+    }
+
     @Test
     fun theOpponentsResignationAfterMyMoveFromHereIsNotified() = runBlocking {
         val api = FakeLichessApi()

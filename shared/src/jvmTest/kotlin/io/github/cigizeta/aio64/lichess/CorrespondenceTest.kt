@@ -11,6 +11,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -234,6 +235,52 @@ class CorrespondenceTest {
         assertNull(service.secondsLeft(byId.getValue("unl")))
         clock = 10_000_000
         assertEquals(0, service.secondsLeft(byId.getValue("mine")), "never below zero")
+    }
+
+    @Test
+    fun theListFollowsTheGameOnTheBoardWithoutARead() = runBlocking {
+        var clock = 0L
+        val api = FakeLichessApi()
+        val service = Correspondence(
+            api = api, store = MemoryStore(), owner = { me }, scope = CoroutineScope(Dispatchers.Unconfined),
+            io = Dispatchers.Unconfined, now = { clock },
+        )
+        fun state(vararg moves: String, status: String = "started") = GameState(
+            moves = moves.toList(), whiteMillis = 100_000, blackMillis = 200_000, status = status, winner = null,
+            whiteOffersDraw = false, blackOffersDraw = false,
+        )
+        fun row(id: String) = service.games.single { it.gameId == id }
+        api.ongoingGames = listOf(
+            game("other", seconds = 500),
+            game("a", myTurn = false).copy(lastMove = "e2e4"),
+            game("unl", myTurn = false, seconds = null).copy(lastMove = "e2e4"),
+        )
+        service.readAll()
+        api.calls.clear()
+        clock = 60_000
+
+        assertFalse(service.heard("a", null, state("e2e4")), "nothing new: no read")
+        assertFalse(service.heard("a", null, state("e2e4", "e7e5", status = "resign")), "over: left to the read")
+        assertFalse(row("a").isMyTurn)
+
+        // The opponent moved: my turn, my clock, sorted again.
+        assertTrue(service.heard("a", null, state("e2e4", "e7e5")))
+        assertTrue(row("a").isMyTurn)
+        assertEquals("e7e5", row("a").lastMove)
+        assertTrue(row("a").fen.startsWith("rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w"))
+        assertEquals(100, service.secondsLeft(row("a")))
+        assertEquals("a", service.games.first().gameId)
+
+        // My own move, once Lichess has it.
+        assertTrue(service.heard("a", null, state("e2e4", "e7e5", "g1f3")))
+        assertFalse(row("a").isMyTurn)
+        assertEquals(200, service.secondsLeft(row("a")))
+
+        assertTrue(service.heard("unl", null, state("e2e4", "e7e5")))
+        assertNull(row("unl").secondsLeft, "still no clock")
+
+        assertTrue(service.heard("new", null, state()), "not listed yet: a read is needed")
+        assertTrue(api.calls.isEmpty())
     }
 
     @Test
