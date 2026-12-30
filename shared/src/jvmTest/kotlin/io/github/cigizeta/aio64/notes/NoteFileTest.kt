@@ -133,11 +133,9 @@ class NoteFileTest {
 
     @Test
     fun unknownHeaderFieldsAreWrittenBack() {
-        val file = "---\nfen: 4k3/8/8/8/8/8/8/4K3 w - -\ntags:\n  - gambit\n  draft: true\nweight: 3\n---\n\nText.\n"
+        val file = "---\nfen: 4k3/8/8/8/8/8/8/4K3 w - -\ntags:\n  - gambit\n  fen: none\nweight: 3\n---\n\nText.\n"
         val content = assertNotNull(NoteContent.read(file))
-        assertEquals(file, content.write(kings), "the nested draft is another field")
-        // The one older versions wrote goes.
-        assertEquals(content, NoteContent.read(file.replace("\ntags", "\ndraft: false\ntags")))
+        assertEquals(file, content.write(kings), "the nested fen is another field")
     }
 
     @Test
@@ -148,13 +146,14 @@ class NoteFileTest {
 
     @Test
     fun windowsLinesAreRead() {
-        assertEquals(NoteContent("One.\nTwo."), NoteContent.read("---\r\ndraft: true\r\n---\r\n\r\nOne.\r\nTwo.\r\n"))
+        val file = "---\r\nweight: 3\r\n---\r\n\r\nOne.\r\nTwo.\r\n"
+        assertEquals(NoteContent("One.\nTwo.", listOf("weight: 3")), NoteContent.read(file))
     }
 
     @Test
     fun withoutAHeaderAFileIsNoNote() {
         assertNull(NoteContent.read(""))
         assertNull(NoteContent.read("Only text.\n"))
-        assertNull(NoteContent.read("---\ndraft: true\n\nNever closed.\n"))
+        assertNull(NoteContent.read("---\nweight: 3\n\nNever closed.\n"))
     }
 }

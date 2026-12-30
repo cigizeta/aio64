@@ -497,8 +497,8 @@ class NotesSyncTest {
     }
 
     @Test
-    fun theOldDraftFieldGoesAtTheNextSave() {
-        github.set(key, "text", header = listOf("draft: true", "unknown: 1"))
+    fun aSaveWritesTheFenAndKeepsUnknownFields() {
+        github.set(key, "text", header = listOf("unknown: 1"))
         val phone = device().notes
         // The same text there: taken as it is, nothing written.
         phone.write("text")

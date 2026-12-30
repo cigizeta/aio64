@@ -115,13 +115,9 @@ data class NoteContent(val text: String, val header: List<String> = emptyList())
         private const val FENCE = "---"
 
         /** Left out when reading, whatever it says: the position is the
-         * file's name, and [write] writes the line again. */
+         * file's name, and [write] writes the line again. Not one nested in
+         * another field, which is indented. */
         private const val FEN_FIELD = "fen:"
-
-        /** Written by Aio64 until 2026-12-29, when draft and fair copy were
-         * dropped: left out, so that it goes at the note's next save. Not one
-         * nested in another field, which is indented. */
-        private const val OLD_FIELD = "draft:"
 
         /** Reads a file; null without a header, as it is then no note. */
         fun read(file: String): NoteContent? {
@@ -131,7 +127,7 @@ data class NoteContent(val text: String, val header: List<String> = emptyList())
             if (end == 0) return null
             return NoteContent(
                 text = noteText(lines.drop(end + 1).joinToString("\n")),
-                header = lines.subList(1, end).filterNot { it.startsWith(FEN_FIELD) || it.startsWith(OLD_FIELD) },
+                header = lines.subList(1, end).filterNot { it.startsWith(FEN_FIELD) },
             )
         }
     }

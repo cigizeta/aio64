@@ -296,7 +296,7 @@ class Correspondence(
         val row = games.firstOrNull { it.gameId == gameId } ?: return true
         val start = Position.fromFen(initialFen ?: START_FEN)
         val position = state.moves.fold(start) { before, uci ->
-            before?.moveFromUci(uci)?.let { before?.play(it) }
+            before?.moveFromUci(uci)?.let { before.play(it) }
         } ?: return true
         val myTurn = position.sideToMove == row.myColor
         if (row.lastMove == lastMove && row.isMyTurn == myTurn) return false

@@ -2,8 +2,8 @@
 
 Status: approved (2026-12-30); the tests pass, the 27 notes are renamed and
 pushed, and the old `draft:` lines are removed from them. The starting position's note
-opens under its new name. Left: Chess Scriptorium reads the new names; then the code
-that ignores `draft:` can go, and the script be deleted. The reasons are in `note-file-names-request.md`.
+opens under its new name. The code that ignored `draft:` is removed too. Left: Chess
+Scriptorium reads the new names; then the script can be deleted. The reasons are in `note-file-names-request.md`.
 
 ## Decided (developer, 2026-12-30)
 
@@ -26,7 +26,7 @@ that ignores `draft:` can go, and the script be deleted. The reasons are in `not
   bits and old names.
 - `NoteContent.write(key)`: `fen: <FEN>` is the header's first line, then the unknown
   lines as they were.
-- `NoteContent.read`: leaves out a `fen:` line that is not indented, as it does `draft:`.
+- `NoteContent.read`: leaves out a `fen:` line that is not indented.
   So the line is never written twice, and the name counts if the two disagree: the line
   is put right at the next save that changes the text.
 - The comments that describe the names are updated.
