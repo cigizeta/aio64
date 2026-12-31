@@ -16,6 +16,14 @@ private val TONES = listOf(1.0 to 1.0, 2.76 to 0.1)
 /** The lowest tone, in hertz. */
 private const val PITCH = 560.0
 
+/** The loudest sample, of 1. Not more, nor a longer [DECAY]: on the desktop the
+ * louder and longer the knock, the more it varied from one move to the next
+ * (developer, 2026-12-31). */
+private const val PEAK = 0.7
+
+/** How fast the lowest tone dies, in seconds. */
+private const val DECAY = 0.016
+
 /** Above this, in hertz, the noise is softened. */
 private const val NOISE_CUTOFF = 3_000.0
 
@@ -37,17 +45,17 @@ val moveSound: ShortArray by lazy {
     val part = 1 - exp(-2 * PI * NOISE_CUTOFF / SOUND_RATE)
     var noise = 0.0
     // The silence that ends it keeps a device from cutting it short.
-    val wave = DoubleArray((0.15 * SOUND_RATE).roundToInt()) { i ->
+    val wave = DoubleArray((0.3 * SOUND_RATE).roundToInt()) { i ->
         val t = i.toDouble() / SOUND_RATE
         // The higher tones die sooner.
         val tones = TONES.sumOf { (ratio, strength) ->
-            strength * sin(2 * PI * PITCH * ratio * t) * exp(-t * ratio / 0.016)
+            strength * sin(2 * PI * PITCH * ratio * t) * exp(-t * ratio / DECAY)
         }
         noise += part * (random.nextDouble() * 2 - 1 - noise)
         val touch = 0.12 * noise * exp(-t / 0.003)
         // Half a millisecond to begin, or it clicks.
         (tones + touch) * minOf(1.0, t / 0.0005)
     }
-    val peak = wave.maxOf { abs(it) }
-    ShortArray(wave.size) { (wave[it] / peak * 0.7 * Short.MAX_VALUE).roundToInt().toShort() }
+    val loudest = wave.maxOf { abs(it) }
+    ShortArray(wave.size) { (wave[it] / loudest * PEAK * Short.MAX_VALUE).roundToInt().toShort() }
 }

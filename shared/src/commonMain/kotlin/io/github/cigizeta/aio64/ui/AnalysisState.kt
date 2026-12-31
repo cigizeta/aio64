@@ -436,9 +436,12 @@ class AnalysisState(val trees: Trees = Trees()) {
         if (soundOn) playSound()
     }
 
-    /** A move made just now, heard only from a board in sight. */
+    /** Whether a move made now would sound: only from a board in sight. */
+    val movesSound: Boolean get() = soundOn && inSight && !boardHidden
+
+    /** A move made just now. */
     private fun sound() {
-        if (soundOn && inSight && !boardHidden) playSound()
+        if (movesSound) playSound()
     }
 
     /** Whether the Explorer shows the table of lines, not the list of moves;

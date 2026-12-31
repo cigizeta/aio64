@@ -122,6 +122,11 @@ class MainActivity : ComponentActivity() {
                     AppState.save(this@MainActivity)
                 }
             }
+            // A board comes in sight, with the sounds on: the sound output
+            // wakes up before the first move, and rests once it is gone.
+            LaunchedEffect(Unit) {
+                snapshotFlow { state.movesSound }.collect { if (it) keepSpeakerAwake() else letSpeakerRest() }
+            }
             // Back: from the board to its list; on a bottom tab, the
             // system's (the app closes). Settings' own Back, registered
             // later, comes first while they are open.
@@ -242,6 +247,8 @@ class MainActivity : ComponentActivity() {
     // Saved here too: Android may kill an app out of sight without notice.
     override fun onStop() {
         AppState.analysis(this).appHidden(true)
+        // Here too, for certain: a sound left on would drain the battery.
+        letSpeakerRest()
         AppState.appShown(this, false)
         AppState.save(this)
         super.onStop()
