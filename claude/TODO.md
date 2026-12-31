@@ -98,13 +98,8 @@ with its plan (to move to `done/` once the developer confirms it):
   written (2026-12-25, open-on-site-plan.md); the tests pass, being
   dog-fooded. The engine's chip on TV with a person playing: settled, the
   greyed empty box, as wherever the engine is off (hide-eval-bar-plan.md).
-- Move sounds, turned on and off in every board's ☰: approved and written
-  (2026-12-25, move-sounds-plan.md); the tests pass, being dog-fooded. The sounds
-  were chosen by ear on a trial page; to be heard on the phone. Added
-  2026-12-26, tests to be run: a knock when Lichess has the move you sent.
-  Added 2026-12-31, tests to be run: `|<`, `>|` and a tap on a move knock too;
-  a softer knock, and on Android a faint noise that keeps the output awake:
-  heard on both devices, being dog-fooded.
+- Move sounds: done (2026-12-31, move-sounds-plan.md), the knock steady on both
+  platforms (developer).
 - The Ongoing list follows the game on the board at once, and a move seen there
   is never notified: approved and written (2026-12-30,
   list-follows-board-plan.md); tests to be run, to be tried.

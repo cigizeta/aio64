@@ -1,6 +1,7 @@
 # Move sounds, turned on and off in ☰ -- Plan
 
-Status: approved and written (2026-12-25); the tests pass, being dog-fooded.
+Status: done (2026-12-31), pushed; the knock is steady on both platforms
+(developer). Not confirmed one by one: the points under "To check".
 
 ## What it does (developer, 2026-12-25)
 
