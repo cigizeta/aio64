@@ -16,12 +16,16 @@ Status: approved and written (2026-12-25); the tests pass, being dog-fooded.
   CC0 recordings on Freesound were considered too: ours stays (developer,
   2026-12-30).
 - **What sounds:** a move you make on a board, a move arriving in your ongoing
-  game or in a watched one, and one step with `<` or `>` (the arrow keys on
-  Windows). Several moves arriving at once make one sound.
+  game or in a watched one, and going to another position: `|<`, `<`, `>`,
+  `>|` (Home, End and the arrow keys on Windows), Live, a tap on a move. One
+  sound however far it goes, none when already there: it is feedback, not a
+  piece knocking (developer, 2026-12-31; at first only `<` and `>` sounded).
+  Considered and dropped: a jump sounding only when it is one step long, as on
+  Lichess's website. Several moves arriving at once make one sound.
 - **Take back sounds**, as `<` does (developer, 2026-12-29);
   not when Aio64 takes a move back by itself.
-- **What is silent:** `|<`, `>|`, a tap on a move, opening a game,
-  flipping the board, and pressing Play.
+- **What is silent:** opening a game or a note's position, flipping the board,
+  and pressing Play.
 - **A move you sent sounds again when Lichess has it** (developer, 2026-12-26):
   once, since it says "sent"; it sounded first when the piece was put down. The
   first news counts: the reply to the send, or the game's stream. If the
@@ -77,7 +81,9 @@ Sound as the first item (it would push down what ☰ is opened for).
    in sight and the board is shown.
 3. **Where it is called:**
    - `play(move)`, and `takeBack()`;
-   - `forward()` and `back()`, if the board moved;
+   - `navigate()`, behind `first()`, `back()`, `forward()`, `last()` and
+     `goTo()`, if the board moved. `openNote` moves the tree directly, so it
+     is silent;
    - `applyLive`: only for a `GameUpdate.State`, never a `Full` (the whole
      game, told on every connection), when the game on the board has more moves
      than before, the last of them the opponent's. So opening a game, coming
@@ -99,7 +105,7 @@ Sound as the first item (it would push down what ☰ is opened for).
    Icons.kt, at the other symbols' size and stroke. The lines between groups
    stay only between groups that are both there.
 7. **Tests**, with a recording `playSound`: every move once, captures and checks too; `<`
-   and `>` sound, and not at the first or last move; `|<`, `>|`, a tap on a move, opening
+   `>`, `|<`, `>|` and a tap on a move sound once, and not when already there; opening
    and flipping are silent; an ongoing game's first news is silent, the
    opponent's next move sounds, your own once more when Lichess has it, not
    when it fails; joining a watched game

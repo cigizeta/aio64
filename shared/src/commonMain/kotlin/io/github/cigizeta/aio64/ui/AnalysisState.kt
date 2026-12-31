@@ -611,14 +611,19 @@ class AnalysisState(val trees: Trees = Trees()) {
         val known = trees.list.firstNotNullOfOrNull { tree ->
             if (trees.kind(tree) == Trees.Kind.ANALYSIS) nodeAt(tree.root, key)?.let { tree to it } else null
         }
+        // The tree is moved directly, not by last() or goTo(): a board opens
+        // in silence.
         when {
             me != null && playing != null -> {
                 openLive(playing, me)
-                last()
+                cancelMove()
+                tree.last()
+                changed()
             }
             known != null -> {
                 selectTree(trees.list.indexOf(known.first))
-                goTo(known.second)
+                tree.goTo(known.second)
+                changed()
             }
             else -> open(
                 GameTree(position.fen).also { if (position.fen != START_FEN) it.origin = GameTree.Origin.FEN },
@@ -1866,25 +1871,22 @@ class AnalysisState(val trees: Trees = Trees()) {
 
     // Stepping through the moves takes back a move waiting for confirmation:
     // what is confirmed is always the move on the board.
-    fun goTo(node: Node) { cancelMove(); tree.goTo(node); changed() }
-    fun first() { cancelMove(); tree.first(); changed() }
-    /** One step sounds, back or forward; the jumps are silent (developer,
-     * 2026-12-25). */
-    fun back() {
+    fun goTo(node: Node) = navigate { tree.goTo(node) }
+    fun first() = navigate { tree.first() }
+    fun back() = navigate { tree.back() }
+    fun forward() = navigate { tree.forward() }
+    fun last() = navigate { tree.last() }
+
+    /** One sound whenever the board moves, by one step or by many: it is
+     * feedback, not a piece knocking (developer, 2026-12-31). */
+    private fun navigate(step: () -> Unit) {
         cancelMove()
         val before = tree.current
-        tree.back()
+        step()
         changed()
         if (tree.current !== before) sound()
     }
-    fun forward() {
-        cancelMove()
-        val before = tree.current
-        tree.forward()
-        changed()
-        if (tree.current !== before) sound()
-    }
-    fun last() { cancelMove(); tree.last(); changed() }
+
     fun flip() { tree.flipped = !tree.flipped; changed() }
 
     /** Another tree: a move waiting for confirmation is taken back, so none

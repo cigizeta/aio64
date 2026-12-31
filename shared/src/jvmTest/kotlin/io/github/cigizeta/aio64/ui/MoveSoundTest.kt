@@ -22,8 +22,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** Which moves sound: those made while the board is looked at, and one step,
- * back or forward. One sound for all. */
+/** What sounds: moves made while the board is looked at, and going to another
+ * position, near or far. One sound for all. */
 class MoveSoundTest {
     private var count = 0
 
@@ -54,21 +54,28 @@ class MoveSoundTest {
     }
 
     @Test
-    fun oneStepSoundsAndAJumpDoesNot() {
+    fun goingToAnotherPositionSoundsOnce() {
         val state = state(GameTree.fromUci(null, listOf("e2e4", "d7d5", "e4d5"))!!)
         state.last()
+        heard()
+        state.first()
+        assertEquals(1, heard(), "a jump makes one sound")
         state.first()
         state.back()
         assertEquals(0, heard(), "already at the start")
         state.last()
-        assertEquals(0, heard())
+        assertEquals(1, heard())
         state.back()
         assertEquals(1, heard())
         state.forward()
         assertEquals(1, heard())
         state.forward()
+        state.last()
         assertEquals(0, heard(), "already at the last move")
         state.goTo(state.tree.root)
+        assertEquals(1, heard(), "a tap on a move")
+        state.goTo(state.tree.root)
+        assertEquals(0, heard(), "already there")
         state.flip()
         assertEquals(0, heard())
         state.forward()
@@ -224,6 +231,7 @@ class MoveSoundTest {
         assertEquals(0, heard())
         state.watchedSettled()
         state.last()
+        heard()
 
         // The stream opened again tells the game from its start.
         told()
