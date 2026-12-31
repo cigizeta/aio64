@@ -144,6 +144,30 @@ is back as it was, on both: one sound (`moveSound`), not one for each platform.
 Accepted by ear (developer): perfect on the phone, fine on Windows at the right
 volume, where a better speaker makes the same knock brighter.
 
+## A softer knock (2026-12-31)
+
+The knock was better on the phone and high-pitched on the desktop (developer).
+Not a fault of ours: both play the same samples, at the same rate, and the
+Android app in the emulator, through the desktop's speaker, was high-pitched
+too. So the phone itself, its speaker or its sound processing, softens the
+knock. The remedy is in the knock: weaker high tones.
+
+Four versions compared by ear on a trial page, on both devices:
+
+| Version | Tones, in hertz (strength) | Noise |
+|---|---|---|
+| Now | 680 (1), 1,877 (0.45), 3,672 (0.2) | 0.35 |
+| A | 680 (1), 1,877 (0.2), 3,672 (0.05) | 0.2, low-passed at 3 kHz |
+| B | 680 (1), 1,877 (0.1) | 0.12, low-passed at 3 kHz |
+| **C, chosen** | 560 (1), 1,546 (0.1) | 0.12, low-passed at 3 kHz |
+
+C is much better on the desktop; on the phone all four are low-pitched
+(developer). Everything else stays: how fast the tones die, the length, the
+peak, one sound for both platforms.
+
+Changed: `MoveSound.kt` only. To check, in the app: C on Windows, and on the
+phone that it is loud enough at the usual volume.
+
 ## A sleeping speaker, on Windows (2026-12-29)
 
 The developer heard no sound, but with a video playing in the browser it was
