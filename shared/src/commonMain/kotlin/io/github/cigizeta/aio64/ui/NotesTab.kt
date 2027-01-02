@@ -307,8 +307,9 @@ private fun NoteFrame(
  * the keyboard (the keyboard rules the board out): a top bar with the
  * position written about and a back arrow. In landscape, under the tab row:
  * no bar, which would repeat the screen's title and back arrow (developer).
- * In both, the frame of the note read, Save where Edit was. The cursor starts at the text's start, what is in view, then goes
- * where tapped. Kept a second after the last keystroke. Only Save saves; the
+ * In both, the frame of the note read, Save where Edit was. The cursor starts where it was left in
+ * the last note edited, in any other at the text's start, then goes where
+ * tapped. Kept a second after the last keystroke. Only Save saves; the
  * back arrow, the keyboard closing (Android's Back closes it first), or this
  * screen going, leave the text unsaved, as it is.
  */
@@ -316,7 +317,11 @@ private fun NoteFrame(
 internal fun NoteEditor(notes: NotesState, keyboardOpen: Boolean, modifier: Modifier, bar: Boolean = true) {
     val session = notes.editing ?: return
     val colors = MaterialTheme.colorScheme
-    var value by remember(session) { mutableStateOf(TextFieldValue(session.text, TextRange(0))) }
+    var value by remember(session) {
+        // The text may have become shorter meanwhile.
+        val cursor = notes.lastCursor?.takeIf { it.first == session.key }?.second?.coerceAtMost(session.text.length)
+        mutableStateOf(TextFieldValue(session.text, TextRange(cursor ?: 0)))
+    }
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(session) {
@@ -343,7 +348,12 @@ internal fun NoteEditor(notes: NotesState, keyboardOpen: Boolean, modifier: Modi
         val asked = notes.problem != null || notes.conflict != null || discarding || deleting
         if (keyboardOpen) opened = true else if (opened && !asked) notes.leave()
     }
-    DisposableEffect(session) { onDispose { notes.leave() } }
+    DisposableEffect(session) {
+        onDispose {
+            notes.lastCursor = session.key to value.selection.end
+            notes.leave()
+        }
+    }
 
     // What is sent is what is shown: nothing is typed meanwhile. The field
     // stays enabled, or the keyboard would close, which leaves the editor.

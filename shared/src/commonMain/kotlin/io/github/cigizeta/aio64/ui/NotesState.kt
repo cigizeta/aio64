@@ -67,6 +67,10 @@ class NotesState(
     var editing by mutableStateOf<Session?>(null)
         private set
 
+    /** The key of the last note edited, and where the cursor was left in it;
+     * forgotten when the app closes. */
+    var lastCursor: Pair<String, Int>? = null
+
     /** The key of the note being sent to GitHub, or null. */
     var saving by mutableStateOf<String?>(null)
         private set
