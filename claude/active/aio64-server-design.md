@@ -30,77 +30,99 @@ connection to GitHub.
   still waiting on a device is not in the book yet.
 - **The app knows nothing about where the server backs up.** Only the server
   does.
-- **Drafts:** leaving a position whose note is a draft opens a dialog. Without
-  a draft, nothing is asked. This reverses the decision of 2026-12-26 to ask
-  nothing.
-- **A note with a mistake in its moves cannot be saved**, not even on the
-  device alone, as now.
-- **A saved note not synced yet needs no action from the user:** the app sends
-  it by itself when it can.
+- **No Save button:** a note is saved by itself, always on the device, and on
+  the server when possible. As Google Docs with a document available offline.
+- **A note can have a mistake in its moves**, on the device and on the server.
+  It is marked, as now, and the Zibaldone refuses or skips it.
 - **Notes first, reviews second.**
 
-## The states of a note
+## A note's text (decided, the details proposed)
 
-| State | Where it is | Until |
-|---|---|---|
-| Draft | The note being edited, one at most | Saved or discarded |
-| Saved | On this device | For good |
-| Synced | On the server too | For good |
+There is no draft, no Save, no Discard, and nothing is asked on leaving a
+position. This reverses what was decided before: that only Save saves
+(2026-12-26), and that a saved note has no mistakes (2026-12-29). Drafts with a
+dialog on leaving were planned and rejected (note-drafts-plan.md).
 
-"Committed" was considered for the last one, but it is Git's word.
+- **On the device:** stored a second after the last keystroke, and at once when
+  the editor is left or the app hidden.
+- **On the server:** sent after a longer pause, some seconds, and when the
+  editor is left. Not at every keystroke: the edits join into one.
+- **Shown:** one line, "Saved on this device" or "Synced". Without a server,
+  nothing.
+- **An emptied note** is deleted only when the editor is left, its last text
+  going to the trash: a text is often emptied only to be written again.
+- **A history**, in place of Discard: see below.
 
-Without a server, a note is a draft or saved, and nothing says "not synced".
+## The history (wanted by the developer, the details proposed)
 
-### The draft (proposed)
+- The server keeps every edit, without a limit, and from its first day: what is
+  not recorded cannot be recovered. Replayed, they give the note as it was at
+  any moment.
+- In the Notes tab, a list with one line per writing session, edits close in
+  time counting as one: when, on which device, and whether it was a merge. A
+  tap shows the note as it was, with "Restore this version".
+- Restoring is an edit like any other: nothing after it is lost.
+- On the server alone: without it, there is the editor's undo. What changed
+  between two versions is not shown.
+- The trash stays apart: it is for whole notes, and works offline.
+- The screen comes with the app without Save, which takes Discard away.
 
-- Kept on disk, out of sight, and restored at the next start: Android can kill
-  a hidden app without giving it a chance to ask.
-- The dialog: Save, Discard, Keep editing. On a mistake, Save goes to it.
-- It appears when the board goes to another position, when another game is
-  opened, and when the desktop app is closed.
-- It does not appear for another tab, a calculation, or the app hidden: the
-  position is the same, and the draft stays.
-- An opponent's move arriving while the user types does not open it. It
-  appears when the editor is left.
+## Syncing (proposed)
 
-- With a draft left when the app closed or was killed, the next start opens its
-  position, in the editor: no list leads to it.
-- A note restored from the trash opens on its position as the draft.
+- **Edits are sent, not the whole text** (decided), as Google Docs does: "at
+  120, delete 2, insert Nc". The app works them out from the text before and
+  after. Made offline, they join into one that waits.
+- Each note on the server has a version number, which grows at every edit. An
+  edit is sent with the version it started from. If the note has moved on, the
+  server shifts the edit past those the device had not seen, then applies it;
+  the device does the same with the edits it receives. Every device ends with
+  the same text. (Operational transformation, on plain text, with the server
+  deciding the order.)
+- A checksum of the text goes with each answer: if a device's text differs, it
+  takes the server's whole text, its own going to the trash first.
+- A change not sent yet is marked on disk, so that it outlasts the app. Retried
+  at the start, on return to the app, after a successful contact with the
+  server, and every few minutes while something waits. Never while the app is
+  closed. A failure opens no dialog.
+- The same change sent twice, its first answer lost, changes nothing.
+- The device asks for what changed since its last contact, and keeps all the
+  notes: losing the server loses no note already on a device. Opening a note
+  to edit it asks for that one first.
+- A deletion is a change like the others, and waits like them, with the note in
+  the trash meanwhile.
+- Notes waiting for the server have no list: their number is in Settings, by
+  the server, which also says when the device has to be paired again.
 
-### The Notes page (decided)
+### No conflicts
 
-Two lists, Conflicts and Trash. "Not saved" goes away with the drafts.
+- **Everything merges, and nothing is asked** (decided), even when two devices
+  changed the same words. The result can be nonsense, as in Google Docs: the
+  user corrects it, or goes back to an earlier version. It can happen only to a
+  note edited on two devices while one was out of reach.
+- Proposed: the note then says "Merged with changes from another device", until
+  it is next edited, and the history has both texts as they were. A move broken
+  by a merge is marked as any other mistake.
+- Proposed: a note deleted on one device and edited on another comes back, with
+  the edited text.
+- **No live editing** of the same note on two devices at once (decided): not
+  needed. The format of the edits would allow it later.
 
-### Syncing (proposed)
+### The Notes page
 
-- Save always works, with or without a network, and the note is sent after.
-- Retried at the start, on return to the app, after a successful contact with
-  the server, and every few minutes while something waits. Never while the app
-  is closed. A failed retry opens no dialog.
-- Notes waiting for the server have no list, as they need nothing from the
-  user: a line on the note, and their number in Settings, by the server, which
-  also says when the device has to be paired again.
-- A deletion made offline waits too, with the note in the trash meanwhile.
-- **Conflict:** both the device and the server changed the note since they last
-  agreed. A difference alone is not one: one side is just out of date. It is
-  detected at every contact with the server, which refuses a write based on an
-  old version: nothing is overwritten. Opening a note to edit it gets the
-  server's version first, which prevents most of them.
-- **The user settles each conflict** (decided), choosing one text; the other
-  goes to the trash, as now. There can be several, from notes edited offline
-  on two devices. Until one is settled, the server keeps its own text, and the
-  Zibaldone is built from that.
-- Every device keeps all the notes, so that losing the server loses no note
-  already on a device. Today a note is downloaded only when shown.
+The Trash alone: "Not saved" and Conflicts go away. Proposed: More opens it
+directly, as "Deleted notes".
 
 ## The server (proposed)
 
 - A new module in this repository, in Kotlin, sharing the chess, notes and
-  review code with the app.
+  review code with the app. That code is now in `shared`, together with the
+  screens: a module without Compose is split from it first.
 - One systemd service, one data folder, one settings file. Moving to another
   machine is installing it, copying the folder, and giving the app the new
   address if it changed.
 - A setup script builds everything from a clean Debian.
+- It states its protocol's version, and the app says when one of the two is too
+  old.
 - Stockfish for each architecture: x86-64, and ARM64 for the Pi.
 - Each user runs their own; there is no public service. Every note has an
   owner in the database all the same, in case that changes.
@@ -129,23 +151,23 @@ alone.
 
 ## Order
 
-1. **Drafts and the dialog**, with the new states. GitHub is still the remote.
+1. **The edits:** made from two texts, joined, shifted, applied, in code the app
+   and the server share. Tested first and alone, with thousands of random edits
+   in random orders: every side must end with the same text.
 2. **The server with notes:** pairing, syncing, scheduled backup, the notes as
    files. First milestone: one note, stored and read back from the phone on
-   the local network. GitHub sync is removed from the app only when the server
-   has replaced it, the Zibaldone's source included.
-3. **Reviews on the server.**
+   the local network.
+3. **The app without Save**, syncing with the server. GitHub goes in the same
+   step: with no Save, each pause in the typing would be a commit there. Until
+   then the notes stay as they are.
+4. **Reviews on the server.**
 
 ## Open questions
 
-- **Settling a conflict:** besides choosing one text, is keeping both, one below
-  the other in the same note, a useful third choice?
-- **Moving to step 1:** what becomes of texts left "not saved" by the present
-  version? There can be several, some with mistakes.
-- **Step 1, before the server:** does automatic sending already apply to
-  GitHub, or does it wait for step 2?
 - **First pairing:** are the notes on the device sent without asking? And if
   the device and the server have different notes on a position?
+- **A restored server** is older than the devices: how do they notice, and send
+  again what it lost?
 - **The local network without Tailscale:** how the connection is encrypted, as
   the token and the notes would otherwise cross it readable, and Android
   refuses plain HTTP by default. And how WSL is reached from other devices:
