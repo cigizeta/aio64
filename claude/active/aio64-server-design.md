@@ -63,22 +63,33 @@ Without a server, a note is a draft or saved, and nothing says "not synced".
 - An opponent's move arriving while the user types does not open it. It
   appears when the editor is left.
 
+- With a draft left when the app closed or was killed, the next start opens its
+  position, in the editor: no list leads to it.
+- A note restored from the trash opens on its position as the draft.
+
+### The Notes page (decided)
+
+Two lists, Conflicts and Trash. "Not saved" goes away with the drafts.
+
 ### Syncing (proposed)
 
 - Save always works, with or without a network, and the note is sent after.
 - Retried at the start, on return to the app, after a successful contact with
   the server, and every few minutes while something waits. Never while the app
   is closed. A failed retry opens no dialog.
-- "Not synced" replaces the "Not saved" list in More > Notes, for information
-  only. It says so when the device has to be paired again.
+- Notes waiting for the server have no list, as they need nothing from the
+  user: a line on the note, and their number in Settings, by the server, which
+  also says when the device has to be paired again.
 - A deletion made offline waits too, with the note in the trash meanwhile.
 - **Conflict:** both the device and the server changed the note since they last
   agreed. A difference alone is not one: one side is just out of date. It is
   detected at every contact with the server, which refuses a write based on an
   old version: nothing is overwritten. Opening a note to edit it gets the
   server's version first, which prevents most of them.
-- No list of conflicts is needed: what there is to say is said when the note is
-  opened. How one is settled is an open question.
+- **The user settles each conflict** (decided), choosing one text; the other
+  goes to the trash, as now. There can be several, from notes edited offline
+  on two devices. Until one is settled, the server keeps its own text, and the
+  Zibaldone is built from that.
 - Every device keeps all the notes, so that losing the server loses no note
   already on a device. Today a note is downloaded only when shown.
 
@@ -127,9 +138,8 @@ alone.
 
 ## Open questions
 
-- **Settling a conflict:** the text saved last wins and the other goes to the
-  trash, with a line on the note saying so; or the user chooses when opening
-  the note, keeping both texts in one note being a third choice.
+- **Settling a conflict:** besides choosing one text, is keeping both, one below
+  the other in the same note, a useful third choice?
 - **Moving to step 1:** what becomes of texts left "not saved" by the present
   version? There can be several, some with mistakes.
 - **Step 1, before the server:** does automatic sending already apply to
