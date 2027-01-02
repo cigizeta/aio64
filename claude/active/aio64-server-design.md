@@ -184,7 +184,9 @@ alone.
   again what it lost?
 - **The local network without Tailscale:** how the connection is encrypted, as
   the token and the notes would otherwise cross it readable, and Android
-  refuses plain HTTP by default. And how WSL is reached from other devices:
+  refuses plain HTTP by default. Recommended, not answered yet: a certificate
+  the server makes for itself when installed; the app learns its fingerprint at
+  pairing, and from then on accepts that server alone. And how WSL is reached from other devices:
   mirrored networking, or port forwarding.
 - **Reviews:** which games does the server review, and who asks for it: the
   app, or the server by itself?

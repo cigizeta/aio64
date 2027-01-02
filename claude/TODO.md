@@ -1,6 +1,25 @@
 # TODO
 
-**Resume here (2026-12-29), branch `geronimo`:** notes by position, saved on
+**Resume here (2027-01-02), branch `geronimo`:** a server of Aio64's own, to
+sync the notes in place of GitHub and later to review games. Read
+aio64-server-design.md first: it holds every decision.
+
+- **Done:** the edits to a note and their merging (note-edits-plan.md;
+  `TextEdit.kt`, `NoteMerge.kt`), tests passing. Nothing uses them yet.
+- **Next:** the plan of the server with the notes, the design's step 2, in
+  `claude/active/`, and its approval before any code. First, the design's open
+  questions, asked to the developer **one at a time**. The one asked and not
+  answered yet: how the connection is protected on the local network.
+  Recommended: encrypted, with a certificate the server makes for itself, whose
+  fingerprint the app learns at pairing.
+- **Ready:** the temporary server has Debian under WSL, reached with SSH. Not
+  done yet, and needed before the server is tried there: Debian staying up
+  without a terminal open, and its being reached from the phone.
+- **Until the server replaces it, GitHub stays as it is** in the app, with Save
+  and the three lists: no work on them. Export and drafts were planned and
+  dropped.
+
+**Before that (2026-12-29):** notes by position, saved on
 GitHub (notes-by-position-plan.md, which replaces game-notes-plan.md). Steps 1
 to 4 are written and on the phone, being dog-fooded there. The syncing is being
 replaced by one look an hour (notes-github-check-plan.md): all written, to be
@@ -31,12 +50,6 @@ the exporter, is being designed. The first step, variations in the notes' lines
 of moves in Aio64 (note-variations-plan.md), is done. The exporter's design is
 settled (zibaldone-design.md), and its work goes on in a repository of its own,
 `chess-scriptorium`: nothing left to do here.
-
-**A server of Aio64's own** (developer, 2027-01-02), to sync the notes in place
-of GitHub and later to review games, is designed (aio64-server-design.md).
-With it, notes are saved by themselves, with no Save button. The first step,
-the edits to a note and their merging, is done (note-edits-plan.md); nothing
-uses it yet. Next, the server with the notes: its plan is to be written.
 
 Not confirmed: Settings' repository field no longer selected by itself on
 return to the app before a token is there (seen once on the phone, then fixed).
