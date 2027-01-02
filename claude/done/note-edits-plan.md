@@ -1,6 +1,7 @@
 # Edits to a note, and their merging: plan
 
-Step 1 of aio64-server-design.md. Discussed on 2027-01-02, not implemented.
+Step 1 of aio64-server-design.md. Approved and written on 2027-01-02
+(`TextEdit.kt`, `NoteMerge.kt`); the tests pass. Done.
 
 The code that the app and the server will share: what an edit is, and how two
 devices' edits are merged. No server, no network, no screen: nothing changes in

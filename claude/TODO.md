@@ -33,10 +33,10 @@ settled (zibaldone-design.md), and its work goes on in a repository of its own,
 `chess-scriptorium`: nothing left to do here.
 
 **A server of Aio64's own** (developer, 2027-01-02), to sync the notes in place
-of GitHub and later to review games, is designed (aio64-server-design.md), not
-begun. With it, notes are saved by themselves, with no Save button. The first
-step is the edits to a note and their merging (note-edits-plan.md, to be
-approved).
+of GitHub and later to review games, is designed (aio64-server-design.md).
+With it, notes are saved by themselves, with no Save button. The first step,
+the edits to a note and their merging, is done (note-edits-plan.md); nothing
+uses it yet. Next, the server with the notes: its plan is to be written.
 
 Not confirmed: Settings' repository field no longer selected by itself on
 return to the app before a token is there (seen once on the phone, then fixed).

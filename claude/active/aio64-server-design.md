@@ -1,7 +1,7 @@
 # Aio64 server: design
 
-Discussed with the developer on 2027-01-02. Nothing is implemented. Each step
-below gets its own plan before any code.
+Discussed with the developer on 2027-01-02. Step 1 is done, the rest not begun.
+Each step below gets its own plan before any code.
 
 **Decided** means the developer said or accepted it. **Proposed** means it was
 suggested and not objected to: confirm it in the step's plan.
@@ -55,8 +55,8 @@ dialog on leaving were planned and rejected (note-drafts-plan.md).
 
 ## The history (wanted by the developer, the details proposed)
 
-- The server keeps every edit, without a limit, and from its first day: what is
-  not recorded cannot be recovered. Replayed, they give the note as it was at
+- The server keeps every edit, for as long as the note exists, and from its
+  first day: what is not recorded cannot be recovered. Replayed, they give the note as it was at
   any moment.
 - In the Notes tab, a list with one line per writing session, edits close in
   time counting as one: when, on which device, and whether it was a merge. A
@@ -92,6 +92,20 @@ dialog on leaving were planned and rejected (note-drafts-plan.md).
   the trash meanwhile.
 - Notes waiting for the server have no list: their number is in Settings, by
   the server, which also says when the device has to be paired again.
+
+### Deletion is real (decided)
+
+- A deleted note is in the trash for 30 days, and can be restored. Then it is
+  erased, on the server and on every device: its text and its whole history.
+  The server keeps only a mark, without any text, that the note of that
+  position was erased.
+- A device that was away meanwhile learns it from the mark, and erases its copy.
+  If the note was edited there without knowing, it comes back as a new note,
+  with that device's whole text and no history.
+- The server's backups have it until they are replaced in their turn: they must
+  not be kept for ever. The notes written as files lose it at the deletion,
+  without waiting for the 30 days.
+- Proposed: "Delete forever" in the trash, to erase one at once.
 
 ### No conflicts
 
