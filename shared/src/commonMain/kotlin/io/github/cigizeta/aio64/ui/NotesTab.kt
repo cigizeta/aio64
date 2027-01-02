@@ -348,8 +348,9 @@ internal fun NoteEditor(notes: NotesState, keyboardOpen: Boolean, modifier: Modi
     // What is sent is what is shown: nothing is typed meanwhile. The field
     // stays enabled, or the keyboard would close, which leaves the editor.
     val saving = notes.saving != null
-    fun edit(new: TextFieldValue) {
+    fun edit(typed: TextFieldValue) {
         if (saving) return
+        val new = typed.closingBracket(value)
         marks = marks.movedTo(value.text, new.text)
         value = new
         notes.type(new.text)
@@ -451,6 +452,20 @@ internal fun NoteEditor(notes: NotesState, keyboardOpen: Boolean, modifier: Modi
             field(Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 8.dp))
         }
     }
+}
+
+/** With "]" or ")" added after the cursor, when "[" or "(" was just typed
+ * into [old]. */
+private fun TextFieldValue.closingBracket(old: TextFieldValue): TextFieldValue {
+    val cursor = selection.end
+    val typedOne = text.length == old.text.length + 1 && selection.collapsed && cursor == old.selection.end + 1
+    if (!typedOne) return this
+    val closing = when (text[cursor - 1]) {
+        '[' -> "]"
+        '(' -> ")"
+        else -> return this
+    }
+    return copy(text = text.replaceRange(cursor, cursor, closing))
 }
 
 /** The evaluations, most of which no keyboard has (developer, 2026-12-29): a
