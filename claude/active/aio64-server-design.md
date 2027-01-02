@@ -16,7 +16,8 @@ connection to GitHub.
 
 - **A Linux server**, on Debian. Under WSL 2 at first, on a Raspberry Pi
   later. Nothing in it may depend on WSL.
-- **Reached through Tailscale**, never exposed to the internet.
+- **On the local network alone at first.** Tailscale comes later, probably with
+  the Raspberry Pi. Never exposed to the internet.
 - **Syncing is the server's task alone.** The app needs the server for it, not
   a shared folder or a mounted disk.
 - **No GitHub, in the app or in the server.** Nobody should have to give a
@@ -121,7 +122,8 @@ alone.
    touched.
 2. **Drafts and the dialog**, with the new states. GitHub is still the remote.
 3. **The server with notes:** pairing, syncing, scheduled backup. First
-   milestone: one note, stored and read back from the phone over Tailscale.
+   milestone: one note, stored and read back from the phone on the local
+   network.
    GitHub sync is removed from the app only when the server has replaced it.
 4. **Reviews on the server.**
 
@@ -137,5 +139,9 @@ alone.
   GitHub, or does it wait for step 3?
 - **First pairing:** are the notes on the device sent without asking? And if
   the device and the server have different notes on a position?
+- **The local network without Tailscale:** how the connection is encrypted, as
+  the token and the notes would otherwise cross it readable, and Android
+  refuses plain HTTP by default. And how WSL is reached from other devices:
+  mirrored networking, or port forwarding.
 - **Reviews:** which games does the server review, and who asks for it: the
   app, or the server by itself?
