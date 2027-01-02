@@ -1,6 +1,8 @@
 # Export of the notes: plan
 
-Step 1 of aio64-server-design.md. Discussed on 2027-01-02, not implemented.
+**Abandoned on 2027-01-02:** written, then dropped before being committed. The
+developer would never use it: the server replaces it, see
+aio64-server-design.md.
 
 Every note saved, in one zip on the user's device. There is no import. What
 becomes of the zip is up to the user.
@@ -17,9 +19,10 @@ becomes of the zip is up to the user.
   Cancelled: nothing is written, nothing is said.
 - At the end, a dialog: "120 notes exported."
 - If some notes could not be downloaded, a dialog asks before the file is
-  chosen: "3 notes are only on GitHub and could not be downloaded.
-  (the reason)", with "Export without them" and "Cancel". If GitHub's list
-  could not be read, it says that notes may be missing, without a number.
+  chosen: "3 notes, new or changed on GitHub, could not be downloaded.
+  (the reason)", with "Export" and "Cancel". Of a changed one, the zip has
+  this device's older text. If GitHub's list could not be read, it says that
+  notes may be missing, without a number.
 - Texts not saved are left out, and the last dialog says how many:
   "2 texts not saved were left out."
 - Without any note: "There are no notes to export."

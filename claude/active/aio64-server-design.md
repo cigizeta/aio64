@@ -21,9 +21,13 @@ connection to GitHub.
 - **Syncing is the server's task alone.** The app needs the server for it, not
   a shared folder or a mounted disk.
 - **No GitHub, in the app or in the server.** Nobody should have to give a
-  server access to their repositories. What users do with exported notes,
-  GitHub included, is up to them.
-- **Export notes** writes to the user's own device.
+  server access to their repositories.
+- **The app has no export.** It is made for the developer, and for the few who
+  would set up a server as well: whoever wants a book of their notes, or a
+  backup, sets up the server. (An export to a zip was written and dropped the
+  same day: notes-export-plan.md.)
+- **The Chess Zibaldone is built from the server**, from its notes alone: one
+  still waiting on a device is not in the book yet.
 - **The app knows nothing about where the server backs up.** Only the server
   does.
 - **Drafts:** leaving a position whose note is a draft opens a dialog. Without
@@ -68,9 +72,13 @@ Without a server, a note is a draft or saved, and nothing says "not synced".
 - "Not synced" replaces the "Not saved" list in More > Notes, for information
   only. It says so when the device has to be paired again.
 - A deletion made offline waits too, with the note in the trash meanwhile.
-- **Conflict:** the server refuses a write based on an old version. Nothing is
-  overwritten: the note goes under Conflicts, the one list that needs the
-  user. One text is chosen, the other goes to the trash, as now.
+- **Conflict:** both the device and the server changed the note since they last
+  agreed. A difference alone is not one: one side is just out of date. It is
+  detected at every contact with the server, which refuses a write based on an
+  old version: nothing is overwritten. Opening a note to edit it gets the
+  server's version first, which prevents most of them.
+- No list of conflicts is needed: what there is to say is said when the note is
+  opened. How one is settled is an open question.
 - Every device keeps all the notes, so that losing the server loses no note
   already on a device. Today a note is downloaded only when shown.
 
@@ -98,45 +106,34 @@ alone.
 ### Backup
 
 - On a schedule, the server writes to a folder named in its settings a copy of
-  its database, made safely while it runs, and the same export as the app's;
-  it keeps the last few. What takes the files from there is not its concern.
-- A restore puts the database's copy back in the data folder. The export is
-  for reading, and for other programs.
+  its database, made safely while it runs, and keeps the last few. What takes
+  the files from there is not its concern.
+- A restore puts the database's copy back in the data folder.
+- It also writes the notes as files, one per note, in the format they have on
+  GitHub today: for the Zibaldone's exporter, and readable without Aio64.
 - The live database is never in a folder synced by another program, which can
   corrupt it.
 - **No note may exist only on the temporary server.** Real notes go there once
   syncing and a restore have been tested.
 
-## Export (proposed)
-
-- One zip, one text file per note, in the format notes already have on GitHub.
-  Readable without Aio64.
-- All the notes saved on the device, neither the draft nor the trash. With a
-  server, the app syncs first, and says so if it could not.
-- The desktop's "Save as" window; Android's file picker.
-- No Import (decided): the developer would never use it.
-
 ## Order
 
-1. **Export.** Independent of the rest, and a safety net before the notes are
-   touched.
-2. **Drafts and the dialog**, with the new states. GitHub is still the remote.
-3. **The server with notes:** pairing, syncing, scheduled backup. First
-   milestone: one note, stored and read back from the phone on the local
-   network.
-   GitHub sync is removed from the app only when the server has replaced it.
-4. **Reviews on the server.**
+1. **Drafts and the dialog**, with the new states. GitHub is still the remote.
+2. **The server with notes:** pairing, syncing, scheduled backup, the notes as
+   files. First milestone: one note, stored and read back from the phone on
+   the local network. GitHub sync is removed from the app only when the server
+   has replaced it, the Zibaldone's source included.
+3. **Reviews on the server.**
 
 ## Open questions
 
-- **The Chess Zibaldone:** its exporter reads the notes repository, which Aio64
-  fills today. Without GitHub in the app or the server, how do the notes get
-  there? Proposed: the exported zip, or the server's backup folder, as its
-  source. To be settled before GitHub sync is removed.
-- **Moving to step 2:** what becomes of texts left "not saved" by the present
+- **Settling a conflict:** the text saved last wins and the other goes to the
+  trash, with a line on the note saying so; or the user chooses when opening
+  the note, keeping both texts in one note being a third choice.
+- **Moving to step 1:** what becomes of texts left "not saved" by the present
   version? There can be several, some with mistakes.
-- **Step 2, before the server:** does automatic sending already apply to
-  GitHub, or does it wait for step 3?
+- **Step 1, before the server:** does automatic sending already apply to
+  GitHub, or does it wait for step 2?
 - **First pairing:** are the notes on the device sent without asking? And if
   the device and the server have different notes on a position?
 - **The local network without Tailscale:** how the connection is encrypted, as
