@@ -34,7 +34,7 @@ settled (zibaldone-design.md), and its work goes on in a repository of its own,
 
 **A server of Aio64's own** (developer, 2027-01-02), to sync the notes in place
 of GitHub and later to review games, is designed (aio64-server-design.md), not
-begun. The first step is Export and Import of the notes.
+begun. The first step is the export of the notes (notes-export-plan.md).
 
 Not confirmed: Settings' repository field no longer selected by itself on
 return to the app before a token is there (seen once on the phone, then fixed).

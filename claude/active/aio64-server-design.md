@@ -96,27 +96,29 @@ alone.
 
 ### Backup
 
-- The server writes the same export as the app's, on a schedule, to a folder
-  named in its settings, and keeps the last few. What takes the files from
-  there is not its concern.
+- On a schedule, the server writes to a folder named in its settings a copy of
+  its database, made safely while it runs, and the same export as the app's;
+  it keeps the last few. What takes the files from there is not its concern.
+- A restore puts the database's copy back in the data folder. The export is
+  for reading, and for other programs.
 - The live database is never in a folder synced by another program, which can
   corrupt it.
 - **No note may exist only on the temporary server.** Real notes go there once
   syncing and a restore have been tested.
 
-## Export and Import (proposed)
+## Export (proposed)
 
 - One zip, one text file per note, in the format notes already have on GitHub.
   Readable without Aio64.
 - All the notes saved on the device, neither the draft nor the trash. With a
   server, the app syncs first, and says so if it could not.
 - The desktop's "Save as" window; Android's file picker.
-- Import reads the same zip: a backup that cannot be restored is not one.
+- No Import (decided): the developer would never use it.
 
 ## Order
 
-1. **Export and Import.** Independent of the rest, and a safety net before the
-   notes are touched.
+1. **Export.** Independent of the rest, and a safety net before the notes are
+   touched.
 2. **Drafts and the dialog**, with the new states. GitHub is still the remote.
 3. **The server with notes:** pairing, syncing, scheduled backup. First
    milestone: one note, stored and read back from the phone over Tailscale.
@@ -129,7 +131,6 @@ alone.
   fills today. Without GitHub in the app or the server, how do the notes get
   there? Proposed: the exported zip, or the server's backup folder, as its
   source. To be settled before GitHub sync is removed.
-- **Import:** what happens when a position already has a different note?
 - **Moving to step 2:** what becomes of texts left "not saved" by the present
   version? There can be several, some with mistakes.
 - **Step 2, before the server:** does automatic sending already apply to
